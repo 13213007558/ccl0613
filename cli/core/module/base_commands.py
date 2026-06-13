@@ -71,12 +71,50 @@ class ValidationConfig:
     quiet_success: bool = False
 
 
-def list_templates(module_instance, raw: bool = False) -> list:
-    """List all templates."""
+def _build_list_filter(tags: list[str] | None = None, library: str | None = None):
+    """Build a predicate to filter templates by metadata tags and library name.
+
+    Tags use AND semantics (a template must carry every requested tag) and both
+    tag and library matching are case-insensitive; the library name must match
+    exactly. Returns ``None`` when no criteria are provided so callers can
+    preserve the original unfiltered load (and its sorting/duplicate handling).
+    """
+    normalized_tags = [tag.strip().lower() for tag in (tags or []) if tag and tag.strip()]
+    normalized_library = library.strip().lower() if library and library.strip() else None
+
+    if not normalized_tags and not normalized_library:
+        return None
+
+    def matches(template) -> bool:
+        if normalized_library is not None:
+            template_library = (template.metadata.library or "").strip().lower()
+            if template_library != normalized_library:
+                return False
+        if normalized_tags:
+            template_tags = {str(tag).strip().lower() for tag in (template.metadata.tags or [])}
+            if not all(tag in template_tags for tag in normalized_tags):
+                return False
+        return True
+
+    return matches
+
+
+def list_templates(
+    module_instance,
+    raw: bool = False,
+    tags: list[str] | None = None,
+    library: str | None = None,
+) -> list:
+    """List all templates, optionally filtered by metadata tag and library name."""
     logger.debug(f"Listing templates for module '{module_instance.name}'")
 
-    # Load all templates using centralized helper
-    filtered_templates = module_instance._load_all_templates()
+    # Build optional filter; when no criteria are given we keep the original
+    # unfiltered load so existing sorting and duplicate handling are unchanged.
+    filter_fn = _build_list_filter(tags, library)
+    if filter_fn is not None:
+        filtered_templates = module_instance._load_all_templates(filter_fn)
+    else:
+        filtered_templates = module_instance._load_all_templates()
 
     if filtered_templates:
         if raw:
@@ -117,9 +155,18 @@ def list_templates(module_instance, raw: bool = False) -> list:
             )
     else:
         logger.info(f"No templates found for module '{module_instance.name}'")
+        if filter_fn is not None:
+            criteria = []
+            if tags:
+                criteria.append("tags=" + ", ".join(tags))
+            if library:
+                criteria.append(f"library={library}")
+            context = "No templates match the given filter(s): " + "; ".join(criteria)
+        else:
+            context = "Use 'bp repo update' to update libraries or check library configuration"
         module_instance.display.info(
             f"No templates found for module '{module_instance.name}'",
-            context="Use 'bp repo update' to update libraries or check library configuration",
+            context=context,
         )
 
     return filtered_templates
