@@ -88,6 +88,7 @@ class RenderErrorContext:
     column: int | None = None
     context_lines: list[str] = field(default_factory=list)
     variable_context: dict[str, str] = field(default_factory=dict)
+    variable_sources: dict[str, str] = field(default_factory=dict)
     suggestions: list[str] = field(default_factory=list)
     original_error: Exception | None = None
 
@@ -104,6 +105,7 @@ class TemplateRenderError(TemplateError):
         self.column = self.context.column
         self.context_lines = self.context.context_lines
         self.variable_context = self.context.variable_context
+        self.variable_sources = self.context.variable_sources
         self.suggestions = self.context.suggestions
         self.original_error = self.context.original_error
 

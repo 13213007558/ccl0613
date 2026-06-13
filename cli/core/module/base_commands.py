@@ -448,6 +448,18 @@ def _display_template_error(display: DisplayManager, template_id: str, error: Te
     display.text("─" * 80, style="dim")
     display.text("")
 
+    # Log variable sources at DEBUG level for diagnostics
+    if error.variable_sources:
+        source_lines = []
+        for var_name, origin in error.variable_sources.items():
+            masked_value = error.variable_context.get(var_name, "?")
+            source_lines.append(f"    {var_name} = {masked_value} (source: {origin})")
+        logger.debug(
+            "Render error diagnostics for template '%s' — variable sources:\n%s",
+            template_id,
+            "\n".join(source_lines),
+        )
+
     # Build details if available
     details = None
     if error.file_path:
