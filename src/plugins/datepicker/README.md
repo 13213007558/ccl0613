@@ -344,6 +344,119 @@ Set a custom date format and separator.
   }'>
 ```
 
+### Pattern 3: Hotel Booking Form (Date Range + Guests + Themed Calendar)
+
+A realistic booking widget that pairs the datepicker with guest selection. The datepicker is configured for a check-in/check-out range using `selectionDatesMode: "multiple-ranged"` and shows two months side by side via `displayMonthsCount`. The calendar is themed with `applyUtilityClasses: true` (the built-in `primary` theme already renders the selected stay as a connected range), and the [Tailwind modifiers](#tailwind-modifiers) add a hotel accent — weekends in amber to hint at weekend rates and a bolder "today".
+
+The guest selectors are plain `<select>` elements composed alongside the datepicker; they are not part of the plugin, so style them however you like (or swap in [Advanced Select](advanced-select.md) for a richer dropdown).
+
+```html
+<form class="max-w-xl mx-auto p-5 bg-white border border-gray-200 rounded-xl shadow-2xs dark:bg-neutral-900 dark:border-neutral-700">
+  <h3 class="mb-4 text-lg font-semibold text-gray-800 dark:text-white">
+    Book your stay
+  </h3>
+
+  <!-- Check-in / Check-out -->
+  <div class="mb-4">
+    <label for="hs-hotel-dates" class="block mb-2 text-sm font-medium text-gray-700 dark:text-neutral-300">
+      Check-in — Check-out
+    </label>
+    <input
+      id="hs-hotel-dates"
+      class="hs-datepicker py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-800 dark:border-neutral-700 dark:text-neutral-300"
+      type="text"
+      placeholder="Select your dates"
+      readonly
+      data-hs-datepicker='{
+        "mode": "custom-select",
+        "selectionDatesMode": "multiple-ranged",
+        "displayMonthsCount": 2,
+        "monthsToSwitch": 1,
+        "dateFormat": "MMM DD, YYYY",
+        "inputModeOptions": {
+          "itemsSeparator": " — "
+        },
+        "applyUtilityClasses": true,
+        "styles": {
+          "date": "hs-vc-date-weekend:text-amber-600 hs-vc-date-today:font-semibold"
+        }
+      }'>
+  </div>
+
+  <!-- Guests -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <div>
+      <label for="hs-hotel-adults" class="block mb-2 text-sm font-medium text-gray-700 dark:text-neutral-300">
+        Adults
+      </label>
+      <select id="hs-hotel-adults" class="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-800 dark:border-neutral-700 dark:text-neutral-300">
+        <option value="1">1 adult</option>
+        <option value="2" selected>2 adults</option>
+        <option value="3">3 adults</option>
+        <option value="4">4 adults</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="hs-hotel-children" class="block mb-2 text-sm font-medium text-gray-700 dark:text-neutral-300">
+        Children
+      </label>
+      <select id="hs-hotel-children" class="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-800 dark:border-neutral-700 dark:text-neutral-300">
+        <option value="0" selected>0 children</option>
+        <option value="1">1 child</option>
+        <option value="2">2 children</option>
+        <option value="3">3 children</option>
+      </select>
+    </div>
+
+    <div>
+      <label for="hs-hotel-rooms" class="block mb-2 text-sm font-medium text-gray-700 dark:text-neutral-300">
+        Rooms
+      </label>
+      <select id="hs-hotel-rooms" class="py-2.5 px-3 block w-full border-gray-200 rounded-lg text-sm focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-800 dark:border-neutral-700 dark:text-neutral-300">
+        <option value="1" selected>1 room</option>
+        <option value="2">2 rooms</option>
+        <option value="3">3 rooms</option>
+      </select>
+    </div>
+  </div>
+
+  <button type="submit" class="mt-5 w-full py-2.5 px-4 inline-flex justify-center items-center gap-x-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 focus:outline-hidden focus:bg-blue-700">
+    Search availability
+  </button>
+</form>
+```
+
+Because this example relies on `applyUtilityClasses: true`, use the Tailwind **utility** CSS setup (the same one shown in [Installation](#css)). `theme.css` is not needed here:
+
+```css
+@import "tailwindcss";
+
+/* @preline/select */
+@source "../node_modules/@preline/select/*.js";
+@import "./node_modules/@preline/select/variants.css";
+@import "./node_modules/@preline/select/theme.css";
+
+/* @preline/datepicker */
+@source "../node_modules/@preline/datepicker/*.js";
+@import "./node_modules/@preline/datepicker/variants.css";
+@import "./node_modules/@preline/datepicker/styles-utility.css";
+```
+
+**Options used in this example:**
+
+| Option | Why it's here |
+| --- | --- |
+| `selectionDatesMode: "multiple-ranged"` | Captures a start (check-in) and end (check-out) date as a range. The input value is rendered as `start` + `itemsSeparator` + `end`. |
+| `displayMonthsCount: 2` | Shows two months at once so guests can span a stay across a month boundary. |
+| `monthsToSwitch: 1` | Advances the view one month at a time when navigating. |
+| `dateFormat: "MMM DD, YYYY"` | Formats each date as e.g. `Jun 13, 2026`. |
+| `inputModeOptions.itemsSeparator: " — "` | Produces an input value like `Jun 13, 2026 — Jun 16, 2026`. |
+| `applyUtilityClasses: true` | Applies the themed (`primary`) appearance, including the connected highlight for the selected stay range. |
+| `styles.date` modifiers | Layers a hotel accent on top of the theme via `hs-vc-date-weekend:*` and `hs-vc-date-today:*`. |
+
+> **Note:** Past dates are disabled automatically because `dateMin` defaults to today. To open bookings from a specific date, set `dateMin` (e.g. `"dateMin": "2026-07-01"`). Remember to load the [datepicker JavaScript](#javascript); in `custom-select` mode the embedded month/year selects are powered by `@preline/select`.
+
 ## License
 
 Copyright (c) 2024 Htmlstream.
