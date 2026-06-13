@@ -257,3 +257,178 @@ def test_invalid_extend_ignore_codes_raise_error(tmpdir, opt_manager):
     )
     (msg,) = excinfo.value.args
     assert msg == expected
+
+
+# --- pyproject.toml ([tool.flake8]) support ---
+
+
+def test_find_config_file_pyproject_toml(tmp_path):
+    expected = tmp_path.joinpath("pyproject.toml")
+    expected.write_text("[tool.flake8]\nmax-line-length = 100\n")
+
+    assert config._find_config_file(str(tmp_path)) == str(expected)
+
+
+def test_find_config_file_pyproject_toml_local_plugins_only(tmp_path):
+    expected = tmp_path.joinpath("pyproject.toml")
+    expected.write_text('[tool.flake8.local-plugins]\npaths = ["./a"]\n')
+
+    assert config._find_config_file(str(tmp_path)) == str(expected)
+
+
+def test_find_config_file_pyproject_toml_without_flake8_ignored(tmp_path):
+    tmp_path.joinpath("pyproject.toml").write_text(
+        "[tool.black]\nline-length = 100\n",
+    )
+
+    assert config._find_config_file(str(tmp_path)) is None
+
+
+def test_find_config_file_pyproject_toml_is_lowest_precedence(tmp_path):
+    setup_cfg = tmp_path.joinpath("setup.cfg")
+    setup_cfg.write_text("[flake8]\nindent-size = 2\n")
+    tmp_path.joinpath("pyproject.toml").write_text(
+        "[tool.flake8]\nindent-size = 8\n",
+    )
+
+    # setup.cfg wins -- pyproject.toml is only a fallback
+    assert config._find_config_file(str(tmp_path)) == str(setup_cfg)
+
+
+def test_find_config_file_pyproject_toml_searches_upwards(tmp_path):
+    subdir = tmp_path.joinpath("d")
+    subdir.mkdir()
+
+    expected = tmp_path.joinpath("pyproject.toml")
+    expected.write_text("[tool.flake8]\nindent-size = 8\n")
+
+    assert config._find_config_file(str(subdir)) == str(expected)
+
+
+def test_find_config_file_pyproject_toml_parse_error(tmp_path, caplog):
+    # missing value -> invalid TOML / partial parse
+    tmp_path.joinpath("pyproject.toml").write_text("[tool.flake8]\nx = \n")
+
+    assert config._find_config_file(str(tmp_path)) is None
+
+    assert len(caplog.record_tuples) == 1
+    ((mod, level, msg),) = caplog.record_tuples
+    assert (mod, level) == ("flake8.options.config", 30)
+    assert msg.startswith("ignoring unparseable config ")
+
+
+def test_find_config_file_pyproject_toml_encoding_error(tmp_path, caplog):
+    tmp_path.joinpath("pyproject.toml").write_bytes(b"\xa0\xef\xfe\x12")
+
+    assert config._find_config_file(str(tmp_path)) is None
+
+    assert len(caplog.record_tuples) == 1
+    ((mod, level, msg),) = caplog.record_tuples
+    assert (mod, level) == ("flake8.options.config", 30)
+    assert msg.startswith("ignoring unparseable config ")
+
+
+def test_load_config_pyproject_toml_discovery(tmpdir):
+    tmpdir.join("pyproject.toml").write_text(
+        "[tool.flake8]\nindent-size = 8\n", encoding="UTF-8",
+    )
+
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(None, [], isolated=False)
+
+    assert cfg.get("flake8", "indent-size") == "8"
+    assert cfg_dir == str(tmpdir)
+
+
+def test_load_config_pyproject_toml_explicit_skips_discovery(tmpdir):
+    tmpdir.join("setup.cfg").write("[flake8]\nindent-size = 2\n")
+    pyproject = tmpdir.join("pyproject.toml")
+    pyproject.write_text(
+        "[tool.flake8]\nindent-size = 8\n", encoding="UTF-8",
+    )
+
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(str(pyproject), [], isolated=False)
+
+    # explicit config wins and the sibling setup.cfg is ignored
+    assert cfg.get("flake8", "indent-size") == "8"
+
+
+def test_load_config_append_pyproject_toml(tmpdir):
+    tmpdir.join("setup.cfg").write("[flake8]\nindent-size = 2\n")
+    extra = tmpdir.join("extra.toml")
+    extra.write_text("[tool.flake8]\nindent-size = 8\n", encoding="UTF-8")
+
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(None, [str(extra)], isolated=False)
+
+    # appended toml is read last and therefore takes precedence
+    assert cfg.get("flake8", "indent-size") == "8"
+
+
+def test_parse_config_toml_typed_values(tmpdir, opt_manager):
+    tmpdir.join("pyproject.toml").write_text(
+        "[tool.flake8]\n"
+        "indent-size = 2\n"
+        "hang-closing = true\n"
+        'extend-exclude = ["d/1", "d/2"]\n',
+        encoding="UTF-8",
+    )
+
+    with tmpdir.as_cwd():
+        cfg, _ = config.load_config(None, [], isolated=False)
+
+    ret = config.parse_config(opt_manager, cfg, str(tmpdir))
+    assert ret == {
+        "indent_size": 2,
+        "hang_closing": True,
+        "extend_exclude": [
+            str(tmpdir.join("d/1")),
+            str(tmpdir.join("d/2")),
+        ],
+    }
+
+
+def test_load_config_pyproject_toml_local_plugins(tmpdir):
+    tmpdir.join("pyproject.toml").write_text(
+        "[tool.flake8.local-plugins]\n"
+        'extension = ["X = mod:attr"]\n'
+        'report = ["Y = mod2:attr"]\n'
+        'paths = ["./a", "./b"]\n',
+        encoding="UTF-8",
+    )
+
+    with tmpdir.as_cwd():
+        cfg, _ = config.load_config(None, [], isolated=False)
+
+    assert cfg.get("flake8:local-plugins", "extension") == "X = mod:attr"
+    assert cfg.get("flake8:local-plugins", "report") == "Y = mod2:attr"
+    assert cfg.get("flake8:local-plugins", "paths") == "./a\n./b"
+
+
+def test_load_config_pyproject_toml_invalid_value_type(tmpdir):
+    tmpdir.join("pyproject.toml").write_text(
+        "[tool.flake8]\nselect = {a = 1}\n", encoding="UTF-8",
+    )
+
+    with tmpdir.as_cwd():
+        with pytest.raises(exceptions.ExecutionError) as excinfo:
+            config.load_config(None, [], isolated=False)
+
+    assert "invalid value for option 'select'" in str(excinfo.value)
+
+
+def test_load_config_explicit_pyproject_toml_parse_error(tmpdir):
+    bad = tmpdir.join("bad.toml")
+    bad.write_text("[tool.flake8]\nx = \n", encoding="UTF-8")
+
+    with tmpdir.as_cwd():
+        with pytest.raises(exceptions.ExecutionError) as excinfo:
+            config.load_config(str(bad), [], isolated=False)
+
+    assert "unable to parse config" in str(excinfo.value)
+
+
+def test_load_config_missing_pyproject_toml_raises():
+    with pytest.raises(exceptions.ExecutionError):
+        config.load_config("dont_exist_config.toml", [], isolated=False)

@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(PYTHONPATH=src python3 -m pytest tests/unit -q)",
+      "Bash(git -C /Users/guo/cc_pro/L1/workspace/zy11753/runs/cc/repo status --short)",
+      "Bash(git -C /Users/guo/cc_pro/L1/workspace/zy11753/runs/cc/repo diff --stat)"
+    ]
+  }
+}

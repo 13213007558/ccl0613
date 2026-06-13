@@ -25,11 +25,33 @@ Configuration Locations
 =======================
 
 |Flake8| supports storing its configuration in your project in one of
-``setup.cfg``, ``tox.ini``, or ``.flake8``.
+``setup.cfg``, ``tox.ini``, ``.flake8``, or ``pyproject.toml``.
+
+When |Flake8| discovers a configuration file automatically (i.e. you have not
+passed ``--config``), it searches each directory -- starting from the current
+directory and walking upwards -- for the first file that contains |Flake8|
+configuration, checking them in this order of precedence:
+
+#. ``setup.cfg`` (in a ``[flake8]`` section)
+#. ``tox.ini`` (in a ``[flake8]`` section)
+#. ``.flake8`` (in a ``[flake8]`` section)
+#. ``pyproject.toml`` (in a ``[tool.flake8]`` table)
+
+In other words ``pyproject.toml`` has the lowest precedence and is used only
+when none of the INI files provide |Flake8| configuration. This keeps the
+behavior of existing projects unchanged while letting newer, ``pyproject.toml``
+only projects work out of the box.
 
 Values set at the command line have highest priority, then those in the
 project configuration file, and finally there are the defaults. However,
-there are additional command line options which can alter this.
+there are additional command line options which can alter this:
+
+- ``--config <path>`` makes a single file (INI **or** ``pyproject.toml``) the
+  authoritative source and disables discovery of all other files.
+- ``--append-config <path>`` layers an extra file (INI **or**
+  ``pyproject.toml``) on top of the discovered configuration; it is read last
+  and so takes the highest precedence among files.
+- ``--isolated`` ignores all configuration files entirely.
 
 
 Project Configuration
@@ -62,15 +84,28 @@ sub-directories. Let's take for example |Flake8|'s own project structure
 
 In the top-level ``flake8`` directory (which contains ``docs``, ``flake8``,
 and ``tests``) there's also ``tox.ini`` and ``setup.cfg`` files. In our case,
-we keep our |Flake8| configuration in ``tox.ini``. Regardless of whether you
-keep your config in ``.flake8``, ``setup.cfg``, or ``tox.ini`` we expect you
-to use INI to configure |Flake8| (since each of these files already uses INI
-as a format). This means that any |Flake8| configuration you wish to set needs
-to be in the ``flake8`` section, which means it needs to start like so:
+we keep our |Flake8| configuration in ``tox.ini``. If you keep your config in
+``.flake8``, ``setup.cfg``, or ``tox.ini`` we expect you to use INI to
+configure |Flake8| (since each of these files already uses INI as a format).
+This means that any |Flake8| configuration you wish to set needs to be in the
+``flake8`` section, which means it needs to start like so:
 
 .. code-block:: ini
 
     [flake8]
+
+If instead you keep your config in ``pyproject.toml``, |Flake8| is configured
+using TOML in the ``[tool.flake8]`` table. The same options are available; only
+the syntax differs (strings, numbers, booleans, and lists use native TOML
+types):
+
+.. code-block:: toml
+
+    [tool.flake8]
+    max-line-length = 100
+    extend-ignore = ["E203"]
+    exclude = [".git", "__pycache__", "build", "dist"]
+    per-file-ignores = ["__init__.py:F401"]
 
 Each command-line option that you want to specify in your config file can
 be named in either of two ways:

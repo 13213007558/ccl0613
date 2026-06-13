@@ -52,7 +52,9 @@ def stage1_arg_parser() -> argparse.ArgumentParser:
         default=None,
         help="Path to the config file that will be the authoritative config "
         "source. This will cause Flake8 to ignore all other "
-        "configuration files.",
+        "configuration files. May be an INI file (e.g. setup.cfg, tox.ini, "
+        ".flake8) or a TOML file (e.g. pyproject.toml, using the "
+        "[tool.flake8] table).",
     )
 
     parser.add_argument(
