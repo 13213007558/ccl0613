@@ -14,6 +14,7 @@ from flake8 import exceptions
 from flake8 import style_guide
 from flake8.formatting.base import BaseFormatter
 from flake8.main import debug
+from flake8.main import diagnose
 from flake8.options.parse_args import parse_args
 from flake8.plugins import finder
 from flake8.plugins import reporter
@@ -171,6 +172,20 @@ class Application:
 
         self.make_formatter()
         self.make_guide()
+
+        if self.options.per_file_ignores_diagnose:
+            filenames = self.options.filenames or []
+            if not filenames:
+                print("No files specified for diagnosis.")
+                raise SystemExit(0)
+            results = diagnose.diagnose_per_file_ignores(
+                per_file_ignores_value=self.options.per_file_ignores,
+                filenames=filenames,
+                base_extend_ignore=self.options.extend_ignore,
+            )
+            diagnose.print_diagnosis(results)
+            raise SystemExit(0)
+
         self.make_file_checker_manager(argv)
 
     def report(self) -> None:

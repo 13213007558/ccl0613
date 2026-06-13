@@ -394,3 +394,84 @@ def test_format_option_help(capsys):
     out, err = capsys.readouterr()
     assert "(default, pylint, quiet-filename, quiet-nothing)" in out
     assert err == ""
+
+
+def test_per_file_ignores_diagnose(tmpdir, capsys):
+    """Test --per-file-ignores-diagnose shows matching rules and codes."""
+    setup_cfg = """\
+[flake8]
+per-file-ignores =
+    setup.py:F401,E121
+    sub_dir/*:E501
+"""
+    with tmpdir.as_cwd():
+        tmpdir.join("setup.cfg").write(setup_cfg)
+        tmpdir.join("setup.py").write("import os\n")
+        tmpdir.mkdir("sub_dir").join("a.py").write("x=1\n")
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli.main([
+                "--per-file-ignores-diagnose",
+                "setup.py",
+                os.path.join("sub_dir", "a.py"),
+                "other.py",
+            ])
+        assert excinfo.value.args[0] == 0
+
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert "File: setup.py" in out
+    assert "setup.py: F401, E121" in out
+    assert "Effective extended ignore codes: E121, F401" in out
+    assert f"File: {os.path.join('sub_dir', 'a.py')}" in out
+    assert "sub_dir/*: E501" in out
+    assert "File: other.py" in out
+    assert "No per-file-ignores rules matched." in out
+
+
+def test_per_file_ignores_diagnose_no_files(tmpdir, capsys):
+    """Test --per-file-ignores-diagnose with no files prints a message."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1\n")
+        with pytest.raises(SystemExit) as excinfo:
+            cli.main(["--per-file-ignores-diagnose"])
+        assert excinfo.value.args[0] == 0
+
+    out, err = capsys.readouterr()
+    assert "No files specified for diagnosis." in out
+    assert err == ""
+
+
+def test_per_file_ignores_diagnose_with_extend_ignore(tmpdir, capsys):
+    """Test --per-file-ignores-diagnose merges --extend-ignore codes."""
+    with tmpdir.as_cwd():
+        tmpdir.join("setup.cfg").write(
+            "[flake8]\nper-file-ignores = setup.py:F401\n",
+        )
+        tmpdir.join("setup.py").write("import os\n")
+
+        with pytest.raises(SystemExit) as excinfo:
+            cli.main([
+                "--per-file-ignores-diagnose",
+                "--extend-ignore=E501,W503",
+                "setup.py",
+            ])
+        assert excinfo.value.args[0] == 0
+
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert "Effective extended ignore codes: E501, F401, W503" in out
+
+
+def test_per_file_ignores_diagnose_no_config(tmpdir, capsys):
+    """Test --per-file-ignores-diagnose with no per-file-ignores configured."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1\n")
+        with pytest.raises(SystemExit) as excinfo:
+            cli.main(["--per-file-ignores-diagnose", "t.py"])
+        assert excinfo.value.args[0] == 0
+
+    out, err = capsys.readouterr()
+    assert err == ""
+    assert "File: t.py" in out
+    assert "No per-file-ignores rules matched." in out
