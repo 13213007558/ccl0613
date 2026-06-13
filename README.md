@@ -52,30 +52,56 @@ Usage
 ffs video.mp4 -i unsynchronized.srt -o synchronized.srt
 ~~~
 
-There may be occasions where you have a correctly synchronized srt file in a
-language you are unfamiliar with, as well as an unsynchronized srt file in your
-native language. In this case, you can use the correctly synchronized srt file
+Supported Formats
+-----------------
+`ffsubsync` treats the following subtitle formats as first-class inputs and
+outputs (the format is determined by the file extension):
+
+| Extension | Format                              |
+|-----------|-------------------------------------|
+| `.srt`    | SubRip Text                         |
+| `.vtt`    | WebVTT (Web Video Text Tracks)      |
+| `.ass`    | Advanced SubStation Alpha           |
+| `.ssa`    | SubStation Alpha                    |
+| `.sub`    | MicroDVD                            |
+
+Any supported format can be used as the **reference** (positional argument), the
+**input** (`-i`), or the **output** (`-o`). Cross-format conversion happens
+automatically based on the output file extension -- for example, syncing a
+`.vtt` input against a video and writing `.srt` output:
+~~~
+ffs video.mp4 -i unsynchronized.vtt -o synchronized.srt
+~~~
+When no output file is specified (stdout), the output format matches the input.
+When input subtitles are auto-detected, the synced output preserves the input's
+extension (e.g. `movie.vtt` produces `movie.synced.vtt`).
+
+There may be occasions where you have a correctly synchronized subtitle file in a
+language you are unfamiliar with, as well as an unsynchronized file in your
+native language. In this case, you can use the correctly synchronized file
 directly as a reference for synchronization, instead of using the video as the
 reference:
 
 ~~~
 ffsubsync reference.srt -i unsynchronized.srt -o synchronized.srt
+ffsubsync reference.vtt -i unsynchronized.vtt -o synchronized.vtt
 ~~~
 
 `ffsubsync` uses the file extension to decide whether to perform voice activity
-detection on the audio or to directly extract speech from an srt file.
+detection on the audio or to directly extract speech from a subtitle file.
 
 If you omit `-i`, `ffsubsync` auto-detects input subtitles sitting next to the
 reference that share its name, so you can simply run:
 ~~~
 ffs video.mp4
 ~~~
-This picks up files like `video.srt` and `video.en.srt` from the reference's
-directory and writes the synced result for each to a `<name>.synced.srt`
-alongside it (e.g. `video.synced.srt`), leaving the originals untouched.
-Previously-synced `*.synced.srt` outputs are skipped, so re-running is safe. Add
-`--overwrite-input` to overwrite the detected file(s) in place instead. Auto-
-detection is skipped when subtitles are piped in on stdin.
+This picks up files like `video.srt`, `video.en.srt`, `video.vtt`, and
+`video.en.vtt` from the reference's directory and writes the synced result for
+each to a `<name>.synced.<ext>` alongside it (e.g. `video.synced.srt`,
+`video.synced.vtt`), preserving each input's format and leaving the originals
+untouched. Previously-synced `*.synced.*` outputs are skipped, so re-running is
+safe. Add `--overwrite-input` to overwrite the detected file(s) in place
+instead. Auto-detection is skipped when subtitles are piped in on stdin.
 
 The reference can also be a remote URL instead of a local file. Anything ffmpeg
 can read directly works as a video / audio reference, and remote subtitle files

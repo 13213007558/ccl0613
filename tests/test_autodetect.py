@@ -33,12 +33,37 @@ def media_dir(tmp_path):
     return d
 
 
+@pytest.fixture
+def media_dir_vtt(tmp_path):
+    """A reference video surrounded by a mix of matching srt and vtt files."""
+    d = tmp_path / "media_vtt"
+    d.mkdir()
+    _touch(
+        str(d / "movie.mkv"),
+        str(d / "movie.srt"),  # match
+        str(d / "movie.vtt"),  # match
+        str(d / "movie.en.vtt"),  # match (language suffix)
+        str(d / "movie.synced.vtt"),  # excluded: our own prior output
+        str(d / "movie.synced.srt"),  # excluded: our own prior output
+        str(d / "other.vtt"),  # excluded: unrelated name
+    )
+    return d
+
+
 def test_detect_matches_only_name_sharing_srts(media_dir):
     matched = {
         os.path.basename(p)
         for p in _detect_srtin_from_reference(str(media_dir / "movie.mkv"))
     }
     assert matched == {"movie.srt", "movie.en.srt"}
+
+
+def test_detect_matches_srt_and_vtt(media_dir_vtt):
+    matched = {
+        os.path.basename(p)
+        for p in _detect_srtin_from_reference(str(media_dir_vtt / "movie.mkv"))
+    }
+    assert matched == {"movie.srt", "movie.vtt", "movie.en.vtt"}
 
 
 def test_detect_is_independent_of_cwd(media_dir, tmp_path, monkeypatch):
@@ -123,8 +148,10 @@ def test_validate_args_no_match_leaves_srtin_unset(tmp_path, monkeypatch):
     [
         (True, False, None, "in.srt", "in.srt"),  # overwrite wins
         (False, True, None, "movie.en.srt", "movie.en.synced.srt"),  # derived
+        (False, True, None, "movie.en.vtt", "movie.en.synced.vtt"),  # derived vtt
         (False, True, None, None, None),  # stdin input has no derived name
         (False, False, "out.srt", "in.srt", "out.srt"),  # explicit output
+        (False, False, "out.vtt", "in.vtt", "out.vtt"),  # explicit vtt output
         (False, False, None, "in.srt", None),  # default stdout
     ],
 )

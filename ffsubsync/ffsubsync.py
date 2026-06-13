@@ -105,13 +105,17 @@ def _resolve_srtout(args: argparse.Namespace, srtin: Optional[str]) -> Optional[
     """Decide where the synced subtitles for ``srtin`` should be written.
 
     Overwriting the input takes precedence; otherwise, when subtitles were
-    auto-detected from the reference, write a `<name>.synced.srt` next to each
-    input; otherwise fall back to the explicit (possibly ``None``) output.
+    auto-detected from the reference, write a ``<name>.synced.<ext>`` next to
+    each input (preserving the input's extension); otherwise fall back to the
+    explicit (possibly ``None``) output.
     """
     if args.overwrite_input:
         return srtin
     if getattr(args, "auto_srtout", False) and srtin is not None:
-        return "{}.synced.srt".format(os.path.splitext(srtin)[0])
+        base, ext = os.path.splitext(srtin)
+        if not ext:
+            ext = ".srt"
+        return "{}.synced{}".format(base, ext)
     return args.srtout
 
 
@@ -449,21 +453,24 @@ def extract_subtitles_from_reference(args: argparse.Namespace) -> int:
 def _detect_srtin_from_reference(reference: str) -> List[str]:
     """Find subtitle files that sit next to the reference and share its name.
 
-    Matches `<reference-stem>.srt` and `<reference-stem>.<suffix>.srt` (e.g.
-    `movie.srt`, `movie.en.srt` for a `movie.mkv` reference) in the reference's
-    own directory, so detection works regardless of the process's current
-    working directory. The reference itself is never returned, so this is safe
-    even when the reference is already a subtitle file.
+    Matches ``<reference-stem>.<ext>`` and ``<reference-stem>.<suffix>.<ext>``
+    (e.g. ``movie.srt``, ``movie.en.vtt`` for a ``movie.mkv`` reference) in the
+    reference's own directory, so detection works regardless of the process's
+    current working directory. The reference itself is never returned, so this
+    is safe even when the reference is already a subtitle file.
+
+    Supported subtitle extensions: ``.srt``, ``.vtt``.
     """
+    _detectable_extensions = {".srt", ".vtt"}
     reference_dir = os.path.dirname(reference) or "."
     reference_stem = os.path.splitext(os.path.basename(reference))[0]
     reference_abspath = os.path.abspath(reference)
     matches = []
     for name in sorted(os.listdir(reference_dir)):
         stem, ext = os.path.splitext(name)
-        if ext.lower() != ".srt":
+        if ext.lower() not in _detectable_extensions:
             continue
-        if name.endswith(".synced.srt"):
+        if name.endswith(".synced{}".format(ext.lower())):
             continue  # skip our own previously-synced outputs so re-runs are idempotent
         if stem != reference_stem and not stem.startswith(reference_stem + "."):
             continue
@@ -523,8 +530,9 @@ def validate_args(args: argparse.Namespace) -> None:
                 args.auto_srtout = True
                 logger.info(
                     "writing synced output alongside each input as "
-                    "<name>.synced.srt; pass --overwrite-input to overwrite the "
-                    "input file(s) in place instead"
+                    "<name>.synced.<ext> (preserving the input format); "
+                    "pass --overwrite-input to overwrite the input file(s) "
+                    "in place instead"
                 )
         else:
             logger.info("no input srt detected from reference")
@@ -667,7 +675,10 @@ def validate_and_transform_args(
             parser.print_usage()
         return None
     if args.gui_mode and args.srtout is None:
-        args.srtout = "{}.synced.srt".format(os.path.splitext(args.srtin[0])[0])
+        gui_base, gui_ext = os.path.splitext(args.srtin[0])
+        if not gui_ext:
+            gui_ext = ".srt"
+        args.srtout = "{}.synced{}".format(gui_base, gui_ext)
     try:
         validate_file_permissions(args)
     except ValueError as e:
@@ -730,8 +741,9 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
         "reference",
         nargs="?",
         help=(
-            "Reference (video, subtitles, or a numpy array with VAD speech) "
-            "to which to synchronize input subtitles."
+            "Reference (video, subtitles [.srt/.vtt/.ass/.ssa/.sub], "
+            "or a numpy array with VAD speech) to which to synchronize "
+            "input subtitles."
         ),
     )
     parser.add_argument(
@@ -739,10 +751,11 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
         "--srtin",
         nargs="*",
         help=(
-            "Input subtitles file (default=stdin). If omitted (and nothing is "
-            "piped in), subtitles sharing the reference's name in its directory "
-            "are auto-detected (e.g. `movie.srt`, `movie.en.srt` for `movie.mkv`) "
-            "and each is synced to a `<name>.synced.srt` next to it; pass "
+            "Input subtitles file (default=stdin). Supported formats: .srt, "
+            ".vtt, .ass, .ssa, .sub. If omitted (and nothing is piped in), "
+            "subtitles sharing the reference's name in its directory are "
+            "auto-detected (e.g. `movie.srt`, `movie.en.vtt` for `movie.mkv`) "
+            "and each is synced to a `<name>.synced.<ext>` next to it; pass "
             "--overwrite-input to overwrite the detected file(s) in place."
         ),
     )
@@ -807,7 +820,7 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "--overwrite-input",
         action="store_true",
         help=(
-            "If specified, will overwrite the input srt "
+            "If specified, will overwrite the input subtitles "
             "instead of writing the output to a new file."
         ),
     )

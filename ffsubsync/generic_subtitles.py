@@ -63,6 +63,11 @@ class GenericSubtitle:
                 inner_merged.content, other.inner.content
             )
             return self.__class__(self.start, self.end, inner_merged)
+        elif isinstance(self.inner, pysubs2.SSAEvent):
+            inner_merged.text = "{}\n{}".format(
+                inner_merged.text, other.inner.text
+            )
+            return self.__class__(self.start, self.end, inner_merged)
         else:
             raise NotImplementedError(
                 "unsupported subtitle type: %s" % type(self.inner)
