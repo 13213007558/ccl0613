@@ -18,6 +18,10 @@
 
 Nagios Plugin to check a given RabbitMQ queue exists within a specified vhost via the RabbitMQ Management REST API
 
+Optionally checks the queue durable setting, and applies warning/critical thresholds to one of the queue's
+message backlog counts (ready, unacknowledged or total messages) selected via --message-count-type.
+Perfdata is output for all three message counts regardless of whether thresholds are applied.
+
 Requires the management plugin to be loaded.
 
 Tested on RabbitMQ 3.4.4, 3.5.7, 3.6.6
@@ -38,7 +42,7 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import getenvs, isDict, isList, validate_chars, \
+    from harisekhon.utils import getenvs, isDict, isInt, isList, validate_chars, \
                                  CriticalError, UnknownError, ERRORS, support_msg_api
     from harisekhon import RestNagiosPlugin
 except ImportError:
@@ -46,7 +50,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3'
+__version__ = '0.4'
 
 
 class CheckRabbitMQQueue(RestNagiosPlugin):
@@ -65,6 +69,7 @@ class CheckRabbitMQQueue(RestNagiosPlugin):
         self.queue = None
         self.expected_queue_state = 'running'
         self.expected_durable = None
+        self.message_count_type = 'total'
         self.path = 'api/queues'
         self.json = True
         self.msg = 'msg not defined yet'
@@ -80,6 +85,10 @@ class CheckRabbitMQQueue(RestNagiosPlugin):
         self.add_opt('-U', '--durable',
                      help="Check queue durable (optional, arg must be: 'true' / 'false')")
         self.add_opt('-l', '--list-queues', action='store_true', help='List queues on given vhost and exit')
+        self.add_opt('-m', '--message-count-type', default='total',
+                     help="Message count to apply thresholds to: 'ready', 'unacknowledged' or 'total' " +
+                          "(default: total). Perfdata for all three counts is output regardless of this setting")
+        self.add_thresholds()
 
     def process_options(self):
         super(CheckRabbitMQQueue, self).process_options()
