@@ -475,6 +475,9 @@ class Api:
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[APIObject | dict]:
         """Get Kubernetes resources.
@@ -488,6 +491,13 @@ class Api:
             as_object: The object to return the resources as.
             allow_unknown_type: Automatically create a class for the resource if none exists, default True.
             raw: If True, return raw dictionaries instead of APIObject instances, default False.
+            limit: The maximum number of resources to request per page. Results are still fully
+                paginated via the continue token, so every matching resource is yielded. Defaults
+                to 100 unless ``as_object`` is set.
+            resource_version: List resources at this resourceVersion, e.g. for a consistent
+                list-then-watch. It is not sent on continuation (paged) requests.
+            resource_version_match: How ``resource_version`` is matched by the server,
+                e.g. "Exact" or "NotOlderThan".
             **kwargs: Additional keyword arguments to pass to the API call.
 
         Returns:
@@ -502,6 +512,9 @@ class Api:
             as_object=as_object,
             allow_unknown_type=allow_unknown_type,
             raw=raw,
+            limit=limit,
+            resource_version=resource_version,
+            resource_version_match=resource_version_match,
             **kwargs,
         ):
             yield resource
@@ -516,6 +529,9 @@ class Api:
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[APIObject | dict]:
         names_list = [None] if not names else names
@@ -529,6 +545,9 @@ class Api:
                 as_object=as_object,
                 allow_unknown_type=allow_unknown_type,
                 raw=raw,
+                limit=limit,
+                resource_version=resource_version,
+                resource_version_match=resource_version_match,
                 **kwargs,
             ):
                 yield resource
@@ -543,6 +562,9 @@ class Api:
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[APIObject | dict]:
 
@@ -565,8 +587,16 @@ class Api:
             headers["Accept"] = (
                 f"application/json;as={as_object.kind};v={version};g={group}"
             )
+            if limit is not None:
+                params["limit"] = limit
         else:
-            params["limit"] = 100
+            # Default to paging in chunks of 100, while still yielding every
+            # matching resource via the continue token below.
+            params["limit"] = limit if limit is not None else 100
+        if resource_version is not None:
+            params["resourceVersion"] = resource_version
+        if resource_version_match is not None:
+            params["resourceVersionMatch"] = resource_version_match
         while continue_paging:
             async with self.async_get_kind(
                 kind,
@@ -603,6 +633,12 @@ class Api:
                 ):
                     continue_paging = True
                     params["continue"] = resourcelist["metadata"]["continue"]
+                    # The continue token already encodes the resourceVersion of
+                    # the list snapshot, so resourceVersion/resourceVersionMatch
+                    # must not be sent on follow-up requests (the API server
+                    # rejects combining them with a continue token).
+                    params.pop("resourceVersion", None)
+                    params.pop("resourceVersionMatch", None)
                 else:
                     continue_paging = False
 

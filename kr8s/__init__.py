@@ -84,6 +84,9 @@ class Api(_AsyncApi):
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
         **kwargs,
     ) -> Generator[objects.APIObject | dict]:
         yield from cast(
@@ -97,6 +100,9 @@ class Api(_AsyncApi):
                 as_object=as_object,
                 allow_unknown_type=allow_unknown_type,
                 raw=raw,
+                limit=limit,
+                resource_version=resource_version,
+                resource_version_match=resource_version_match,
                 **kwargs,
             ),
         )
@@ -141,6 +147,9 @@ def get(
     as_object: type | None = None,
     allow_unknown_type: bool = True,
     raw: bool = False,
+    limit: int | None = None,
+    resource_version: str | None = None,
+    resource_version_match: str | None = None,
     api=None,
     **kwargs,
 ):
@@ -155,6 +164,13 @@ def get(
         as_object: The object to populate with the resource data
         allow_unknown_type: Whether to allow unknown types
         raw: If True, return raw dictionaries instead of APIObject instances, default False
+        limit: The maximum number of resources to request per page. Results are still fully
+            paginated via the continue token, so every matching resource is yielded. Defaults
+            to 100 unless ``as_object`` is set.
+        resource_version: List resources at this resourceVersion, e.g. for a consistent
+            list-then-watch. It is not sent on continuation (paged) requests.
+        resource_version_match: How ``resource_version`` is matched by the server,
+            e.g. "Exact" or "NotOlderThan".
         api: The api to use to get the resource
         **kwargs: Additional arguments to pass to the API
 
@@ -178,6 +194,9 @@ def get(
         >>> # Get raw dictionaries for better performance
         >>> pods = list(kr8s.get("pods", raw=True))
         >>> print(pods[0]["metadata"]["name"])
+        >>>
+        >>> # Page in small chunks and read consistently at a resourceVersion
+        >>> pods = list(kr8s.get("pods", limit=500, resource_version="0"))
     """
     return _as_sync_generator(_get)(
         kind,
@@ -188,6 +207,9 @@ def get(
         as_object=as_object,
         allow_unknown_type=allow_unknown_type,
         raw=raw,
+        limit=limit,
+        resource_version=resource_version,
+        resource_version_match=resource_version_match,
         api=api,
         _asyncio=False,
         **kwargs,

@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, Kr8s Developers (See LICENSE for list)
 # SPDX-License-Identifier: BSD 3-Clause License
+import copy
 import queue
 import threading
 import warnings
@@ -11,6 +12,7 @@ import pytest
 
 import kr8s
 import kr8s.asyncio
+from kr8s._api import Api
 from kr8s._async_utils import anext
 from kr8s._constants import (
     KUBERNETES_MAXIMUM_SUPPORTED_VERSION,
@@ -662,3 +664,214 @@ async def test_list_raw() -> None:
     assert isinstance(pods[0], dict)
     assert "metadata" in pods[0]
     assert not isinstance(pods[0], Pod)
+
+
+# ---------------------------------------------------------------------------
+# Kubernetes list options (limit / resourceVersion / resourceVersionMatch)
+#
+# These unit tests patch ``async_get_kind`` so we can assert exactly which
+# query params the get/list path builds, without needing a real cluster for
+# the assertions (the autouse fixtures still provision one for setup).
+# ---------------------------------------------------------------------------
+
+
+def _fake_get_kind(pages):
+    """Build a fake ``async_get_kind`` that records calls and returns canned pages.
+
+    Args:
+        pages: A list of response-body dicts to return on successive calls. The
+            last page is repeated if more calls are made than there are pages.
+
+    Returns:
+        A tuple of ``(fake, calls)`` where ``fake`` is an async context manager
+        that mimics ``Api.async_get_kind`` and ``calls`` is a list recording the
+        keyword arguments (notably a deep copy of ``params``) for each request.
+    """
+    calls: list[dict] = []
+    state = {"i": 0}
+
+    class _Response:
+        def __init__(self, data):
+            self._data = data
+
+        def json(self):
+            return self._data
+
+    class _Obj:
+        # Placeholder obj_cls; never instantiated because tests use raw=True.
+        pass
+
+    @asynccontextmanager
+    async def fake(
+        kind,
+        namespace=None,
+        label_selector=None,
+        field_selector=None,
+        headers=None,
+        allow_unknown_type=True,
+        params=None,
+        **kwargs,
+    ):
+        calls.append(
+            {
+                # params is mutated across pages, so store a snapshot per call.
+                "params": copy.deepcopy(params) if params else {},
+                "label_selector": label_selector,
+                "field_selector": field_selector,
+                "namespace": namespace,
+                "headers": headers,
+            }
+        )
+        idx = min(state["i"], len(pages) - 1)
+        state["i"] += 1
+        yield _Obj, _Response(pages[idx])
+
+    return fake, calls
+
+
+async def test_get_default_limit_param() -> None:
+    api = Api(bypass_factory=True)
+    fake, calls = _fake_get_kind([{"items": [], "metadata": {}}])
+    api.async_get_kind = fake
+    _ = [r async for r in api.async_get("pods", raw=True)]
+    # The historical default page size of 100 is preserved.
+    assert calls[0]["params"]["limit"] == 100
+
+
+async def test_get_custom_limit_param() -> None:
+    api = Api(bypass_factory=True)
+    fake, calls = _fake_get_kind([{"items": [], "metadata": {}}])
+    api.async_get_kind = fake
+    _ = [r async for r in api.async_get("pods", limit=5, raw=True)]
+    assert calls[0]["params"]["limit"] == 5
+
+
+async def test_get_resource_version_params() -> None:
+    api = Api(bypass_factory=True)
+    fake, calls = _fake_get_kind([{"items": [], "metadata": {}}])
+    api.async_get_kind = fake
+    _ = [
+        r
+        async for r in api.async_get(
+            "pods",
+            resource_version="12345",
+            resource_version_match="NotOlderThan",
+            raw=True,
+        )
+    ]
+    assert calls[0]["params"]["resourceVersion"] == "12345"
+    assert calls[0]["params"]["resourceVersionMatch"] == "NotOlderThan"
+
+
+async def test_get_continue_drops_resource_version() -> None:
+    api = Api(bypass_factory=True)
+    pages = [
+        {"items": [{"metadata": {"name": "a"}}], "metadata": {"continue": "TOKEN"}},
+        {"items": [{"metadata": {"name": "b"}}], "metadata": {}},
+    ]
+    fake, calls = _fake_get_kind(pages)
+    api.async_get_kind = fake
+    results = [
+        r
+        async for r in api.async_get(
+            "pods",
+            limit=1,
+            resource_version="0",
+            resource_version_match="NotOlderThan",
+            raw=True,
+        )
+    ]
+    # Both pages were fetched and every item was yielded.
+    assert [r["metadata"]["name"] for r in results] == ["a", "b"]
+    assert len(calls) == 2
+    # The first request carries the list-consistency options.
+    assert calls[0]["params"]["resourceVersion"] == "0"
+    assert calls[0]["params"]["resourceVersionMatch"] == "NotOlderThan"
+    assert "continue" not in calls[0]["params"]
+    # The continuation request carries the continue token and page size, but
+    # must NOT resend resourceVersion/resourceVersionMatch (the token pins the
+    # snapshot and the API server rejects combining them).
+    assert calls[1]["params"]["continue"] == "TOKEN"
+    assert calls[1]["params"]["limit"] == 1
+    assert "resourceVersion" not in calls[1]["params"]
+    assert "resourceVersionMatch" not in calls[1]["params"]
+
+
+async def test_get_as_object_limit_optional() -> None:
+    api = Api(bypass_factory=True)
+    body = {"kind": "Table", "metadata": {}}
+    # Default: no implicit limit is added on the as_object path (unchanged).
+    fake, calls = _fake_get_kind([body])
+    api.async_get_kind = fake
+    _ = [r async for r in api.async_get("pods", as_object=Table, raw=True)]
+    assert "limit" not in calls[0]["params"]
+    # An explicit limit is still honored on the as_object path.
+    fake, calls = _fake_get_kind([body])
+    api.async_get_kind = fake
+    _ = [r async for r in api.async_get("pods", as_object=Table, limit=7, raw=True)]
+    assert calls[0]["params"]["limit"] == 7
+
+
+async def test_get_name_and_selectors_preserved() -> None:
+    api = Api(bypass_factory=True)
+    pages = [
+        {
+            "items": [
+                {"metadata": {"name": "foo"}},
+                {"metadata": {"name": "bar"}},
+            ],
+            "metadata": {},
+        }
+    ]
+    fake, calls = _fake_get_kind(pages)
+    api.async_get_kind = fake
+    results = [
+        r
+        async for r in api.async_get(
+            "pods",
+            "foo",
+            field_selector="status.phase=Running",
+            label_selector={"app": "demo"},
+            limit=50,
+            raw=True,
+        )
+    ]
+    # Name query still narrows the yielded results to the matching item.
+    assert [r["metadata"]["name"] for r in results] == ["foo"]
+    # The name is encoded into the field selector alongside the user's selector.
+    assert "metadata.name=foo" in calls[0]["field_selector"]
+    assert "status.phase=Running" in calls[0]["field_selector"]
+    # The label selector is forwarded untouched, next to the new limit option.
+    assert calls[0]["label_selector"] == {"app": "demo"}
+    assert calls[0]["params"]["limit"] == 50
+
+
+def test_get_sync_limit_forwarded() -> None:
+    api = kr8s.Api(bypass_factory=True)
+    pages = [{"items": [{"metadata": {"name": "x"}}], "metadata": {}}]
+    fake, calls = _fake_get_kind(pages)
+    api.async_get_kind = fake
+    results = list(api.get("pods", limit=3, raw=True))
+    assert [r["metadata"]["name"] for r in results] == ["x"]
+    assert calls[0]["params"]["limit"] == 3
+
+
+async def test_get_limit_paginates() -> None:
+    # kube-system always has several pods, so a page size of 1 forces the
+    # continue path; we should still get every pod back.
+    api = await kr8s.asyncio.api()
+    pods = [
+        p async for p in api.get("pods", namespace="kube-system", limit=1, raw=True)
+    ]
+    assert len(pods) > 1
+
+
+async def test_get_resource_version_zero() -> None:
+    api = await kr8s.asyncio.api()
+    pods = [
+        p
+        async for p in api.get(
+            "pods", namespace="kube-system", resource_version="0", raw=True
+        )
+    ]
+    assert len(pods) > 0
