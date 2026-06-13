@@ -15,7 +15,11 @@
 import logging
 import re
 
-from collections import namedtuple, MutableSet
+from collections import namedtuple
+try:
+    from collections.abc import MutableSet
+except ImportError:
+    from collections import MutableSet
 from itertools import combinations
 
 from mongo_connector import errors

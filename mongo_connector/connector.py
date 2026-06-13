@@ -29,7 +29,14 @@ import sys
 import threading
 import time
 
+try:
+    from urllib.parse import quote_plus
+except ImportError:
+    from urllib import quote_plus
+
 from pymongo import MongoClient
+from pymongo.uri_parser import parse_uri
+from pymongo.errors import InvalidURI
 
 from mongo_connector import config, constants, errors, util
 from mongo_connector.constants import __version__
@@ -314,16 +321,89 @@ class Connector(threading.Thread):
                 )
 
     @staticmethod
-    def copy_uri_options(hosts, mongodb_uri):
-        """Returns a MongoDB URI to hosts with the options from mongodb_uri.
+    def _redact_uri(uri):
+        """Return a copy of *uri* with the password replaced by ``*****``
+        so it is safe to include in log messages.
         """
-        if "?" in mongodb_uri:
-            options = mongodb_uri.split("?", 1)[1]
-        else:
-            options = None
-        uri = "mongodb://" + hosts
+        try:
+            parsed = parse_uri(uri)
+        except (InvalidURI, ValueError):
+            return uri
+        username = parsed.get("username")
+        password = parsed.get("password")
+        if username is not None and password is not None:
+            # Replace "user:password@" with "user:*****@".
+            encoded_user = quote_plus(username)
+            encoded_pass = quote_plus(password)
+            return uri.replace(
+                encoded_user + ":" + encoded_pass + "@",
+                encoded_user + ":*****@",
+                1,
+            )
+        return uri
+
+    @staticmethod
+    def _parse_mongodb_uri(uri):
+        """Parse a MongoDB URI and return its credentials and options.
+
+        Returns a dict with keys ``username``, ``password``, ``database``,
+        and ``options``.  If *uri* is not a valid MongoDB URI (e.g. a plain
+        ``host:port`` string) all values are ``None``/empty.
+
+        **Never log the return value** — it may contain a password.
+        """
+        try:
+            parsed = parse_uri(uri)
+        except (InvalidURI, ValueError):
+            return {
+                "username": None,
+                "password": None,
+                "database": None,
+                "options": {},
+            }
+        return {
+            "username": parsed.get("username"),
+            "password": parsed.get("password"),
+            "database": parsed.get("database"),
+            "options": dict(parsed.get("options", {})),
+        }
+
+    @staticmethod
+    def copy_uri_options(hosts, mongodb_uri):
+        """Returns a MongoDB URI for *hosts* preserving credentials and
+        query-string options from *mongodb_uri*.
+        """
+        parsed = Connector._parse_mongodb_uri(mongodb_uri)
+        username = parsed["username"]
+        password = parsed["password"]
+        database = parsed["database"]
+        options = parsed["options"]
+
+        # Build credential prefix (user:pass@) when present.
+        cred_prefix = ""
+        if username is not None:
+            cred_prefix = quote_plus(username)
+            if password is not None:
+                cred_prefix += ":" + quote_plus(password)
+            cred_prefix += "@"
+
+        uri = "mongodb://" + cred_prefix + hosts
+
+        # Reconstruct the database path and query string.
+        db_part = "/" + database if database else "/"
         if options:
-            uri += "/?" + options
+            opts_str = "&".join(
+                "%s=%s" % (k, v) for k, v in sorted(options.items())
+            )
+            uri += db_part + "?" + opts_str
+        elif database:
+            uri += db_part
+        # If there were no options and no database in the original URI,
+        # preserve any trailing "/?..." from a non-parseable URI.
+        elif "?" in mongodb_uri:
+            raw_options = mongodb_uri.split("?", 1)[1]
+            uri += "/?" + raw_options
+
         return uri
 
     def create_authed_client(self, hosts=None, **kwargs):
@@ -333,7 +413,13 @@ class Connector(threading.Thread):
         else:
             new_uri = self.copy_uri_options(hosts, self.address)
         client = MongoClient(new_uri, tz_aware=self.tz_aware, **kwargs)
-        if self.auth_key is not None:
+
+        # Determine whether the URI already carries credentials so we
+        # can skip the (deprecated) manual authenticate call.
+        uri_info = self._parse_mongodb_uri(new_uri)
+        uri_has_auth = uri_info["username"] is not None
+
+        if self.auth_key is not None and not uri_has_auth:
             client["admin"].authenticate(self.auth_username, self.auth_key)
         return client
 
@@ -380,7 +466,8 @@ class Connector(threading.Thread):
             if "setName" not in is_master:
                 LOG.error(
                     'No replica set at "%s"! A replica set is required '
-                    "to run mongo-connector. Shutting down..." % self.address
+                    "to run mongo-connector. Shutting down..."
+                    % self._redact_uri(self.address)
                 )
                 return
 
