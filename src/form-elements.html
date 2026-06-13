@@ -1463,6 +1463,9 @@
                       class="dropzone hover:border-brand-500! dark:hover:border-brand-500! rounded-xl border border-dashed! border-gray-300! bg-gray-50 p-7 lg:p-10 dark:border-gray-700! dark:bg-gray-900"
                       id="demo-upload"
                       action="/upload"
+                      data-accepted-files="image/png,image/jpeg,image/webp,image/svg+xml"
+                      data-max-filesize="2"
+                      data-max-files="5"
                     >
                       <div class="dz-message m-0!">
                         <div class="mb-[22px] flex justify-center">
@@ -1493,11 +1496,15 @@
                           Drop File Here
                         </h4>
                         <span
-                          class="mx-auto mb-5 block w-full max-w-[290px] text-sm text-gray-700 dark:text-gray-400"
+                          class="mx-auto mb-2 block w-full max-w-[290px] text-sm text-gray-700 dark:text-gray-400"
                         >
-                          Drag and drop your PNG, JPG, WebP, SVG images here or
-                          browse
+                          Drag and drop your files here or browse
                         </span>
+
+                        <span
+                          class="text-theme-xs mx-auto mb-5 block w-full max-w-[290px] text-gray-500 dark:text-gray-400"
+                          data-upload-hint
+                        ></span>
 
                         <span
                           class="text-theme-sm text-brand-500 font-medium underline"
