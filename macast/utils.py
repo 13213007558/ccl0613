@@ -428,3 +428,245 @@ def cherrypy_publish(method, default=None):
     if len(res) > 0:
         return res.pop()
     return default
+
+
+def diagnose():
+    """Print a comprehensive diagnostic report for troubleshooting.
+
+    This function collects environment information useful for filing issues,
+    without starting the DLNA service, mpv player, or any GUI component.
+    """
+    import shutil
+    import socket
+
+    LINE = "=" * 60
+    SECTION = "-" * 60
+
+    # Ensure settings and version are loaded
+    Setting.load()
+
+    print(LINE)
+    print(" Macast Diagnostic Report")
+    print(LINE)
+
+    # ── 1. Application & Platform ──────────────────────────────
+    print("\n[Application & Platform]")
+    print(SECTION)
+    print(f"  Macast version  : {Setting.get_version()}")
+    print(f"  Python version  : {sys.version}")
+    print(f"  Platform        : {sys.platform}")
+    print(f"  OS release      : {platform.platform()}")
+    print(f"  Frozen (pkg)    : {getattr(sys, 'frozen', False)}")
+    if hasattr(sys, '_MEIPASS'):
+        print(f"  _MEIPASS        : {sys._MEIPASS}")
+    print(f"  Executable      : {sys.executable}")
+
+    # ── 2. mpv Media Player ────────────────────────────────────
+    print("\n[mpv Media Player]")
+    print(SECTION)
+    mpv_path = Setting.mpv_default_path
+    print(f"  Configured path : {mpv_path}")
+
+    mpv_resolved = shutil.which(mpv_path)
+    if mpv_resolved:
+        print(f"  Resolved path   : {mpv_resolved}")
+        print(f"  Exists          : YES")
+        print(f"  Executable      : {os.access(mpv_resolved, os.X_OK)}")
+        # Try to get mpv version
+        try:
+            result = subprocess.run(
+                [mpv_resolved, '--version'],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=10
+            )
+            version_line = result.stdout.decode('utf-8', errors='replace').split('\n')[0]
+            print(f"  Version         : {version_line.strip()}")
+        except FileNotFoundError:
+            print(f"  Version         : FAILED (binary not found)")
+        except subprocess.TimeoutExpired:
+            print(f"  Version         : FAILED (timeout after 10s)")
+        except Exception as e:
+            print(f"  Version         : FAILED ({e})")
+    else:
+        print(f"  Resolved path   : NOT FOUND on PATH")
+        print(f"  Exists          : NO")
+        print(f"  >> mpv is REQUIRED for playback. Install it via:")
+        print(f"       macOS   : brew install mpv")
+        print(f"       Linux   : apt install mpv / pacman -S mpv")
+        print(f"       Windows : choco install mpv / scoop install mpv")
+        print(f"       Or download from https://mpv.io/installation/")
+
+    # ── 3. Configuration Directory ─────────────────────────────
+    print("\n[Configuration Directory]")
+    print(SECTION)
+    print(f"  Config dir      : {SETTING_DIR}")
+    print(f"  Exists          : {os.path.isdir(SETTING_DIR)}")
+    print(f"  Setting file    : {Setting.setting_path}")
+    print(f"  Setting exists  : {os.path.isfile(Setting.setting_path)}")
+
+    if os.path.isdir(SETTING_DIR):
+        try:
+            entries = os.listdir(SETTING_DIR)
+            print(f"  Contents ({len(entries)} entries):")
+            for entry in sorted(entries):
+                full = os.path.join(SETTING_DIR, entry)
+                kind = "DIR " if os.path.isdir(full) else "FILE"
+                size = ""
+                if os.path.isfile(full):
+                    try:
+                        size = f"  ({os.path.getsize(full)} bytes)"
+                    except OSError:
+                        pass
+                print(f"    [{kind}] {entry}{size}")
+        except OSError as e:
+            print(f"  >> Cannot list directory: {e}")
+
+    # Print settings content (sanitized)
+    if os.path.isfile(Setting.setting_path):
+        print(f"\n  Settings content:")
+        try:
+            with open(Setting.setting_path, 'r') as f:
+                for line in f:
+                    print(f"    {line.rstrip()}")
+        except Exception as e:
+            print(f"    >> Cannot read: {e}")
+
+    # ── 4. Network & Discovery ─────────────────────────────────
+    print("\n[Network & Discovery]")
+    print(SECTION)
+    from .ssdp import SSDP_ADDR, SSDP_PORT
+
+    print(f"  SSDP multicast  : {SSDP_ADDR}:{SSDP_PORT}")
+    print(f"  Configured port : {Setting.get_port()} (0 = auto)")
+    print(f"  Friendly name   : {Setting.get_friendly_name()}")
+    print(f"  USN             : {Setting.get_usn()}")
+
+    # Interfaces
+    print(f"\n  Network interfaces (used for SSDP discovery):")
+    try:
+        ip_list = Setting.get_ip()
+        if ip_list:
+            for ip, mask in ip_list:
+                print(f"    {ip}  netmask {mask}")
+        else:
+            print(f"    >> No usable interfaces found!")
+    except Exception as e:
+        print(f"    >> Error enumerating interfaces: {e}")
+
+    # Blocked / additional interfaces from settings
+    blocked = Setting.get(SettingProperty.Blocked_Interfaces, [])
+    additional = Setting.get(SettingProperty.Additional_Interfaces, [])
+    if blocked:
+        print(f"  Blocked ifaces  : {blocked}")
+    if additional:
+        print(f"  Additional ifaces: {additional}")
+
+    # Quick SSDP port bind test
+    print(f"\n  SSDP port bind test ({SSDP_PORT}):")
+    try:
+        test_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        test_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        test_sock.bind(('0.0.0.0', SSDP_PORT))
+        test_sock.close()
+        print(f"    Result: OK (port {SSDP_PORT} is available)")
+    except OSError as e:
+        print(f"    Result: FAILED ({e})")
+        print(f"    >> SSDP requires port {SSDP_PORT}. Another process may be using it.")
+
+    # Multicast membership test
+    print(f"  Multicast join test ({SSDP_ADDR}):")
+    try:
+        test_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+        test_sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_LOOP, 0)
+        ip_list = Setting.get_ip()
+        joined = 0
+        for ip, mask in ip_list:
+            try:
+                mreq = socket.inet_aton(SSDP_ADDR) + socket.inet_aton(ip)
+                test_sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+                joined += 1
+            except OSError:
+                pass
+        test_sock.close()
+        total = len(ip_list) if ip_list else 0
+        print(f"    Result: joined on {joined}/{total} interface(s)")
+        if joined == 0 and total > 0:
+            print(f"    >> Multicast join failed on all interfaces.")
+            print(f"       This may prevent DLNA discovery from working.")
+    except Exception as e:
+        print(f"    Result: ERROR ({e})")
+
+    # ── 5. Key Resources ───────────────────────────────────────
+    print("\n[Key Resources]")
+    print(SECTION)
+    base = os.path.dirname(os.path.abspath(__file__))
+
+    resources = {
+        "xml/Description.xml":       "UPnP device description template",
+        "xml/AVTransport.xml":        "AVTransport SCPD",
+        "xml/ConnectionManager.xml":  "ConnectionManager SCPD",
+        "xml/RenderingControl.xml":   "RenderingControl SCPD",
+        "xml/SinkProtocolInfo.csv":   "DLNA protocol info",
+        "xml/setting.html":           "Web settings page",
+        "assets/icon.png":            "Application icon (PNG)",
+        ".version":                   "Version file",
+    }
+
+    for rel_path, description in resources.items():
+        full_path = os.path.join(base, rel_path)
+        exists = os.path.isfile(full_path)
+        status = "OK" if exists else "MISSING"
+        print(f"  [{status:>7}] {rel_path:<35} {description}")
+
+    # Plugin directories
+    print(f"\n  Plugin directories:")
+    for subdir in [RENDERER_DIR, PROTOCOL_DIR]:
+        plugin_dir = os.path.join(SETTING_DIR, subdir)
+        exists = os.path.isdir(plugin_dir)
+        count = 0
+        if exists:
+            count = len([f for f in os.listdir(plugin_dir)
+                         if f.endswith('.py') and f != '__init__.py'])
+        status = "OK" if exists else "MISSING"
+        print(f"    [{status:>7}] {plugin_dir}  ({count} plugin(s))")
+
+    # ── 6. Python Dependencies ─────────────────────────────────
+    print("\n[Python Dependencies]")
+    print(SECTION)
+    deps = [
+        'cherrypy', 'lxml', 'netifaces', 'appdirs',
+        'requests', 'pyperclip', 'PIL', 'pystray', 'rumps',
+        'portend',
+    ]
+    for dep in deps:
+        try:
+            mod = __import__(dep)
+            ver = getattr(mod, '__version__', getattr(mod, 'VERSION', '?'))
+            loc = getattr(mod, '__file__', '?')
+            print(f"  [     OK] {dep:<16} {str(ver):<16} {loc}")
+        except ImportError:
+            print(f"  [MISSING] {dep:<16} (not installed)")
+
+    # ── 7. Log File ────────────────────────────────────────────
+    print("\n[Log File]")
+    print(SECTION)
+    log_path = os.path.join(SETTING_DIR, 'macast.log')
+    print(f"  Path            : {log_path}")
+    print(f"  Exists          : {os.path.isfile(log_path)}")
+    if os.path.isfile(log_path):
+        try:
+            size = os.path.getsize(log_path)
+            print(f"  Size            : {size} bytes")
+            if size > 0:
+                print(f"  Last 10 lines   :")
+                with open(log_path, 'r', errors='replace') as f:
+                    lines = f.readlines()
+                    for line in lines[-10:]:
+                        print(f"    {line.rstrip()}")
+        except OSError as e:
+            print(f"  >> Cannot read: {e}")
+
+    print(f"\n{LINE}")
+    print(" End of diagnostic report")
+    print(LINE)

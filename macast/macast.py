@@ -5,6 +5,7 @@ import re
 import sys
 import time
 import json
+import argparse
 import cherrypy
 import logging
 import threading
@@ -13,7 +14,7 @@ import pyperclip
 import gettext
 import importlib
 
-from .utils import SettingProperty, SETTING_DIR, notify_error, format_class_name
+from .utils import SettingProperty, SETTING_DIR, notify_error, format_class_name, diagnose
 from .gui import App, MenuItem, Platform
 from .protocol import DLNAProtocol
 from .server import Service
@@ -511,8 +512,73 @@ def gui(renderer=None, protocol=None, lang=gettext.gettext):
 
 
 def cli(renderer=None, protocol=None):
+    # When invoked as a console_script with no programmatic arguments,
+    # parse sys.argv so that ``macast-cli --diagnose`` works.
+    if renderer is None and protocol is None and len(sys.argv) > 1:
+        parser = argparse.ArgumentParser(
+            prog='macast-cli',
+            description='Macast headless DLNA service',
+        )
+        parser.add_argument(
+            '--diagnose',
+            action='store_true',
+            help='Run environment diagnostics and exit',
+        )
+        parser.add_argument(
+            '--version', '-v',
+            action='store_true',
+            help='Print version and exit',
+        )
+        args = parser.parse_args()
+        if args.version:
+            Setting.load()
+            print(f"Macast {Setting.get_version()}")
+            return
+        if args.diagnose:
+            diagnose()
+            return
+
     if renderer is None:
         renderer = MPVRenderer(path=Setting.mpv_default_path)
     if protocol is None:
         protocol = DLNAProtocol()
     Service(renderer, protocol).run()
+
+
+def main():
+    """Entry point for the ``macast`` console script.
+
+    Supports diagnostic and headless CLI modes:
+
+        macast --diagnose      print environment diagnostics and exit
+        macast --version       print version and exit
+        macast                 start the headless DLNA service (same as macast-cli)
+    """
+    parser = argparse.ArgumentParser(
+        prog='macast',
+        description='Macast - DLNA Media Renderer',
+    )
+    parser.add_argument(
+        '--diagnose',
+        action='store_true',
+        help='Run environment diagnostics and exit (useful for filing issues)',
+    )
+    parser.add_argument(
+        '--version', '-v',
+        action='store_true',
+        help='Print version and exit',
+    )
+
+    args = parser.parse_args()
+
+    if args.version:
+        Setting.load()
+        print(f"Macast {Setting.get_version()}")
+        return
+
+    if args.diagnose:
+        diagnose()
+        return
+
+    # Default: run headless service (same as macast-cli)
+    cli()

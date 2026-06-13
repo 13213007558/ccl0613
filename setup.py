@@ -58,6 +58,7 @@ setup(
     include_package_data=True,
     entry_points={
         'console_scripts': [
+            'macast = macast.macast:main',
             'macast-cli = macast.macast:cli',
             'macast-gui = macast.macast:gui'
         ]
