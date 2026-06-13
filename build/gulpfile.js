@@ -22,6 +22,7 @@ var paths = config.paths;
 
 const app_assets = require('./tasks/app-assets').task(gulp, plugins, paths);
 const app_pages = require('./tasks/app-pages').task(gulp, plugins, paths);
+const app_page_index = require('./tasks/app-page-index').task(gulp, plugins, paths);
 const app_scripts = require('./tasks/app-scripts').task(gulp, plugins, paths);
 const app_styles = require('./tasks/app-styles').task(gulp, plugins, paths);
 const app_themes = require('./tasks/app-themes').task(gulp, plugins, paths);
@@ -37,7 +38,7 @@ const clean = (done) => {
 };
 
 const build = gulp.parallel(
-	gulp.parallel(app_assets, app_scripts, app_pages, gulp.series(app_styles, app_themes)),
+	gulp.parallel(app_assets, app_scripts, gulp.series(app_pages, app_page_index), gulp.series(app_styles, app_themes)),
 	gulp.parallel(vendor_assets, vendor_scripts, vendor_styles)
 );
 

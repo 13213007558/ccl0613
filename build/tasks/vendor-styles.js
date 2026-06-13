@@ -1,5 +1,6 @@
 var config = require('../../config/');
 var path = require('path');
+var sass = require('gulp-sass')(require('sass'));
 
 module.exports.task = function(gulp, plugins, paths) {
 	return function vendor_styles() {
@@ -7,6 +8,6 @@ module.exports.task = function(gulp, plugins, paths) {
 			.pipe(plugins.concat('vendor.css'))
 			.pipe(gulp.dest(config.destDir + "/css"))
 			.pipe(plugins.connect.reload())
-			.on( 'error', plugins.sass.logError );
+			.on( 'error', sass.logError );
 	};
 };
