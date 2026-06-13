@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from json import JSONDecodeError
 from typing import Any, Optional
 
 from httpx import Client, Headers, HTTPStatusError, Response
@@ -42,10 +43,18 @@ class SyncStorageBucketAPI:
             )
             response.raise_for_status()
         except HTTPStatusError as exc:
-            resp = exc.response.json()
-            raise StorageApiError(
-                resp["message"], resp["error"], resp["statusCode"]
-            ) from exc
+            try:
+                resp = exc.response.json()
+                raise StorageApiError(
+                    resp["message"], resp["error"], resp["statusCode"]
+                ) from exc
+            except (KeyError, JSONDecodeError) as err:
+                message = (
+                    f"Unable to parse error message: {exc.response.text!r}"
+                )
+                raise StorageApiError(
+                    message, "InternalError", exc.response.status_code
+                ) from err
 
         return response
 

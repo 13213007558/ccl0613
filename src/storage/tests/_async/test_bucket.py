@@ -1,3 +1,4 @@
+import json
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -196,6 +197,61 @@ async def test_request_error_handling(storage_api, mock_client) -> None:
         await storage_api._request("GET", ["test"])
 
     assert exc_info.value.message == "Test error message"
+
+
+async def test_request_html_error_response(storage_api, mock_client) -> None:
+    """When a proxy returns HTML instead of JSON, StorageApiError wraps it clearly."""
+    error_response = Mock(spec=Response)
+    error_response.json.side_effect = json.JSONDecodeError("msg", "doc", 0)
+    error_response.text = "<html><body>502 Bad Gateway</body></html>"
+    error_response.status_code = 502
+
+    exc = HTTPStatusError("HTTP Error", request=Mock(), response=error_response)
+    mock_client.request.side_effect = exc
+
+    with pytest.raises(StorageApiError) as exc_info:
+        await storage_api._request("GET", ["test"])
+
+    assert "Unable to parse error message" in exc_info.value.message
+    assert "502 Bad Gateway" in exc_info.value.message
+    assert exc_info.value.code == "InternalError"
+    assert exc_info.value.status == 502
+
+
+async def test_request_plain_text_error_response(storage_api, mock_client) -> None:
+    """When a proxy returns plain text, StorageApiError wraps it clearly."""
+    error_response = Mock(spec=Response)
+    error_response.json.side_effect = json.JSONDecodeError("msg", "doc", 0)
+    error_response.text = "Service Unavailable"
+    error_response.status_code = 503
+
+    exc = HTTPStatusError("HTTP Error", request=Mock(), response=error_response)
+    mock_client.request.side_effect = exc
+
+    with pytest.raises(StorageApiError) as exc_info:
+        await storage_api._request("GET", ["test"])
+
+    assert "Unable to parse error message" in exc_info.value.message
+    assert "Service Unavailable" in exc_info.value.message
+    assert exc_info.value.code == "InternalError"
+    assert exc_info.value.status == 503
+
+
+async def test_request_json_missing_keys(storage_api, mock_client) -> None:
+    """When error JSON is valid but missing expected keys, StorageApiError wraps it."""
+    error_response = Mock(spec=Response)
+    error_response.json.return_value = {"detail": "some other format"}
+    error_response.text = '{"detail": "some other format"}'
+    error_response.status_code = 400
+
+    exc = HTTPStatusError("HTTP Error", request=Mock(), response=error_response)
+    mock_client.request.side_effect = exc
+
+    with pytest.raises(StorageApiError) as exc_info:
+        await storage_api._request("GET", ["test"])
+
+    assert "Unable to parse error message" in exc_info.value.message
+    assert exc_info.value.code == "InternalError"
 
 
 @pytest.mark.parametrize(

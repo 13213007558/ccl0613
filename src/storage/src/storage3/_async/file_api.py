@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import urllib.parse
+from json import JSONDecodeError
 from dataclasses import dataclass, field
 from io import BufferedReader, FileIO
 from pathlib import Path
@@ -84,9 +85,11 @@ class AsyncBucketActionsMixin:
                 raise StorageApiError(
                     resp["message"], resp["error"], resp["statusCode"]
                 ) from exc
-            except KeyError as err:
-                message = f"Unable to parse error message: {resp.text}"
-                raise StorageApiError(message, "InternalError", 400) from err
+            except (KeyError, JSONDecodeError) as err:
+                message = f"Unable to parse error message: {exc.response.text!r}"
+                raise StorageApiError(
+                    message, "InternalError", exc.response.status_code
+                ) from err
 
         # close the resource before returning the response
         if files and "file" in files and isinstance(files["file"][1], BufferedReader):
