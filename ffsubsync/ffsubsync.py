@@ -695,14 +695,35 @@ def run(
     host application (e.g. a web UI) display sync progress. The handler is only
     invoked for the video-reference path; exceptions it raises are logged and
     swallowed so a buggy handler cannot abort syncing.
+
+    When ``--batch`` is set the *reference* is treated as a directory of video
+    episodes and each pair is synced with progress tracked in a JSON manifest
+    (see :mod:`ffsubsync.batch`).
     """
+    # Parse early so we can intercept batch mode before normal validation.
+    if isinstance(parser_or_args, argparse.ArgumentParser):
+        args = parser_or_args.parse_args()
+    else:
+        args = parser_or_args
+
+    # -- Batch mode dispatch (skips single-file validation) ------------------
+    if getattr(args, "batch", False):
+        from ffsubsync.batch import batch_sync
+
+        return batch_sync(
+            args,
+            force=getattr(args, "force", False),
+            manifest_path=getattr(args, "manifest", None),
+            recursive=getattr(args, "recursive", False),
+        )
+
     sync_was_successful = False
     result = {
         "retval": 0,
         "offset_seconds": None,
         "framerate_scale_factor": None,
     }
-    args = validate_and_transform_args(parser_or_args)
+    args = validate_and_transform_args(args)
     if args is None:
         result["retval"] = 1
         return result
@@ -1025,6 +1046,42 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--vlc-mode", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--gui-mode", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--skip-sync", action="store_true", help=argparse.SUPPRESS)
+
+    # -- Batch mode ----------------------------------------------------------
+    parser.add_argument(
+        "--batch",
+        action="store_true",
+        help=(
+            "Batch mode: treat the reference as a directory of video episodes. "
+            "Each video's matching subtitles are synced automatically. Progress "
+            "is tracked in a manifest so interrupted runs can be resumed. "
+            "Already-synced pairs (with unchanged inputs) are skipped."
+        ),
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "With --batch, ignore the manifest and re-sync every pair from "
+            "scratch (full re-run)."
+        ),
+    )
+    parser.add_argument(
+        "--manifest",
+        default=None,
+        help=(
+            "With --batch, path to the manifest JSON file. Defaults to "
+            "<directory>/.ffsubsync-manifest.json."
+        ),
+    )
+    parser.add_argument(
+        "--recursive",
+        action="store_true",
+        help=(
+            "With --batch, scan sub-directories recursively (useful for "
+            "Series/Season 01/ layouts)."
+        ),
+    )
 
 
 def make_parser() -> argparse.ArgumentParser:
