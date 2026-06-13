@@ -42,7 +42,7 @@ from kr8s._exceptions import NotFoundError, ServerError
 from kr8s._exec import CompletedExec, Exec
 from kr8s._types import SpecType, SupportsKeysAndGetItem
 from kr8s.asyncio.portforward import PortForward as AsyncPortForward
-from kr8s.portforward import LocalPortType
+from kr8s.portforward import LocalPortType, MultiLocalPortType
 from kr8s.portforward import PortForward as SyncPortForward
 
 JSONPATH_CONDITION_EXPRESSION = r"jsonpath='{(?P<expression>.*?)}'=(?P<condition>.*)"
@@ -1345,8 +1345,8 @@ class Pod(APIObject):
 
     def portforward(
         self,
-        remote_port: int,
-        local_port: LocalPortType = "match",
+        remote_port: int | list[int],
+        local_port: MultiLocalPortType = "match",
         address: list[str] | str = "127.0.0.1",
     ) -> AsyncPortForward:
         """Port forward a pod.
@@ -1355,11 +1355,13 @@ class Pod(APIObject):
 
         Args:
             remote_port:
-                The port on the Pod to forward to.
+                The port(s) on the Pod to forward to. Pass an ``int`` for a single port,
+                or a ``list[int]`` for multiple ports.
             local_port:
                 The local port to listen on. Defaults to ``"match"``, which will match the ``remote_port``.
                 Set to ``"auto"`` or ``None`` to find an available high port.
                 Set to an ``int`` to specify a specific port.
+                When ``remote_port`` is a list, ``local_port`` can also be a list of the same length.
             address:
                 List of addresses or address to listen on. Defaults to ["127.0.0.1"], will listen only on 127.0.0.1.
 
@@ -1813,8 +1815,8 @@ class Service(APIObject):
 
     def portforward(
         self,
-        remote_port: int,
-        local_port: LocalPortType = "match",
+        remote_port: int | list[int],
+        local_port: MultiLocalPortType = "match",
         address: str | list[str] = "127.0.0.1",
     ) -> AsyncPortForward:
         """Port forward a service.
@@ -1823,11 +1825,13 @@ class Service(APIObject):
 
         Args:
             remote_port:
-                The port on the Pod to forward to.
+                The port(s) on the Pod to forward to. Pass an ``int`` for a single port,
+                or a ``list[int]`` for multiple ports.
             local_port:
                 The local port to listen on. Defaults to ``"match"``, which will match the ``remote_port``.
                 Set to ``"auto"`` or ``None`` to find an available high port.
                 Set to an ``int`` to specify a specific port.
+                When ``remote_port`` is a list, ``local_port`` can also be a list of the same length.
             address:
                 List of addresses or address to listen on. Defaults to ["127.0.0.1"], will listen only on 127.0.0.1.
 

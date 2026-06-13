@@ -5,9 +5,11 @@ import datetime
 import inspect
 import pathlib
 import platform
+import socket
 import tempfile
 import time
 from contextlib import suppress
+from unittest.mock import AsyncMock, MagicMock
 
 import anyio
 import httpx
@@ -921,6 +923,315 @@ async def test_multiple_bind_addresses_port_forward(nginx_service):
 
     # Stop the port forwarding
     await pf.stop()
+
+
+@pytest.fixture
+async def multi_port_nginx_pod(k8s_cluster, ns):
+    """Pod with nginx on port 80 and python http.server on port 8080."""
+    name = "multi-port-" + kr8s._data_utils.xdict({"name": "test"})["name"]
+    import uuid as _uuid
+
+    name = f"multi-port-{_uuid.uuid4().hex[:10]}"
+    pod_spec = {
+        "apiVersion": "v1",
+        "kind": "Pod",
+        "metadata": {
+            "name": name,
+            "namespace": ns,
+            "labels": {"app": name},
+        },
+        "spec": {
+            "containers": [
+                {
+                    "name": "nginx",
+                    "image": "nginx:latest",
+                    "ports": [{"containerPort": 80}],
+                    "readinessProbe": {
+                        "httpGet": {"path": "/", "port": 80},
+                        "initialDelaySeconds": 0,
+                        "periodSeconds": 1,
+                        "timeoutSeconds": 1,
+                        "successThreshold": 2,
+                    },
+                },
+                {
+                    "name": "python-http",
+                    "image": "python:3-alpine",
+                    "command": [
+                        "python3",
+                        "-m",
+                        "http.server",
+                        "8080",
+                    ],
+                    "ports": [{"containerPort": 8080}],
+                    "readinessProbe": {
+                        "tcpSocket": {"port": 8080},
+                        "initialDelaySeconds": 0,
+                        "periodSeconds": 1,
+                        "timeoutSeconds": 1,
+                        "successThreshold": 2,
+                    },
+                },
+            ]
+        },
+    }
+    pod = await Pod(pod_spec)
+    await pod.create()
+    while not await pod.ready():
+        await anyio.sleep(0.1)
+    yield pod
+    try:
+        await pod.delete()
+    except kr8s.NotFoundError:
+        pass
+
+
+async def test_multi_port_context_manager(multi_port_nginx_pod):
+    """Multi-port forward yields dict mapping remote→local ports."""
+    async with multi_port_nginx_pod.portforward([80, 8080], local_port=None) as ports:
+        assert isinstance(ports, dict)
+        assert 80 in ports
+        assert 8080 in ports
+        assert ports[80] != ports[8080]
+
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as session:
+            # Port 80 -> nginx
+            resp = await session.get(f"http://localhost:{ports[80]}/")
+            assert resp.status_code == 200
+
+            # Port 8080 -> python http.server
+            resp = await session.get(f"http://localhost:{ports[8080]}/")
+            assert resp.status_code == 200
+
+
+async def test_multi_port_start_stop(multi_port_nginx_pod):
+    """Multi-port start()/stop() returns dict and works correctly."""
+    pf = multi_port_nginx_pod.portforward([80, 8080], local_port=None)
+    assert pf._bg_task is None
+    ports = await pf.start()
+    assert pf._bg_task is not None
+    assert isinstance(ports, dict)
+    assert 80 in ports
+    assert 8080 in ports
+
+    async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as session:
+        resp = await session.get(f"http://localhost:{ports[80]}/")
+        assert resp.status_code == 200
+        resp = await session.get(f"http://localhost:{ports[8080]}/")
+        assert resp.status_code == 200
+
+    await pf.stop()
+    assert pf._bg_task is None
+
+
+async def test_multi_port_auto_local(multi_port_nginx_pod):
+    """Auto-allocated local ports are distinct for each remote port."""
+    async with multi_port_nginx_pod.portforward(
+        [80, 8080], local_port=None
+    ) as ports:
+        assert isinstance(ports, dict)
+        # Both should get distinct auto-allocated ports
+        assert ports[80] >= 10000
+        assert ports[8080] >= 10000
+        assert ports[80] != ports[8080]
+
+
+async def test_multi_port_explicit_local(multi_port_nginx_pod):
+    """Explicit local_port list maps correctly to remote ports."""
+    async with multi_port_nginx_pod.portforward(
+        [80, 8080], local_port=[18080, 18081]
+    ) as ports:
+        assert isinstance(ports, dict)
+        assert ports[80] == 18080
+        assert ports[8080] == 18081
+
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as session:
+            resp = await session.get(f"http://localhost:{ports[80]}/")
+            assert resp.status_code == 200
+            resp = await session.get(f"http://localhost:{ports[8080]}/")
+            assert resp.status_code == 200
+
+
+async def test_multi_port_mixed_local(multi_port_nginx_pod):
+    """Mixed local_port list (auto + explicit) works correctly."""
+    async with multi_port_nginx_pod.portforward(
+        [80, 8080], local_port=[None, 18081]
+    ) as ports:
+        assert isinstance(ports, dict)
+        assert ports[80] >= 10000  # auto-allocated
+        assert ports[8080] == 18081  # explicit
+
+        async with httpx.AsyncClient(timeout=DEFAULT_TIMEOUT) as session:
+            resp = await session.get(f"http://localhost:{ports[8080]}/")
+            assert resp.status_code == 200
+
+
+async def test_multi_port_backward_compat(nginx_service):
+    """Single-port API still returns int, fully backward compatible."""
+    [nginx_pod, *_] = await nginx_service.ready_pods()
+
+    # Context manager yields int
+    async with nginx_pod.portforward(80, local_port=None) as port:
+        assert isinstance(port, int)
+
+    # Properties return int, not dict/list
+    pf = nginx_pod.portforward(80, local_port=None)
+    await pf.start()
+    assert isinstance(pf.local_port, int)
+    assert isinstance(pf.remote_port, int)
+    assert pf.remote_port == 80
+    await pf.stop()
+
+
+async def test_multi_port_cleanup(multi_port_nginx_pod):
+    """All servers are properly closed and ports released after context exit."""
+    pf = multi_port_nginx_pod.portforward([80, 8080], local_port=None)
+    async with pf as ports:
+        local_80 = ports[80]
+        local_8080 = ports[8080]
+        # Verify servers are running
+        assert len(pf.servers) > 0
+        # Verify ports are listening
+        for port in [local_80, local_8080]:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                assert s.connect_ex(("127.0.0.1", port)) == 0
+
+    # After exiting context, servers should be cleaned up
+    assert len(pf.servers) == 0
+    assert pf.server is None
+    for entry in pf._ports:
+        assert len(entry["servers"]) == 0
+
+    # Ports should no longer be listening
+    for port in [local_80, local_8080]:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            assert s.connect_ex(("127.0.0.1", port)) != 0
+
+
+async def test_multi_port_duplicate_remote():
+    """Duplicate remote ports raise ValueError."""
+    # Use a mock resource to avoid needing a real cluster
+    mock_resource = MagicMock()
+    mock_resource.ready_pods = MagicMock()
+    with pytest.raises(ValueError, match="duplicate"):
+        PortForward(mock_resource, [80, 80], local_port=None)
+
+
+async def test_multi_port_length_mismatch():
+    """Mismatched local_port list length raises ValueError."""
+    mock_resource = MagicMock()
+    mock_resource.ready_pods = MagicMock()
+    with pytest.raises(ValueError, match="length"):
+        PortForward(mock_resource, [80, 443], local_port=[8080])
+
+
+async def test_multi_port_empty_list():
+    """Empty remote_port list raises ValueError."""
+    mock_resource = MagicMock()
+    mock_resource.ready_pods = MagicMock()
+    with pytest.raises(ValueError, match="empty"):
+        PortForward(mock_resource, [], local_port=None)
+
+
+async def test_protocol_channel_dispatch():
+    """_ws_to_tcp correctly dispatches even channels (data) and odd channels (errors).
+
+    The Kubernetes portforward protocol uses the first message on each channel
+    for channel tracking/handshake. Subsequent messages carry data (even channels)
+    or errors (odd channels).
+    """
+    from kr8s._exceptions import ConnectionClosedError
+
+    pf = PortForward.__new__(PortForward)
+    pf.address = ["127.0.0.1"]
+    pf._ports = []
+    pf._multi = False
+
+    # Test data channel (even):
+    # First message on channel 2 is for channel tracking (not written)
+    # Second message carries actual data (written to TCP)
+    mock_ws = AsyncMock()
+    mock_ws.receive_bytes = AsyncMock(
+        side_effect=[b"\x02", b"\x02hello", StopAsyncIteration()]
+    )
+    mock_writer = MagicMock()
+    mock_writer.write = MagicMock()
+    mock_writer.drain = AsyncMock()
+
+    with suppress(Exception):
+        await pf._ws_to_tcp(mock_ws, mock_writer)
+    mock_writer.write.assert_called_with(b"hello")
+
+    # Test error channel (odd):
+    # First message on channel 3 is for channel tracking (not written)
+    # Second message carries error payload (raises ConnectionClosedError)
+    mock_ws2 = AsyncMock()
+    mock_ws2.receive_bytes = AsyncMock(
+        side_effect=[b"\x03", b"\x03error message"]
+    )
+    mock_writer2 = MagicMock()
+    mock_writer2.write = MagicMock()
+
+    with pytest.raises(ConnectionClosedError, match="error message"):
+        await pf._ws_to_tcp(mock_ws2, mock_writer2)
+
+
+async def test_find_available_port_exclude():
+    """_find_available_port respects the exclude set to avoid collisions."""
+    pf = PortForward.__new__(PortForward)
+    pf.address = ["127.0.0.1"]
+
+    # Build an exclude set with many ports
+    exclude = set(range(10000, 50000))
+    port = pf._find_available_port(exclude=exclude)
+    assert port not in exclude
+    assert port >= 50000
+    assert port <= 60000
+
+
+async def test_find_available_port_default_no_exclude():
+    """_find_available_port works without exclude parameter (backward compat)."""
+    pf = PortForward.__new__(PortForward)
+    pf.address = ["127.0.0.1"]
+    port = pf._find_available_port()
+    assert 10000 <= port <= 60000
+
+
+async def test_multi_port_local_port_property(multi_port_nginx_pod):
+    """local_port property returns dict in multi-port mode."""
+    pf = multi_port_nginx_pod.portforward([80, 8080], local_port=None)
+    ports = await pf.start()
+    lp = pf.local_port
+    assert isinstance(lp, dict)
+    assert 80 in lp
+    assert 8080 in lp
+    assert lp[80] != lp[8080]
+    assert lp == ports
+    await pf.stop()
+
+
+async def test_multi_port_remote_port_property(multi_port_nginx_pod):
+    """remote_port property returns list in multi-port mode."""
+    pf = multi_port_nginx_pod.portforward([80, 8080], local_port=None)
+    rp = pf.remote_port
+    assert isinstance(rp, list)
+    assert rp == [80, 8080]
+
+
+def test_multi_port_sync(multi_port_nginx_pod):
+    """Sync PortForward works with multi-port mode."""
+    sync_pod = SyncPod.get(
+        multi_port_nginx_pod.name, namespace=multi_port_nginx_pod.namespace
+    )
+    with sync_pod.portforward([80, 8080], local_port=None) as ports:
+        assert isinstance(ports, dict)
+        assert 80 in ports
+        assert 8080 in ports
+        with httpx.Client(timeout=DEFAULT_TIMEOUT) as session:
+            resp = session.get(f"http://localhost:{ports[80]}/")
+            assert resp.status_code == 200
+            resp = session.get(f"http://localhost:{ports[8080]}/")
+            assert resp.status_code == 200
 
 
 async def test_scalable_dot_notation():
