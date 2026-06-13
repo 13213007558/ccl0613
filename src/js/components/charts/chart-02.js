@@ -2,8 +2,23 @@ import ApexCharts from "apexcharts";
 
 // ===== chartTwo
 const chart02 = () => {
+  const chartEl = document.querySelector("#chartTwo");
+  const chartSelector = document.querySelectorAll("#chartTwo");
+
+  if (!chartSelector.length) return;
+
+  // Default data (matches original hardcoded values)
+  const defaultValue = 75.55;
+  const defaultLabel = "Progress";
+
+  // Read configuration from HTML data attributes
+  const rawValue = chartEl.getAttribute("data-value");
+  const label = chartEl.getAttribute("data-label") ?? defaultLabel;
+
+  const value = rawValue !== null ? parseFloat(rawValue) : defaultValue;
+
   const chartTwoOptions = {
-    series: [75.55],
+    series: [value],
     colors: ["#465FFF"],
     chart: {
       fontFamily: "Outfit, sans-serif",
@@ -48,18 +63,11 @@ const chart02 = () => {
     stroke: {
       lineCap: "round",
     },
-    labels: ["Progress"],
+    labels: [label],
   };
 
-  const chartSelector = document.querySelectorAll("#chartTwo");
-
-  if (chartSelector.length) {
-    const chartFour = new ApexCharts(
-      document.querySelector("#chartTwo"),
-      chartTwoOptions,
-    );
-    chartFour.render();
-  }
+  const chartFour = new ApexCharts(chartEl, chartTwoOptions);
+  chartFour.render();
 };
 
 export default chart02;
