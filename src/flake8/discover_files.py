@@ -74,16 +74,24 @@ def expand_paths(
             logger=LOG,
         )
 
+    def is_included(arg: str) -> bool:
+        if arg == "-":
+            # if the stdin_display_name is the default, always include it
+            if stdin_display_name == "stdin":
+                return True
+            # otherwise check the display name against filename patterns
+            return utils.fnmatch(stdin_display_name, filename_patterns)
+
+        return utils.fnmatch(arg, filename_patterns)
+
     return (
         filename
         for path in paths
         for filename in _filenames_from(path, predicate=is_excluded)
         if (
-            # always lint `-`
-            filename == "-"
-            # always lint explicitly passed (even if not matching filter)
-            or path == filename
-            # otherwise, check the file against filtered patterns
-            or utils.fnmatch(filename, filename_patterns)
+            is_included(filename)
+            # always lint explicitly passed non-stdin files
+            # (even if not matching --filename filter)
+            or (path == filename and filename != "-")
         )
     )

@@ -161,6 +161,51 @@ def test_alternate_stdin_name_is_filtered():
     assert ret == set()
 
 
+def test_default_stdin_name_bypasses_filename_pattern():
+    """Default stdin display name always passes --filename filter."""
+    assert _expand_paths(
+        paths=("-",),
+        stdin_display_name="stdin",
+        filename_patterns=("*.js",),
+    ) == {"-"}
+
+
+def test_default_stdin_name_bypasses_exclude():
+    """Default stdin display name always passes --exclude filter."""
+    assert _expand_paths(
+        paths=("-",),
+        stdin_display_name="stdin",
+        exclude=("stdin",),
+    ) == {"-"}
+
+
+def test_alternate_stdin_name_matching_filename_pattern():
+    """Non-default display name matching --filename is included."""
+    assert _expand_paths(
+        paths=("-",),
+        stdin_display_name="foo.py",
+        filename_patterns=("*.py",),
+    ) == {"-"}
+
+
+def test_alternate_stdin_name_not_matching_filename_pattern():
+    """Non-default display name not matching --filename is excluded."""
+    assert _expand_paths(
+        paths=("-",),
+        stdin_display_name="foo.js",
+        filename_patterns=("*.py",),
+    ) == set()
+
+
+def test_alternate_stdin_name_not_matching_exclude():
+    """Non-default display name not matching --exclude is included."""
+    assert _expand_paths(
+        paths=("-",),
+        stdin_display_name="foo.py",
+        exclude=("vendor",),
+    ) == {"-"}
+
+
 def test_filename_included_even_if_not_matching_include(tmp_path):
     some_file = str(tmp_path.joinpath("some/file"))
     assert _expand_paths(paths=(some_file,)) == {some_file}

@@ -36,6 +36,92 @@ t.py:3:2: E225 missing whitespace around operator
         assert err == ""
 
 
+def test_stdin_display_name_filename_filter_match(tmpdir, capsys):
+    """Test that --stdin-display-name participates in --filename matching."""
+    src = "x=1\n"
+    expected_out = """\
+foo.py:1:2: E225 missing whitespace around operator
+"""
+
+    with tmpdir.as_cwd():
+        with mock.patch.object(utils, "stdin_get_value", return_value=src):
+            # display name matches --filename pattern
+            assert cli.main([
+                "-", "--stdin-display-name=foo.py", "--filename=*.py",
+            ]) == 1
+            out, err = capsys.readouterr()
+            assert out == expected_out
+            assert err == ""
+
+
+def test_stdin_display_name_filename_filter_no_match(tmpdir, capsys):
+    """Test that stdin is skipped when display name doesn't match --filename."""
+    src = "x=1\n"
+
+    with tmpdir.as_cwd():
+        with mock.patch.object(utils, "stdin_get_value", return_value=src):
+            # display name does NOT match --filename pattern
+            assert cli.main([
+                "-", "--stdin-display-name=foo.py", "--filename=*.js",
+            ]) == 0
+            out, err = capsys.readouterr()
+            assert out == ""
+            assert err == ""
+
+
+def test_stdin_display_name_exclude(tmpdir, capsys):
+    """Test that --stdin-display-name participates in --exclude matching."""
+    src = "x=1\n"
+
+    with tmpdir.as_cwd():
+        with mock.patch.object(utils, "stdin_get_value", return_value=src):
+            # display name matches --exclude
+            assert cli.main([
+                "-", "--stdin-display-name=foo.py", "--exclude=foo.py",
+            ]) == 0
+            out, err = capsys.readouterr()
+            assert out == ""
+            assert err == ""
+
+
+def test_stdin_display_name_per_file_ignores(tmpdir, capsys):
+    """Test that --stdin-display-name participates in per-file-ignores."""
+    src = "import os\nx=1\n"
+
+    with tmpdir.as_cwd():
+        tmpdir.join("setup.cfg").write(
+            "[flake8]\n"
+            "per-file-ignores =\n"
+            "    foo.py:F401\n",
+        )
+
+        with mock.patch.object(utils, "stdin_get_value", return_value=src):
+            # F401 should be ignored by per-file-ignores, only E225 reported
+            assert cli.main(["-", "--stdin-display-name=foo.py"]) == 1
+            out, err = capsys.readouterr()
+            assert out == "foo.py:2:2: E225 missing whitespace around operator\n"
+            assert err == ""
+
+
+def test_stdin_default_display_name_bypasses_filters(tmpdir, capsys):
+    """Test that default stdin display name bypasses all filters."""
+    src = "import os\nx=1\n"
+    expected_out = """\
+stdin:1:1: F401 'os' imported but unused
+stdin:2:2: E225 missing whitespace around operator
+"""
+
+    with tmpdir.as_cwd():
+        with mock.patch.object(utils, "stdin_get_value", return_value=src):
+            # default display name "stdin" should bypass --filename filter
+            assert cli.main([
+                "-", "--filename=*.js",
+            ]) == 1
+            out, err = capsys.readouterr()
+            assert out == expected_out
+            assert err == ""
+
+
 def test_e101_indent_char_does_not_reset(tmpdir, capsys):
     """Ensure that E101 with an existing indent_char does not reset it."""
     t_py_contents = """\
