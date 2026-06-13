@@ -604,7 +604,16 @@
       <!-- User Area -->
       <div
         class="relative"
-        x-data="{ dropdownOpen: false }"
+        x-data="{
+          dropdownOpen: false,
+          activeIndex: $persist(0),
+          users: [
+            { name: 'Musharof Chowdhury', email: 'randomuser@pimjo.com', avatar: './images/user/owner.jpg', role: 'Admin' },
+            { name: 'Nelly Deastra',     email: 'nelly@example.com',     avatar: './images/user/user-07.jpg', role: 'Editor' },
+            { name: 'Jackie Mackie',      email: 'jackie@example.com',    avatar: './images/user/user-15.jpg', role: 'Viewer' }
+          ],
+          get activeUser() { return this.users[this.activeIndex] || this.users[0] }
+        }"
         @click.outside="dropdownOpen = false"
       >
         <a
@@ -613,10 +622,12 @@
           @click.prevent="dropdownOpen = ! dropdownOpen"
         >
           <span class="mr-3 h-11 w-11 overflow-hidden rounded-full">
-            <img src="./images/user/owner.jpg" alt="User" />
+            <img :src="activeUser.avatar" :alt="activeUser.name" />
           </span>
 
-          <span class="text-theme-sm mr-1 block font-medium"> Musharof </span>
+          <span class="text-theme-sm mr-1 block font-medium" x-text="activeUser.name.split(' ')[0]">
+            Musharof
+          </span>
 
           <svg
             :class="dropdownOpen && 'rotate-180'"
@@ -640,23 +651,79 @@
         <!-- Dropdown Start -->
         <div
           x-show="dropdownOpen"
-          class="shadow-theme-lg dark:bg-gray-dark absolute right-0 mt-[17px] flex w-[260px] flex-col rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800"
+          x-transition:enter="transition ease-out duration-200"
+          x-transition:enter-start="opacity-0 translate-y-1"
+          x-transition:enter-end="opacity-100 translate-y-0"
+          class="shadow-theme-lg dark:bg-gray-dark absolute right-0 z-[999] mt-[17px] flex w-[280px] flex-col rounded-2xl border border-gray-200 bg-white p-3 dark:border-gray-800"
         >
-          <div>
-            <span
-              class="text-theme-sm block font-medium text-gray-700 dark:text-gray-400"
-            >
-              Musharof Chowdhury
+          <!-- Current Account -->
+          <div class="px-1 pb-3 border-b border-gray-200 dark:border-gray-800">
+            <span class="text-theme-xs mb-1.5 block font-medium text-gray-500 dark:text-gray-400">
+              Current account
             </span>
-            <span
-              class="text-theme-xs mt-0.5 block text-gray-500 dark:text-gray-400"
-            >
-              randomuser@pimjo.com
-            </span>
+            <div class="flex items-center gap-3">
+              <span class="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full">
+                <img :src="activeUser.avatar" :alt="activeUser.name" class="h-full w-full object-cover" />
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-theme-sm block truncate font-medium text-gray-700 dark:text-gray-400" x-text="activeUser.name">
+                    Musharof Chowdhury
+                  </span>
+                  <span class="text-theme-xs inline-flex flex-shrink-0 items-center rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-500 dark:bg-brand-500/15 dark:text-brand-400" x-text="activeUser.role">
+                    Admin
+                  </span>
+                </div>
+                <span class="text-theme-xs mt-0.5 block truncate text-gray-500 dark:text-gray-400" x-text="activeUser.email">
+                  randomuser@pimjo.com
+                </span>
+              </div>
+            </div>
           </div>
 
+          <!-- Switch Account -->
+          <div class="border-b border-gray-200 pt-3 pb-2 dark:border-gray-800">
+            <span class="text-theme-xs mb-2 block px-3 font-medium text-gray-500 dark:text-gray-400">
+              Switch account
+            </span>
+            <ul class="flex flex-col gap-1">
+              <template x-for="(user, index) in users" :key="index">
+                <li>
+                  <button
+                    @click="activeIndex = index"
+                    class="group text-theme-sm flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left font-medium text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5"
+                    :class="activeIndex === index ? 'bg-gray-50 dark:bg-white/5' : ''"
+                  >
+                    <span class="h-8 w-8 flex-shrink-0 overflow-hidden rounded-full">
+                      <img :src="user.avatar" :alt="user.name" class="h-full w-full object-cover" />
+                    </span>
+                    <span class="min-w-0 flex-1">
+                      <span class="text-theme-sm block truncate" x-text="user.name"></span>
+                      <span class="text-theme-xs block truncate text-gray-500 dark:text-gray-400" x-text="user.email"></span>
+                    </span>
+                    <svg
+                      x-show="activeIndex === index"
+                      class="h-5 w-5 flex-shrink-0 fill-brand-500"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        fill-rule="evenodd"
+                        clip-rule="evenodd"
+                        d="M16.7042 5.29583C16.9971 5.58872 16.9971 6.06359 16.7042 6.35648L8.45421 14.6065C8.16131 14.8994 7.68644 14.8994 7.39355 14.6065L3.29355 10.5065C3.00065 10.2136 3.00065 9.73872 3.29355 9.44583C3.58644 9.15293 4.06131 9.15293 4.35421 9.44583L7.92433 13.0159L15.6435 5.29583C15.9364 5.00293 16.4113 5.00293 16.7042 5.29583Z"
+                        fill=""
+                      />
+                    </svg>
+                  </button>
+                </li>
+              </template>
+            </ul>
+          </div>
+
+          <!-- Menu Links (preserved) -->
           <ul
-            class="flex flex-col gap-1 border-b border-gray-200 pt-4 pb-3 dark:border-gray-800"
+            class="flex flex-col gap-1 border-b border-gray-200 pt-3 pb-3 dark:border-gray-800"
           >
             <li>
               <a
@@ -728,6 +795,8 @@
               </a>
             </li>
           </ul>
+
+          <!-- Sign Out (preserved) -->
           <button
             class="group text-theme-sm mt-3 flex items-center gap-3 rounded-lg px-3 py-2 font-medium text-gray-700 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/5 dark:hover:text-gray-300"
           >
