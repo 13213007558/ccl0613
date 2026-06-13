@@ -183,15 +183,27 @@
         <!-- Notification Menu Area -->
         <div
           class="relative"
-          x-data="{ dropdownOpen: false, notifying: true }"
+          x-data="{
+            dropdownOpen: false,
+            readIds: $persist([]).as('notification-read'),
+            ids: [1, 2, 3, 4, 5, 6, 7, 8],
+            isRead(id) { return this.readIds.includes(id); },
+            get unreadCount() {
+              return this.ids.filter((id) => !this.readIds.includes(id)).length;
+            },
+            markRead(id) {
+              if (!this.readIds.includes(id)) this.readIds.push(id);
+            },
+            markAllRead() { this.readIds = [...this.ids]; },
+          }"
           @click.outside="dropdownOpen = false"
         >
           <button
             class="hover:text-dark-900 relative flex h-11 w-11 items-center justify-center rounded-full border border-gray-200 bg-white text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-white"
-            @click.prevent="dropdownOpen = ! dropdownOpen; notifying = false"
+            @click.prevent="dropdownOpen = ! dropdownOpen"
           >
             <span
-              :class="!notifying ? 'hidden' : 'flex'"
+              :class="unreadCount > 0 ? 'flex' : 'hidden'"
               class="absolute top-0.5 right-0 z-1 h-2 w-2 rounded-full bg-orange-400"
             >
               <span
@@ -223,32 +235,49 @@
             <div
               class="mb-3 flex items-center justify-between border-b border-gray-100 pb-3 dark:border-gray-800"
             >
-              <h5
-                class="text-lg font-semibold text-gray-800 dark:text-white/90"
-              >
-                Notification
-              </h5>
-
-              <button
-                @click="dropdownOpen = false"
-                class="text-gray-500 dark:text-gray-400"
-              >
-                <svg
-                  class="fill-current"
-                  width="24"
-                  height="24"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
+              <div class="flex items-center gap-2">
+                <h5
+                  class="text-lg font-semibold text-gray-800 dark:text-white/90"
                 >
-                  <path
-                    fill-rule="evenodd"
-                    clip-rule="evenodd"
-                    d="M6.21967 7.28131C5.92678 6.98841 5.92678 6.51354 6.21967 6.22065C6.51256 5.92775 6.98744 5.92775 7.28033 6.22065L11.999 10.9393L16.7176 6.22078C17.0105 5.92789 17.4854 5.92788 17.7782 6.22078C18.0711 6.51367 18.0711 6.98855 17.7782 7.28144L13.0597 12L17.7782 16.7186C18.0711 17.0115 18.0711 17.4863 17.7782 17.7792C17.4854 18.0721 17.0105 18.0721 16.7176 17.7792L11.999 13.0607L7.28033 17.7794C6.98744 18.0722 6.51256 18.0722 6.21967 17.7794C5.92678 17.4865 5.92678 17.0116 6.21967 16.7187L10.9384 12L6.21967 7.28131Z"
-                    fill=""
-                  />
-                </svg>
-              </button>
+                  Notification
+                </h5>
+                <span
+                  x-show="unreadCount > 0"
+                  x-text="unreadCount"
+                  class="text-theme-xs flex h-5 min-w-[20px] items-center justify-center rounded-full bg-orange-400 px-1.5 font-medium text-white"
+                ></span>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <button
+                  x-show="unreadCount > 0"
+                  @click="markAllRead()"
+                  class="text-theme-xs font-medium text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                >
+                  Mark all as read
+                </button>
+
+                <button
+                  @click="dropdownOpen = false"
+                  class="text-gray-500 dark:text-gray-400"
+                >
+                  <svg
+                    class="fill-current"
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                  >
+                    <path
+                      fill-rule="evenodd"
+                      clip-rule="evenodd"
+                      d="M6.21967 7.28131C5.92678 6.98841 5.92678 6.51354 6.21967 6.22065C6.51256 5.92775 6.98744 5.92775 7.28033 6.22065L11.999 10.9393L16.7176 6.22078C17.0105 5.92789 17.4854 5.92788 17.7782 6.22078C18.0711 6.51367 18.0711 6.98855 17.7782 7.28144L13.0597 12L17.7782 16.7186C18.0711 17.0115 18.0711 17.4863 17.7782 17.7792C17.4854 18.0721 17.0105 18.0721 16.7176 17.7792L11.999 13.0607L7.28033 17.7794C6.98744 18.0722 6.51256 18.0722 6.21967 17.7794C5.92678 17.4865 5.92678 17.0116 6.21967 16.7187L10.9384 12L6.21967 7.28131Z"
+                      fill=""
+                    />
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <ul class="custom-scrollbar flex h-auto flex-col overflow-y-auto">
