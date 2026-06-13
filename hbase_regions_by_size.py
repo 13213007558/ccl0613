@@ -84,6 +84,10 @@ class HBaseRegionsBySize(CLI):
                                                       '(default: 100, may return more regions ' + \
                                                       'than N if multiple have the same size)')
         self.add_opt('-s', '--smallest', action='store_true', help='Sort by smallest (default: largest)')
+        self.add_opt('--json', action='store_true',
+                     help='Output results as JSON, one object per region with host, table, region and ' + \
+                          'the raw size metric (for machine consumption; sizes stay as raw numbers, ' + \
+                          'ignoring --human). --top and --smallest still apply.')
 
     def process_args(self):
         self.host_list = self.args
@@ -145,6 +149,9 @@ class HBaseRegionsBySize(CLI):
 
     def print_stats(self):
         stats = self.stats
+        if self.get_opt('json'):
+            self.print_stats_json()
+            return
         if not stats:
             print("No table regions found for table '{}'. Did you specify the correct table name?".format(self.table))
             sys.exit(1)
@@ -168,6 +175,31 @@ class HBaseRegionsBySize(CLI):
                 print('{:20s}\t{:20s}\t{:20s}\t{:>10}'\
                       .format(host, table, region, size_human))
         print()
+
+    def print_stats_json(self):
+        stats = self.stats
+        regions = []
+        size_list = sorted(stats)
+        if not self.get_opt('smallest'):
+            size_list = list(reversed(size_list))
+        count = 0
+        stop = False
+        for size in size_list:
+            if stop:
+                break
+            for _ in stats[size]:
+                # mirror the text output's --top semantics exactly
+                if self.top_n and count > self.top_n:
+                    stop = True
+                    break
+                count += 1
+                regions.append({
+                    'host': _[0],
+                    'table': _[1],
+                    'region': _[2],
+                    'size': size,
+                })
+        print(json.dumps(regions))
 
     # some extra effort to make it look the same as HBase presents it as
     #def encode_char(self, char):
