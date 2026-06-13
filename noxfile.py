@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from glob import glob
 import os
+import shlex
 import shutil
 import sys
 
@@ -131,26 +132,30 @@ def _tests(
             ],
         )
 
-    cmd.extend(os.environ.get("TOX_WORKERS", "-n4").split())
+    cmd.extend(shlex.split(os.environ.get("TOX_WORKERS", "-n4")))
 
     # for all sqlalchemy-custom options, use equals sign so that we avoid
     # https://github.com/pytest-dev/pytest/issues/13913
 
     match database:
         case "sqlite":
-            cmd.extend(os.environ.get("TOX_SQLITE", "--db=sqlite").split())
+            cmd.extend(shlex.split(os.environ.get("TOX_SQLITE", "--db=sqlite")))
         case "postgresql":
             session.install(
                 *nox.project.dependency_groups(pyproject, "tests_postgresql")
             )
             cmd.extend(
-                os.environ.get("TOX_POSTGRESQL", "--db=postgresql").split()
+                shlex.split(
+                    os.environ.get("TOX_POSTGRESQL", "--db=postgresql")
+                )
             )
         case "mysql":
             session.install(
                 *nox.project.dependency_groups(pyproject, "tests_mysql")
             )
-            cmd.extend(os.environ.get("TOX_MYSQL", "--db=mysql").split())
+            cmd.extend(
+                shlex.split(os.environ.get("TOX_MYSQL", "--db=mysql"))
+            )
         case "oracle":
             # we'd like to use oracledb but SQLAlchemy 1.4 does not have
             # oracledb support...
@@ -161,13 +166,17 @@ def _tests(
                 session.env["ORACLE_HOME"] = os.environ.get("ORACLE_HOME")
             if "NLS_LANG" in os.environ:
                 session.env["NLS_LANG"] = os.environ.get("NLS_LANG")
-            cmd.extend(os.environ.get("TOX_ORACLE", "--db=oracle").split())
+            cmd.extend(
+                shlex.split(os.environ.get("TOX_ORACLE", "--db=oracle"))
+            )
             cmd.append("--write-idents=db_idents.txt")
         case "mssql":
             session.install(
                 *nox.project.dependency_groups(pyproject, "tests_mssql")
             )
-            cmd.extend(os.environ.get("TOX_MSSQL", "--db=mssql").split())
+            cmd.extend(
+                shlex.split(os.environ.get("TOX_MSSQL", "--db=mssql"))
+            )
             cmd.append("--write-idents=db_idents.txt")
 
     if backendonly:
@@ -244,7 +253,7 @@ def test_pyoptimize(session: nox.Session) -> None:
         "-m",
         "pytest",
     ]
-    cmd.extend(os.environ.get("TOX_WORKERS", "-n4").split())
+    cmd.extend(shlex.split(os.environ.get("TOX_WORKERS", "-n4")))
     cmd.append("tests/test_script_consumption.py")
 
     posargs = apply_pytest_opts(
