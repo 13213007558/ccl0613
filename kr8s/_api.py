@@ -613,6 +613,8 @@ class Api:
         label_selector: str | dict | None = None,
         field_selector: str | dict | None = None,
         since: str | None = None,
+        timeout_seconds: int | None = None,
+        allow_bookmarks: bool = False,
     ) -> AsyncGenerator[tuple[str, APIObject]]:
         """Watch a Kubernetes resource."""
         async for t, object in self.async_watch(
@@ -621,6 +623,8 @@ class Api:
             label_selector=label_selector,
             field_selector=field_selector,
             since=since,
+            timeout_seconds=timeout_seconds,
+            allow_bookmarks=allow_bookmarks,
         ):
             yield t, object
 
@@ -632,16 +636,48 @@ class Api:
         field_selector: str | dict | None = None,
         since: str | None = None,
         allow_unknown_type: bool = True,
+        timeout_seconds: int | None = None,
+        allow_bookmarks: bool = False,
     ) -> AsyncGenerator[tuple[str, APIObject]]:
-        """Watch a Kubernetes resource."""
+        """Watch a Kubernetes resource.
+
+        Yields (event_type, object) tuples for every change observed on the
+        watched resource(s).  The generator automatically restarts on
+        ``410 Gone`` responses so callers do not need to handle stale
+        resource versions manually.
+
+        Args:
+            kind: Resource kind to watch (e.g. ``"pods"``).
+            namespace: Limit the watch to a single namespace.
+            label_selector: Filter resources by label.
+            field_selector: Filter resources by field.
+            since: Start watching from this resourceVersion.
+            allow_unknown_type: If *True*, create a dynamic object class when
+                the kind is not registered.
+            timeout_seconds: Ask the API server to close the watch after this
+                many seconds.  The generator returns when the server closes
+                the stream; callers that need to keep watching should
+                re-invoke with the last seen resourceVersion.
+            allow_bookmarks: If *True*, send ``allowWatchBookmarks=true`` so
+                the server may emit lightweight ``BOOKMARK`` events to keep
+                the client's resourceVersion up-to-date.  Bookmark events
+                are consumed internally and never yielded to the caller.
+        """
         while True:
             restart_watch = False
+            params: dict = {}
+            if since:
+                params["resourceVersion"] = since
+            if allow_bookmarks:
+                params["allowWatchBookmarks"] = "true"
+            if timeout_seconds is not None:
+                params["timeoutSeconds"] = str(timeout_seconds)
             async with self.async_get_kind(
                 kind,
                 namespace=namespace,
                 label_selector=label_selector,
                 field_selector=field_selector,
-                params={"resourceVersion": since} if since else None,
+                params=params or None,
                 watch=True,
                 timeout=None,
                 allow_unknown_type=allow_unknown_type,
@@ -651,13 +687,26 @@ class Api:
                 )
                 async for line in response.aiter_lines():
                     event = json.loads(line)
+                    # Bookmark events carry only a resourceVersion; consume
+                    # them internally so the caller never sees them.
+                    if event.get("type") == "BOOKMARK":
+                        since = event["object"]["metadata"]["resourceVersion"]
+                        logger.debug(
+                            f"Watch bookmark for {kind} at resourceVersion {since}"
+                        )
+                        continue
                     if (
                         event["object"]["kind"] == "Status"
-                        and event["object"].get("code") == 410
+                        and event["object"].get("code") in (410, "410")
                     ):
+                        # The resourceVersion we supplied is too old and the
+                        # server has already garbage-collected it.  Reset
+                        # ``since`` so the next iteration starts fresh from
+                        # the latest state (equivalent to a full re-list).
+                        since = None
                         restart_watch = True
                         logger.debug(
-                            f"Got 410 Gone: Restarting watch of {kind} at resourceVersion {since}"
+                            f"Got 410 Gone: Restarting watch of {kind} from latest resourceVersion"
                         )
                         break
                     obj = obj_cls(event["object"], api=self)

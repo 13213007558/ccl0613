@@ -555,7 +555,11 @@ class APIObject:
             timeout=timeout,
         )
 
-    async def async_watch(self) -> AsyncGenerator[tuple[str, Self]]:
+    async def async_watch(
+        self,
+        timeout_seconds: int | None = None,
+        allow_bookmarks: bool = False,
+    ) -> AsyncGenerator[tuple[str, Self]]:
         """Watch this object in Kubernetes."""
         since = self.metadata.get("resourceVersion")
         assert self.api
@@ -564,13 +568,22 @@ class APIObject:
             namespace=self.namespace,
             field_selector=f"metadata.name={self.name}",
             since=since,
+            timeout_seconds=timeout_seconds,
+            allow_bookmarks=allow_bookmarks,
         ):
             self.raw = obj.raw
             yield event, self
 
-    async def watch(self) -> AsyncGenerator[tuple[str, Self]]:
+    async def watch(
+        self,
+        timeout_seconds: int | None = None,
+        allow_bookmarks: bool = False,
+    ) -> AsyncGenerator[tuple[str, Self]]:
         """Watch this object in Kubernetes."""
-        async for event, obj in self.async_watch():
+        async for event, obj in self.async_watch(
+            timeout_seconds=timeout_seconds,
+            allow_bookmarks=allow_bookmarks,
+        ):
             yield event, obj
 
     async def _test_conditions(
@@ -987,8 +1000,15 @@ class APIObjectSyncMixin(APIObject):
     def scale(self, replicas=None) -> None:  # type: ignore[override]
         return as_sync_func(self.async_scale)(replicas=replicas)
 
-    def watch(self) -> Generator[tuple[str, Self]]:  # type: ignore[override]
-        yield from as_sync_generator(self.async_watch)()
+    def watch(  # type: ignore[override]
+        self,
+        timeout_seconds: int | None = None,
+        allow_bookmarks: bool = False,
+    ) -> Generator[tuple[str, Self]]:
+        yield from as_sync_generator(self.async_watch)(
+            timeout_seconds=timeout_seconds,
+            allow_bookmarks=allow_bookmarks,
+        )
 
     def wait(  # type: ignore[override]
         self,
