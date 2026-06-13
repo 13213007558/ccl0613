@@ -54,7 +54,80 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2.0'
+__version__ = '0.3.0'
+
+
+def parse_tag_filters(tags_string):
+    """
+    Parse a comma-separated 'Key=Value' string into an OrderedDict of tag filters.
+
+    Returns an empty OrderedDict if tags_string is None or empty (ie. no filtering).
+    Raises ValueError on a malformed pair (missing '=' or empty key).
+    """
+    tag_filters = OrderedDict()
+    if not tags_string:
+        return tag_filters
+    for pair in tags_string.split(','):
+        pair = pair.strip()
+        if not pair:
+            continue
+        if '=' not in pair:
+            raise ValueError("invalid tag filter '{}', expected format Key=Value".format(pair))
+        key, value = pair.split('=', 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            raise ValueError("invalid tag filter '{}', tag key cannot be empty".format(pair))
+        tag_filters[key] = value
+    return tag_filters
+
+
+def instance_matches_tags(instance, tag_filters):
+    """
+    Return True if the EC2 instance has every Key=Value tag in tag_filters (AND match).
+
+    An empty tag_filters matches every instance. Instances without the required
+    tags (or with different values) do not match and must not be counted.
+    """
+    if not tag_filters:
+        return True
+    instance_tags = {tag['Key']: tag['Value'] for tag in instance.get('Tags', [])}
+    for key, value in tag_filters.items():
+        if instance_tags.get(key) != value:
+            return False
+    return True
+
+
+def count_instance_statuses(instances_responses, tag_filters):
+    """
+    Iterate paginated describe_instances responses and count instances by state,
+    skipping any instance that does not match tag_filters so unrelated instances
+    are excluded from both the counts and the perfdata.
+
+    Returns a tuple of (instance_count, statuses OrderedDict).
+    """
+    statuses = OrderedDict(
+        [
+            ('running', 0),
+            ('terminated', 0),
+            ('stopped', 0),
+            ('stopping', 0),
+            ('shutting-down', 0),
+        ]
+    )
+    instance_count = 0
+    flatten = lambda _: [item for sublist in _ for item in sublist]
+    for instances_response in instances_responses:
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug('\n\n%s', jsonpp(instances_response))
+        instances = flatten([_['Instances'] for _ in instances_response['Reservations']])
+        for instance in instances:
+            if not instance_matches_tags(instance, tag_filters):
+                continue
+            instance_count += 1
+            state = instance['State']['Name']
+            statuses[state] = statuses.get(state, 0) + 1
+    return instance_count, statuses
 
 
 class CheckAwsEC2InstanceStates(NagiosPlugin):
@@ -66,10 +139,16 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
         # super().__init__()
         self.instance_count = 0
         self.thresholds = {}
+        self.tag_filters = OrderedDict()
         self.msg = 'AWS EC2 states msg not defined'
         self.ok()
 
     def add_options(self):
+        self.add_opt('--tags', default=None,
+                     help="Only count instances matching these tags, given as comma-separated " +
+                          "Key=Value pairs, eg. 'Environment=prod' or 'Environment=prod,Service=api' " +
+                          "(an instance must have ALL the given tags to be counted; " +
+                          "default: count all instances)")
         self.add_opt('-r', '--max-running', default=None, type=int,
                      help="Max instances in running state (default: None)")
         self.add_opt('-p', '--max-pending', default=0, type=int,
@@ -81,6 +160,10 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
 
     def process_args(self):
         self.no_args()
+        try:
+            self.tag_filters = parse_tag_filters(self.get_opt('tags'))
+        except ValueError as exc:
+            self.usage(str(exc))
         self.thresholds = {
             'running': self.get_opt('max_running'),
             'pending': self.get_opt('max_pending'),
@@ -94,26 +177,8 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
         ec2 = boto3.client('ec2')
         #instances = ec2.describe_instances()
         describe_instances = ec2.get_paginator('describe_instances')
-        statuses = OrderedDict(
-            [
-                ('running', 0),
-                ('terminated', 0),
-                ('stopped', 0),
-                ('stopping', 0),
-                ('shutting-down', 0),
-            ]
-        )
-        flatten = lambda _: [item for sublist in _ for item in sublist]
         # this might time out if there are a lot of EC2 instances
-        for instances_response in describe_instances.paginate():
-            if log.isEnabledFor(logging.DEBUG):
-                log.debug('\n\n%s', jsonpp(instances_response))
-            instances = flatten([_['Instances'] for _ in instances_response['Reservations']])
-            for instance in instances:
-                self.instance_count += 1
-                #if log.isEnabledFor(logging.DEBUG):
-                #    log.debug('\n\n%s', instance)
-                statuses[instance['State']['Name']] = statuses.get(instance['State']['Name'], 0) + 1
+        self.instance_count, statuses = count_instance_statuses(describe_instances.paginate(), self.tag_filters)
         self.msg = 'AWS EC2 instance total = {}'.format(self.instance_count)
         self.check_statuses(statuses)
 
