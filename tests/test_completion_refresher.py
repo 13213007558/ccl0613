@@ -24,6 +24,7 @@ def test_ctor(refresher):
         "databases",
         "schemata",
         "tables",
+        "views",
         "functions",
         "special_commands",
     ]

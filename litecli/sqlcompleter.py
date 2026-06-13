@@ -603,7 +603,10 @@ class SQLCompleter(Completer):
             try:
                 columns.extend(meta["views"][schema][relname])
             except KeyError:
-                pass
+                try:
+                    columns.extend(meta["views"][schema][escaped_relname])
+                except KeyError:
+                    pass
 
         return columns
 

@@ -64,6 +64,21 @@ def test_table_and_columns_query(executor):
 
 
 @dbtest
+def test_view_and_columns_query(executor):
+    run(executor, "create table a(x text, y text)")
+    run(executor, "create table b(z text)")
+    run(executor, "create view v_ab as select a.x, b.z from a join b")
+
+    # Tables and views must be reported separately so the completer can keep
+    # them in distinct buckets instead of mixing views into tables.
+    assert set(executor.tables()) == set([("a",), ("b",)])
+    assert set(executor.views()) == set([("v_ab",)])
+
+    assert set(executor.table_columns()) == set([("a", "x"), ("a", "y"), ("b", "z")])
+    assert set(executor.view_columns()) == set([("v_ab", "x"), ("v_ab", "z")])
+
+
+@dbtest
 def test_database_list(executor):
     databases = executor.databases()
     assert "main" in list(databases)

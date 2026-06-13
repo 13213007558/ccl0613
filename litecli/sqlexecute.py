@@ -37,7 +37,14 @@ class SQLExecute(object):
     tables_query = """
         SELECT name
         FROM sqlite_master
-        WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlean_%'
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlean_%'
+        ORDER BY 1
+    """
+
+    views_query = """
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'view' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlean_%'
         ORDER BY 1
     """
 
@@ -45,7 +52,15 @@ class SQLExecute(object):
         SELECT m.name as tableName, p.name as columnName
         FROM sqlite_master m
         JOIN pragma_table_info((m.name)) p
-        WHERE m.type IN ('table','view') AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'sqlean_%'
+        WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'sqlean_%'
+        ORDER BY tableName, columnName
+    """
+
+    view_columns_query = """
+        SELECT m.name as tableName, p.name as columnName
+        FROM sqlite_master m
+        JOIN pragma_table_info((m.name)) p
+        WHERE m.type = 'view' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'sqlean_%'
         ORDER BY tableName, columnName
     """
 
@@ -195,6 +210,26 @@ class SQLExecute(object):
         with closing(self.conn.cursor()) as cur:
             _logger.debug("Columns Query. sql: %r", self.table_columns_query)
             cur.execute(self.table_columns_query)
+            for row in cur:
+                yield row
+
+    def views(self) -> Generator[tuple[str], None, None]:
+        """Yields view names"""
+        if not self.conn:
+            return
+        with closing(self.conn.cursor()) as cur:
+            _logger.debug("Views Query. sql: %r", self.views_query)
+            cur.execute(self.views_query)
+            for row in cur:
+                yield row
+
+    def view_columns(self) -> Generator[tuple[str, str], None, None]:
+        """Yields view column names"""
+        if not self.conn:
+            return
+        with closing(self.conn.cursor()) as cur:
+            _logger.debug("View Columns Query. sql: %r", self.view_columns_query)
+            cur.execute(self.view_columns_query)
             for row in cur:
                 yield row
 

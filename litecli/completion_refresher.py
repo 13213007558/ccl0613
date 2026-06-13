@@ -130,6 +130,13 @@ def refresh_tables(completer: SQLCompleter, executor: SQLExecute) -> None:
     completer.extend_columns(table_cols, kind="tables")
 
 
+@refresher("views")
+def refresh_views(completer: SQLCompleter, executor: SQLExecute) -> None:
+    view_cols = list(executor.view_columns())
+    completer.extend_relations(view_cols, kind="views")
+    completer.extend_columns(view_cols, kind="views")
+
+
 @refresher("functions")
 def refresh_functions(completer: SQLCompleter, executor: SQLExecute) -> None:
     completer.extend_functions(executor.functions())

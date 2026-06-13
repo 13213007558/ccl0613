@@ -3,6 +3,7 @@
 ### Bug Fixes
 
 - Expand `~` in configured log file paths before opening the log.
+- Complete view names and columns correctly by refreshing views separately from tables instead of mixing them together.
 
 ### Internal
 
