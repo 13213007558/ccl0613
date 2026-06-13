@@ -108,6 +108,55 @@ def _clone_or_pull_repo(
     return _clone_new_repo(name, url, target_path, branch, sparse_dir)
 
 
+def _plan_clone_or_pull(
+    name: str,
+    url: str,
+    target_path: Path,
+    branch: str | None = None,
+    sparse_dir: str | None = None,
+) -> tuple[str, str]:
+    """Plan what *_clone_or_pull_repo* would do, without executing git writes.
+
+    Only read-only checks are performed (directory existence, ``git remote
+    get-url``).  No ``clone``, ``pull``, ``fetch`` or filesystem removal is
+    attempted.
+
+    Returns:
+        ``(action, reason)`` where *action* is one of
+        ``"clone"``, ``"pull"``, ``"replace"``, or ``"skip"``.
+    """
+    effective_branch = branch or "main"
+
+    if not target_path.exists() or not (target_path / ".git").exists():
+        use_sparse = sparse_dir and sparse_dir != "."
+        if use_sparse:
+            return (
+                "clone",
+                f"new sparse checkout of '{sparse_dir}' from {url} (branch {effective_branch})",
+            )
+        return ("clone", f"new checkout from {url} (branch {effective_branch})")
+
+    # Existing checkout — inspect the remote (read-only).
+    remote_url = _get_repo_remote_url(target_path)
+    if not remote_url:
+        return ("replace", "existing checkout has no readable origin remote")
+
+    if normalize_git_url(remote_url) != normalize_git_url(url):
+        return (
+            "replace",
+            f"configured remote changed from {remote_url} to {url}",
+        )
+
+    # Remote matches — we would attempt a fast-forward pull.
+    # We cannot predict pull success without network writes, so report
+    # the intended action and note the escalation path.
+    return (
+        "pull",
+        f"would fast-forward {effective_branch} from {url}"
+        " (may escalate to replace if diverged)",
+    )
+
+
 def _get_repo_remote_url(target_path: Path) -> str | None:
     """Return the current origin remote URL for an existing checkout."""
     success, stdout, stderr = _run_git_command(["remote", "get-url", "origin"], cwd=target_path)
@@ -236,8 +285,14 @@ def _clone_full_repo(name: str, url: str, target_path: Path, branch: str | None)
     return False, f"Clone failed: {error_msg}"
 
 
-def _process_library_update(lib: dict, libraries_path: Path, progress, verbose: bool) -> tuple[str, str, bool]:
-    """Process a single library update and return result."""
+def _process_library_update(
+    lib: dict, libraries_path: Path, progress, verbose: bool, *, dry_run: bool = False
+) -> tuple[str, str, bool]:
+    """Process a single library update and return result.
+
+    When *dry_run* is ``True``, only read-only checks are performed and no
+    git write operations (clone, pull, replace) are executed.
+    """
     name = lib.get("name")
     lib_type = lib.get("type", "git")
     enabled = lib.get("enabled", True)
@@ -257,8 +312,16 @@ def _process_library_update(lib: dict, libraries_path: Path, progress, verbose: 
     branch = lib.get("branch")
     directory = lib.get("directory", "library")
 
-    task = progress.add_task(f"Updating {name}...", total=None)
     target_path = libraries_path / name
+
+    if dry_run:
+        action, reason = _plan_clone_or_pull(name, url, target_path, branch, directory)
+        message = f"[dry-run] {action}: {reason}"
+        if verbose:
+            display.info(f"{name}: {message}")
+        return (name, message, True)
+
+    task = progress.add_task(f"Updating {name}...", total=None)
     success, message = _clone_or_pull_repo(name, url, target_path, branch, directory)
     progress.remove_task(task)
 
@@ -288,15 +351,36 @@ def _display_update_summary(results: list[tuple[str, str, bool]]) -> None:
         display.text("Failed to update libraries", style="red")
 
 
+def _display_plan_summary(results: list[tuple[str, str, bool]]) -> None:
+    """Display dry-run plan summary with action counts."""
+    # Parse actions from "[dry-run] action: reason" messages
+    action_counts: dict[str, int] = {}
+    for _name, message, _success in results:
+        if message.startswith("[dry-run] "):
+            action = message[len("[dry-run] ") :].split(":", 1)[0]
+        else:
+            action = message.split("(", 1)[0].strip().lower()  # e.g. "Skipped (disabled)"
+        action_counts[action] = action_counts.get(action, 0) + 1
+
+    display.text("")
+    parts = [f"{count} {action}" for action, count in sorted(action_counts.items())]
+    display.text(f"Plan: {', '.join(parts)}", style="bold cyan")
+    display.text("Run without --dry-run to execute the plan.", style="dim")
+
+
 @app.command()
 def update(
     library_name: str | None = Argument(None, help="Name of specific library to update (updates all if not specified)"),
     verbose: bool = Option(False, "--verbose", "-v", help="Show detailed output"),
+    dry_run: bool = Option(False, "--dry-run", help="Show planned actions without executing git operations"),
 ) -> None:
     """Update library repositories by cloning or pulling from git.
 
     This command syncs all configured libraries from their git repositories.
     If a library doesn't exist locally, it will be cloned. If it exists, it will be pulled.
+
+    Use --dry-run to preview what actions would be taken (clone, pull, replace, skip)
+    without performing any git write operations.
     """
     config = ConfigManager()
     libraries = config.get_libraries()
@@ -316,16 +400,25 @@ def update(
     libraries_path = config.get_libraries_path()
     results = []
 
+    if dry_run:
+        display.text("")
+        display.text("Dry-run mode: no git operations will be performed.", style="bold yellow")
+        display.text("")
+
     with display.progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as progress:
         for lib in libraries:
-            result = _process_library_update(lib, libraries_path, progress, verbose)
+            result = _process_library_update(lib, libraries_path, progress, verbose, dry_run=dry_run)
             results.append(result)
 
     # Display summary table
     if not verbose:
-        display.display_status_table("Library Update Summary", results, columns=("Library", "Status"))
+        title = "Library Update Plan (dry-run)" if dry_run else "Library Update Summary"
+        display.display_status_table(title, results, columns=("Library", "Status"))
 
-    _display_update_summary(results)
+    if dry_run:
+        _display_plan_summary(results)
+    else:
+        _display_update_summary(results)
 
 
 def _get_library_path_for_git(lib: dict, libraries_path: Path, name: str) -> Path:
