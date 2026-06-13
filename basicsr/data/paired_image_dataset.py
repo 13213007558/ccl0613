@@ -1,9 +1,10 @@
+from os import path as osp
 from torch.utils import data as data
 from torchvision.transforms.functional import normalize
 
 from basicsr.data.data_util import paired_paths_from_folder, paired_paths_from_lmdb, paired_paths_from_meta_info_file
 from basicsr.data.transforms import augment, paired_random_crop
-from basicsr.utils import FileClient, bgr2ycbcr, imfrombytes, img2tensor
+from basicsr.utils import FileClient, bgr2ycbcr, get_root_logger, imfrombytes, img2tensor
 from basicsr.utils.registry import DATASET_REGISTRY
 
 
@@ -33,6 +34,10 @@ class PairedImageDataset(data.Dataset):
         use_rot (bool): Use rotation (use vertical flip and transposing h and w for implementation).
         scale (bool): Scale, which will be added automatically.
         phase (str): 'train' or 'val'.
+        precheck (bool): If True, verify every LQ/GT pair once at construction
+            time, reporting missing files and size/scale mismatches with their
+            sample index before training starts. It reads every image once, so
+            it is opt-in (default: False) and does not affect the default path.
     """
 
     def __init__(self, opt):
@@ -59,6 +64,79 @@ class PairedImageDataset(data.Dataset):
                                                           self.opt['meta_info_file'], self.filename_tmpl)
         else:
             self.paths = paired_paths_from_folder([self.lq_folder, self.gt_folder], ['lq', 'gt'], self.filename_tmpl)
+
+        # optional integrity pre-check; opt-in so the default training path is untouched
+        if self.opt.get('precheck', False):
+            self._precheck_pairs()
+
+    def _precheck_pairs(self):
+        """Verify every LQ/GT pair once before training (opt-in).
+
+        Enabled via ``opt['precheck'] = True``. For each sample it checks:
+
+        1. Missing LQ/GT files (for non-lmdb backends; lmdb key correspondence is
+           already validated when the paths are built).
+        2. Size/scale consistency between LQ and GT. In the ``train`` phase GT must
+           equal ``scale`` times LQ in both dimensions (matching
+           ``paired_random_crop``); otherwise GT only needs to be at least
+           ``scale`` times LQ, since it is cropped during validation/testing.
+
+        Every problem is logged with its sample index and paths, and a single
+        ``ValueError`` is raised if any are found so that training fails fast. This
+        reads each image once and is meant to run a single time before training.
+        """
+        logger = get_root_logger()
+        is_lmdb = self.io_backend_opt['type'] == 'lmdb'
+        scale = self.opt['scale']
+        exact = self.opt['phase'] == 'train'
+
+        # throwaway client built from a copy of the backend options, so neither
+        # self.file_client nor self.io_backend_opt (popped lazily in __getitem__) is disturbed
+        backend_opt = self.io_backend_opt.copy()
+        file_client = FileClient(backend_opt.pop('type'), **backend_opt)
+
+        problems = []
+        for index, path in enumerate(self.paths):
+            lq_path, gt_path = path['lq_path'], path['gt_path']
+
+            # 1. existence
+            if not is_lmdb:
+                missing = [(key, p) for key, p in (('LQ', lq_path), ('GT', gt_path)) if not osp.isfile(p)]
+                if missing:
+                    for key, p in missing:
+                        problems.append(f'[index {index}] missing {key} file: {p}')
+                    continue
+
+            # 2. size / scale consistency
+            try:
+                img_lq = imfrombytes(file_client.get(lq_path, 'lq'))
+                img_gt = imfrombytes(file_client.get(gt_path, 'gt'))
+            except Exception as error:  # report and keep scanning the rest
+                problems.append(f'[index {index}] unreadable pair (lq={lq_path}, gt={gt_path}): {error}')
+                continue
+            if img_lq is None or img_gt is None:
+                problems.append(f'[index {index}] undecodable pair (lq={lq_path}, gt={gt_path})')
+                continue
+
+            h_lq, w_lq = img_lq.shape[0:2]
+            h_gt, w_gt = img_gt.shape[0:2]
+            exp_h, exp_w = h_lq * scale, w_lq * scale
+            ok = (h_gt == exp_h and w_gt == exp_w) if exact else (h_gt >= exp_h and w_gt >= exp_w)
+            if not ok:
+                relation = '==' if exact else '>='
+                problems.append(f'[index {index}] size/scale mismatch: GT ({h_gt}, {w_gt}) vs '
+                                f'LQ ({h_lq}, {w_lq}) @ scale {scale} (expected GT {relation} ({exp_h}, {exp_w})) '
+                                f'-> gt={gt_path}, lq={lq_path}')
+
+        if problems:
+            for line in problems:
+                logger.warning(line)
+            preview = '\n'.join(problems[:10])
+            if len(problems) > 10:
+                preview += f'\n... and {len(problems) - 10} more (see log for the full list).'
+            raise ValueError(f'PairedImageDataset precheck found {len(problems)} problem(s) in '
+                             f'{len(self.paths)} pair(s):\n{preview}')
+        logger.info(f'PairedImageDataset precheck passed for {len(self.paths)} pair(s).')
 
     def __getitem__(self, index):
         if self.file_client is None:

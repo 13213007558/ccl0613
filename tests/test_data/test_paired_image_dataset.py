@@ -1,6 +1,13 @@
+import cv2
+import numpy as np
+import pytest
 import yaml
 
 from basicsr.data.paired_image_dataset import PairedImageDataset
+
+
+def _write_img(path, h, w):
+    cv2.imwrite(str(path), np.zeros((h, w, 3), dtype=np.uint8))
 
 
 def test_pairedimagedataset():
@@ -95,3 +102,94 @@ phase: train
     assert result['lq'].shape == (1, 120, 123)
     assert result['lq_path'] == 'baboon'
     assert result['gt_path'] == 'baboon'
+
+
+def test_pairedimagedataset_precheck_pass(tmp_path):
+    """precheck should not raise when every pair is consistent."""
+    gt_dir, lq_dir = tmp_path / 'gt', tmp_path / 'lq'
+    gt_dir.mkdir()
+    lq_dir.mkdir()
+    _write_img(gt_dir / 'img1.png', 128, 128)
+    _write_img(lq_dir / 'img1.png', 32, 32)
+
+    opt = dict(
+        name='Test',
+        type='PairedImageDataset',
+        dataroot_gt=str(gt_dir),
+        dataroot_lq=str(lq_dir),
+        io_backend=dict(type='disk'),
+        scale=4,
+        gt_size=64,
+        use_hflip=False,
+        use_rot=False,
+        phase='train',
+        precheck=True)
+
+    dataset = PairedImageDataset(opt)
+    assert len(dataset) == 1
+
+
+def test_pairedimagedataset_precheck_detects_problems(tmp_path):
+    """precheck should report missing files and size/scale mismatches per sample."""
+    gt_dir, lq_dir = tmp_path / 'gt', tmp_path / 'lq'
+    gt_dir.mkdir()
+    lq_dir.mkdir()
+    # index 0: good pair
+    _write_img(gt_dir / 'good.png', 128, 128)
+    _write_img(lq_dir / 'good.png', 32, 32)
+    # index 1: size/scale mismatch (40 * 4 = 160 != 128)
+    _write_img(gt_dir / 'badsize.png', 128, 128)
+    _write_img(lq_dir / 'badsize.png', 40, 40)
+    # index 2: missing LQ file (only GT exists)
+    _write_img(gt_dir / 'nolq.png', 128, 128)
+
+    meta = tmp_path / 'meta.txt'
+    meta.write_text('good.png\nbadsize.png\nnolq.png\n')
+
+    opt = dict(
+        name='Test',
+        type='PairedImageDataset',
+        dataroot_gt=str(gt_dir),
+        dataroot_lq=str(lq_dir),
+        meta_info_file=str(meta),
+        filename_tmpl='{}',
+        io_backend=dict(type='disk'),
+        scale=4,
+        gt_size=64,
+        use_hflip=False,
+        use_rot=False,
+        phase='train',
+        precheck=True)
+
+    with pytest.raises(ValueError) as exc_info:
+        PairedImageDataset(opt)
+
+    msg = str(exc_info.value)
+    # the good pair must not be reported, the two broken samples must be, with localization
+    assert 'good.png' not in msg
+    assert '[index 1]' in msg and 'size/scale mismatch' in msg and 'badsize.png' in msg
+    assert '[index 2]' in msg and 'missing LQ file' in msg and 'nolq.png' in msg
+
+
+def test_pairedimagedataset_precheck_off_by_default(tmp_path):
+    """Without the precheck flag, a size mismatch must not be inspected or raised."""
+    gt_dir, lq_dir = tmp_path / 'gt', tmp_path / 'lq'
+    gt_dir.mkdir()
+    lq_dir.mkdir()
+    _write_img(gt_dir / 'img1.png', 128, 128)
+    _write_img(lq_dir / 'img1.png', 40, 40)  # wrong ratio, but precheck is off
+
+    opt = dict(
+        name='Test',
+        type='PairedImageDataset',
+        dataroot_gt=str(gt_dir),
+        dataroot_lq=str(lq_dir),
+        io_backend=dict(type='disk'),
+        scale=4,
+        gt_size=64,
+        use_hflip=False,
+        use_rot=False,
+        phase='train')
+
+    dataset = PairedImageDataset(opt)  # must construct without raising
+    assert len(dataset) == 1
