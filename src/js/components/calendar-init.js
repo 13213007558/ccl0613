@@ -28,6 +28,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const getModalEndDateEl = document.querySelector("#event-end-date");
     const getModalAddBtnEl = document.querySelector(".btn-add-event");
     const getModalUpdateBtnEl = document.querySelector(".btn-update-event");
+    const getModalDeleteBtnEl = document.querySelector(".btn-delete-event");
     const calendarsEvents = {
       Danger: "danger",
       Success: "success",
@@ -115,6 +116,39 @@ document.addEventListener("DOMContentLoaded", function () {
     ];
 
     /*=====================*/
+    // LocalStorage Functions
+    /*=====================*/
+    const STORAGE_KEY = "tailadmin_calendar_events";
+
+    const saveEventsToStorage = () => {
+      const events = calendar.getEvents().map((e) => ({
+        id: e.id,
+        title: e.title,
+        start: e.startStr,
+        end: e.endStr || null,
+        allDay: e.allDay,
+        groupId: e.groupId || undefined,
+        extendedProps: e.extendedProps,
+      }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+    };
+
+    const loadEventsFromStorage = () => {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        try {
+          return JSON.parse(stored);
+        } catch (e) {
+          return null;
+        }
+      }
+      return null;
+    };
+
+    const savedEvents = loadEventsFromStorage();
+    const initialEvents = savedEvents || calendarEventsList;
+
+    /*=====================*/
     // Modal Functions
     /*=====================*/
     const openModal = () => {
@@ -142,6 +176,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       getModalAddBtnEl.style.display = "flex";
       getModalUpdateBtnEl.style.display = "none";
+      getModalDeleteBtnEl.style.display = "none";
       openModal();
       getModalStartDateEl.value = info.startStr;
       getModalEndDateEl.value = info.endStr || info.startStr;
@@ -160,6 +195,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       getModalAddBtnEl.style.display = "flex";
       getModalUpdateBtnEl.style.display = "none";
+      getModalDeleteBtnEl.style.display = "none";
       openModal();
       getModalStartDateEl.value = combineDate;
     };
@@ -189,8 +225,10 @@ document.addEventListener("DOMContentLoaded", function () {
           getModalCheckedRadioBtnEl.checked = true;
         }
         getModalUpdateBtnEl.dataset.fcEventPublicId = getModalEventId;
+        getModalDeleteBtnEl.dataset.fcEventPublicId = getModalEventId;
         getModalAddBtnEl.style.display = "none";
         getModalUpdateBtnEl.style.display = "block";
+        getModalDeleteBtnEl.style.display = "block";
         openModal();
       }
     };
@@ -204,7 +242,7 @@ document.addEventListener("DOMContentLoaded", function () {
       initialView: "dayGridMonth",
       initialDate: `${newDate.getFullYear()}-${getDynamicMonth()}-07`,
       headerToolbar: calendarHeaderToolbar,
-      events: calendarEventsList,
+      events: initialEvents,
       select: calendarSelect,
       eventClick: calendarEventClick,
       dateClick: calendarAddEvent,
@@ -242,6 +280,7 @@ document.addEventListener("DOMContentLoaded", function () {
       getEvent.setProp("title", getTitleUpdatedValue);
       getEvent.setDates(setModalStartDateValue, setModalEndDateValue);
       getEvent.setExtendedProp("calendar", getModalUpdatedCheckedRadioBtnValue);
+      saveEventsToStorage();
       closeModal();
     });
 
@@ -268,6 +307,20 @@ document.addEventListener("DOMContentLoaded", function () {
         allDay: true,
         extendedProps: { calendar: getModalCheckedRadioBtnValue },
       });
+      saveEventsToStorage();
+      closeModal();
+    });
+
+    /*=====================*/
+    // Delete Calendar Event
+    /*=====================*/
+    getModalDeleteBtnEl.addEventListener("click", () => {
+      const getPublicID = getModalDeleteBtnEl.dataset.fcEventPublicId;
+      const getEvent = calendar.getEventById(getPublicID);
+      if (getEvent) {
+        getEvent.remove();
+        saveEventsToStorage();
+      }
       closeModal();
     });
 
