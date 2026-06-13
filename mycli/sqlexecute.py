@@ -67,7 +67,8 @@ class ServerInfo:
 
         re_species = (
             (r"(?P<version>[0-9\.]+)-MariaDB", ServerSpecies.MariaDB),
-            (r"[0-9\.]*-TiDB-v(?P<version>[0-9\.]+)-?(?P<comment>[a-z0-9\-]*)", ServerSpecies.TiDB),
+            # The "v" prefix is optional: older TiDB (1.x/2.x) reports e.g. "5.7.25-TiDB-2.1.19".
+            (r"TiDB-[vV]?(?P<version>[0-9\.]+)", ServerSpecies.TiDB),
             (r"(?P<version>[0-9\.]+)[a-z0-9]*-(?P<comment>[0-9]+$)", ServerSpecies.Percona),
             # Also matches plain "X.Y.Z" with no suffix (e.g. Homebrew MySQL).
             (r"(?P<version>[0-9]+\.[0-9]+\.[0-9]+)[a-z0-9]*(-(?P<comment>[A-Za-z0-9_]+))?", ServerSpecies.MySQL),
