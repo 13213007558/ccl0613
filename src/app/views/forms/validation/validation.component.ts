@@ -1,6 +1,7 @@
 import { Component, OnInit } from '@angular/core';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import {
+  AlertComponent,
   ButtonDirective,
   CardBodyComponent,
   CardComponent,
@@ -25,7 +26,7 @@ import { DocsComponentsComponent, DocsExampleComponent } from '@docs-components/
 @Component({
   selector: 'app-validation',
   templateUrl: './validation.component.html',
-  imports: [RowComponent, ColComponent, CardComponent, CardHeaderComponent, CardBodyComponent, DocsExampleComponent, ReactiveFormsModule, FormsModule, FormDirective, FormLabelDirective, FormControlDirective, FormFeedbackComponent, InputGroupComponent, InputGroupTextDirective, FormSelectDirective, FormCheckComponent, FormCheckInputDirective, FormCheckLabelDirective, ButtonDirective, ListGroupDirective, ListGroupItemDirective, DocsComponentsComponent]
+  imports: [RowComponent, ColComponent, CardComponent, CardHeaderComponent, CardBodyComponent, DocsExampleComponent, ReactiveFormsModule, FormsModule, FormDirective, FormLabelDirective, FormControlDirective, FormFeedbackComponent, InputGroupComponent, InputGroupTextDirective, FormSelectDirective, FormCheckComponent, FormCheckInputDirective, FormCheckLabelDirective, AlertComponent, ButtonDirective, ListGroupDirective, ListGroupItemDirective, DocsComponentsComponent]
 })
 export class ValidationComponent implements OnInit {
 
@@ -33,36 +34,40 @@ export class ValidationComponent implements OnInit {
   browserDefaultsValidated = false;
   tooltipValidated = false;
 
+  customStylesSubmitted = false;
+  browserDefaultsSubmitted = false;
+  tooltipSubmitted = false;
+
   ngOnInit(): void { }
 
-  onSubmit1() {
+  onSubmit1(event: Event) {
     this.customStylesValidated = true;
-    console.log('Submit... 1');
+    this.customStylesSubmitted = (event.target as HTMLFormElement).checkValidity();
   }
 
   onReset1() {
     this.customStylesValidated = false;
-    console.log('Reset... 1');
+    this.customStylesSubmitted = false;
   }
 
-  onSubmit2() {
+  onSubmit2(event: Event) {
     this.browserDefaultsValidated = true;
-    console.log('Submit... 2');
+    this.browserDefaultsSubmitted = (event.target as HTMLFormElement).checkValidity();
   }
 
   onReset2() {
     this.browserDefaultsValidated = false;
-    console.log('Reset... 3');
+    this.browserDefaultsSubmitted = false;
   }
 
-  onSubmit3() {
+  onSubmit3(event: Event) {
     this.tooltipValidated = true;
-    console.log('Submit... 3');
+    this.tooltipSubmitted = (event.target as HTMLFormElement).checkValidity();
   }
 
   onReset3() {
     this.tooltipValidated = false;
-    console.log('Reset... 3');
+    this.tooltipSubmitted = false;
   }
 
 }

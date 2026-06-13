@@ -22,11 +22,16 @@
         <app-docs-example href="forms/validation">
 
           <form #customStylesForm="ngForm"
-                (ngSubmit)="onSubmit1()"
+                (ngSubmit)="onSubmit1($event)"
                 [validated]="customStylesValidated"
                 cForm
                 class="row g-3 needs-validation"
           >
+            @if (customStylesSubmitted) {
+              <c-col xs="12">
+                <c-alert class="mb-0" color="success">Form submitted successfully!</c-alert>
+              </c-col>
+            }
             <c-col md="4">
               <label cLabel for="validationCustom01">First name</label>
               <input cFormControl id="validationCustom01" required type="text" value="Mark" />
@@ -107,12 +112,17 @@
         <app-docs-example href="forms/validation#browser-defaults">
 
           <form #browserDefaultsForm="ngForm"
-                (ngSubmit)="onSubmit2()"
+                (ngSubmit)="onSubmit2($event)"
                 [validated]="browserDefaultsValidated"
                 cForm
                 class="row g-3"
                 ngNativeValidate
           >
+            @if (browserDefaultsSubmitted) {
+              <c-col xs="12">
+                <c-alert class="mb-0" color="success">Form submitted successfully!</c-alert>
+              </c-col>
+            }
             <c-col md="4">
               <label cLabel for="validationDefault01">Email</label>
               <input cFormControl id="validationDefault01" required type="text" value="Mark" />
@@ -362,11 +372,16 @@
         <app-docs-example href="forms/validation#tooltips">
 
           <form #tooltipForm="ngForm"
-                (ngSubmit)="onSubmit3()"
+                (ngSubmit)="onSubmit3($event)"
                 [validated]="tooltipValidated"
                 cForm
                 class="row g-3 needs-validation"
           >
+            @if (tooltipSubmitted) {
+              <c-col xs="12">
+                <c-alert class="mb-0" color="success">Form submitted successfully!</c-alert>
+              </c-col>
+            }
             <c-col class="position-relative" md="4">
               <label cLabel for="validationTooltip01">First name</label>
               <input cFormControl id="validationTooltip01" required type="text" value="Mark" />
