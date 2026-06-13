@@ -125,7 +125,8 @@ class Application:
             total_description = f"total {statistic} processed"
             add_statistic((total_description, value))
             per_second_description = f"{statistic} processed per second"
-            add_statistic((per_second_description, int(value / time_elapsed)))
+            per_second = int(value / time_elapsed) if time_elapsed else 0
+            add_statistic((per_second_description, per_second))
 
         assert self.formatter is not None
         self.formatter.show_benchmarks(statistics)

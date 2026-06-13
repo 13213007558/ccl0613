@@ -227,6 +227,34 @@ def test_benchmark_successful(tmp_path, capsys):
     assert err == ""
 
 
+def test_benchmark_zero_time_elapsed(tmp_path, capsys):
+    """--benchmark must not divide by zero when no time elapses.
+
+    This happens for extremely fast runs or when ``time.time`` is mocked to
+    return the same value, making ``time_elapsed`` zero.
+    """
+    fname = tmp_path.joinpath("t.py")
+    fname.write_text("print('hello world')\n")
+
+    with mock.patch("flake8.main.application.time.time", return_value=1.0):
+        assert cli.main(["--benchmark", str(fname)]) == 0
+
+    out, err = capsys.readouterr()
+    parts = [line.split(maxsplit=1) for line in out.splitlines()]
+    assert parts == [
+        ["0.0", "seconds elapsed"],
+        ["1", "total logical lines processed"],
+        ["0", "logical lines processed per second"],
+        ["1", "total physical lines processed"],
+        ["0", "physical lines processed per second"],
+        ["5", "total tokens processed"],
+        ["0", "tokens processed per second"],
+        ["1", "total files processed"],
+        ["0", "files processed per second"],
+    ]
+    assert err == ""
+
+
 def test_specific_noqa_does_not_clobber_pycodestyle_noqa(tmpdir, capsys):
     """See https://github.com/pycqa/flake8/issues/1104."""
     with tmpdir.as_cwd():
