@@ -1495,6 +1495,11 @@ class Pod(APIObject):
         labels=None,
         ports=None,
         restart="Always",
+        init_containers=None,
+        volumes=None,
+        volume_mounts=None,
+        service_account_name=None,
+        node_selector=None,
     ):
         """Generate a pod definition.
 
@@ -1511,6 +1516,16 @@ class Pod(APIObject):
             labels (dict): Labels to add to the pod.
             ports (list|int): Ports to expose.
             restart (str): Restart policy to use.
+            init_containers (list): Init containers to add to the pod. Each item
+                should be a dict following the Kubernetes container spec, e.g.
+                ``{"name": "init", "image": "busybox", "command": ["sh", "-c", "echo hello"]}``.
+            volumes (list): Volumes to add to the pod spec, e.g.
+                ``[{"name": "data", "emptyDir": {}}]``.
+            volume_mounts (list): Volume mounts to add to the main container, e.g.
+                ``[{"name": "data", "mountPath": "/data"}]``.
+            service_account_name (str): Service account name to use.
+            node_selector (dict): Node selector labels for scheduling, e.g.
+                ``{"disktype": "ssd"}``.
 
         Returns:
             A :class:`kr8s.objects.Pod` object.
@@ -1535,6 +1550,30 @@ class Pod(APIObject):
             >>> pod = Pod.gen(name="cuda-vectoradd",
             ...               image="nvidia/samples:vectoradd-cuda11.6.0-ubuntu18.04",
             ...               resources={"limits": {"nvidia.com/gpu": 1}})
+
+            Create a Pod with an init container and a shared volume
+            >>> from kr8s.objects import Pod
+            >>> pod = Pod.gen(
+            ...     name="app",
+            ...     image="nginx",
+            ...     init_containers=[{
+            ...         "name": "init",
+            ...         "image": "busybox",
+            ...         "command": ["sh", "-c", "echo hello > /data/hello.txt"],
+            ...         "volumeMounts": [{"name": "data", "mountPath": "/data"}],
+            ...     }],
+            ...     volumes=[{"name": "data", "emptyDir": {}}],
+            ...     volume_mounts=[{"name": "data", "mountPath": "/data"}],
+            ... )
+
+            Create a Pod pinned to a specific node type with a service account
+            >>> from kr8s.objects import Pod
+            >>> pod = Pod.gen(
+            ...     name="worker",
+            ...     image="busybox",
+            ...     service_account_name="my-sa",
+            ...     node_selector={"disktype": "ssd"},
+            ... )
         """
         if not image:
             raise ValueError("Image must be specified")
@@ -1570,8 +1609,13 @@ class Pod(APIObject):
                             resources=resources,
                             imagePullPolicy=image_pull_policy,
                             ports=ports,
+                            volumeMounts=volume_mounts,
                         )
                     ],
+                    initContainers=init_containers,
+                    volumes=volumes,
+                    serviceAccountName=service_account_name,
+                    nodeSelector=node_selector,
                     restartPolicy=restart,
                 ),
             )
