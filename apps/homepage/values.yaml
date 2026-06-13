@@ -127,6 +127,15 @@ app-template:
                 href: https://speedtest.khuedoan.com
                 description: Internal network speed test
                 icon: openspeedtest.png
+            - testapp2:
+                href: https://mytest.khuedoan.com
+                description: Test application
+                icon: test.svg
+          - Monitoring:
+            - testapp3:
+                href: https://testapp3.khuedoan.com
+                description: Monitoring tool
+                icon: grafana.svg
         bookmarks.yaml: |
           - Homelab:
             - Documentation:

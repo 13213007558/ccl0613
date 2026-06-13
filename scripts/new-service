@@ -1,15 +1,278 @@
-#!/bin/sh
+#!/usr/bin/env python
+"""Scaffold a new app-template based service for the homelab."""
 
-mkdir -p "apps/${1}"
+from argparse import ArgumentParser
+from os import makedirs, path
+from sys import exit
+from textwrap import dedent
 
-cat << EOT > "apps/${1}/Chart.yaml"
-apiVersion: v2
-name: CHANGEME
-version: 0.0.0
-dependencies:
-- name: CHANGEME
-  version: CHANGEME
-  repository: CHANGEME
-EOT
+try:
+    import yaml
+except ImportError:
+    print('Error: PyYAML is required. Install with: pip install pyyaml')
+    exit(1)
 
-touch "apps/${1}/values.yaml"
+REPO_ROOT = path.dirname(path.dirname(path.abspath(__file__)))
+APPS_DIR = path.join(REPO_ROOT, 'apps')
+APP_TEMPLATE_VERSION = '2.6.0'
+APP_TEMPLATE_REPO = 'https://bjw-s-labs.github.io/helm-charts'
+HOMEPAGE_VALUES = path.join(APPS_DIR, 'homepage', 'values.yaml')
+
+
+def generate_chart(name):
+    """Generate Chart.yaml content with app-template dependency."""
+    return dedent(f'''\
+        apiVersion: v2
+        name: {name}
+        version: 0.0.0
+        dependencies:
+          - name: app-template
+            version: {APP_TEMPLATE_VERSION}
+            repository: {APP_TEMPLATE_REPO}
+    ''')
+
+
+def generate_values(name, image, tag, port, subdomain, domain,
+                    persistence_size, mount_path):
+    """Generate values.yaml content for an app-template based service.
+
+    Built as a string (not via PyYAML dump) so that YAML anchors (&host)
+    and aliases (*host) are emitted as real YAML syntax rather than
+    quoted strings.
+    """
+    host = f'{subdomain}.{domain}'
+
+    lines = [
+        'app-template:',
+        '  controllers:',
+        '    main:',
+        '      containers:',
+        '        main:',
+        '          image:',
+        f'            repository: {image}',
+        f'            tag: {tag}',
+        '  service:',
+        '    main:',
+        '      ports:',
+        '        http:',
+        f'          port: {port}',
+        '          protocol: HTTP',
+        '  ingress:',
+        '    main:',
+        '      enabled: true',
+        '      className: nginx',
+        '      annotations:',
+        '        cert-manager.io/cluster-issuer: letsencrypt-prod',
+        '      hosts:',
+        f'        - host: &host {host}',
+        '          paths:',
+        '            - path: /',
+        '              pathType: Prefix',
+        '              service:',
+        '                name: main',
+        '                port: http',
+        '      tls:',
+        '        - hosts:',
+        '            - *host',
+        f'          secretName: {name}-tls-certificate',
+    ]
+
+    if persistence_size:
+        lines += [
+            '  persistence:',
+            '    data:',
+            '      accessMode: ReadWriteOnce',
+            f'      size: {persistence_size}',
+            '      globalMounts:',
+            f'        - path: {mount_path}',
+        ]
+
+    return '\n'.join(lines) + '\n'
+
+
+def add_to_homepage(name, subdomain, domain, description, icon, group):
+    """Append the new service to homepage's services.yaml ConfigMap."""
+    if not path.isfile(HOMEPAGE_VALUES):
+        print(f'Warning: {HOMEPAGE_VALUES} not found, skipping homepage integration')
+        return False
+
+    with open(HOMEPAGE_VALUES) as f:
+        content = f.read()
+
+    marker = 'services.yaml: |\n'
+    marker_pos = content.find(marker)
+    if marker_pos < 0:
+        print('Warning: services.yaml ConfigMap not found in homepage values')
+        return False
+
+    services_start = marker_pos + len(marker)
+
+    # Find end of the services.yaml block: next line indented at or below
+    # the "services.yaml:" key level (8 spaces).
+    lines = content.split('\n')
+    services_end = len(content)
+    running_len = 0
+    for line in lines:
+        line_end = running_len + len(line) + 1
+        if running_len > services_start and line and not line.startswith('          '):
+            services_end = running_len
+            break
+        running_len = line_end
+
+    services_text = content[services_start:services_end]
+
+    # Build new service entry
+    href = f'https://{subdomain}.{domain}'
+    entry = (
+        f'            - {name}:\n'
+        f'                href: {href}\n'
+        f'                description: {description}\n'
+        f'                icon: {icon}\n'
+    )
+
+    group_header = f'          - {group}:\n'
+
+    if group_header in services_text:
+        # Insert at the end of the existing group
+        group_pos = services_text.find(group_header)
+        insert_offset = group_pos + len(group_header)
+        for line in services_text[insert_offset:].split('\n'):
+            stripped = line.strip()
+            if not stripped:
+                break
+            if not line.startswith('            ') and stripped:
+                break
+            insert_offset += len(line) + 1
+        new_services_text = (
+            services_text[:insert_offset]
+            + entry
+            + services_text[insert_offset:]
+        )
+    else:
+        # Append a new group at the end
+        new_services_text = services_text.rstrip('\n') + '\n' + group_header + entry
+
+    new_content = (
+        content[:services_start]
+        + new_services_text
+        + content[services_end:]
+    )
+
+    with open(HOMEPAGE_VALUES, 'w') as f:
+        f.write(new_content)
+
+    return True
+
+
+def main():
+    parser = ArgumentParser(
+        description='Scaffold a new app-template based service',
+    )
+    parser.add_argument(
+        'name',
+        help='Service name (used as directory name under apps/)',
+    )
+    parser.add_argument(
+        '--image', required=True,
+        help='Container image repository (e.g. docker.io/library/nginx)',
+    )
+    parser.add_argument(
+        '--tag', default='latest',
+        help='Container image tag (default: latest)',
+    )
+    parser.add_argument(
+        '--port', type=int, default=8080,
+        help='Service port (default: 8080)',
+    )
+    parser.add_argument(
+        '--subdomain',
+        help='Subdomain for ingress (defaults to service name)',
+    )
+    parser.add_argument(
+        '--domain', default='khuedoan.com',
+        help='Base domain (default: khuedoan.com)',
+    )
+    parser.add_argument(
+        '--persistence', metavar='SIZE',
+        help='Enable persistent storage with given size (e.g. 1Gi)',
+    )
+    parser.add_argument(
+        '--mount-path', default='/data',
+        help='Mount path for persistent volume (default: /data)',
+    )
+    parser.add_argument(
+        '--homepage', action='store_true',
+        help='Add service to the homepage dashboard',
+    )
+    parser.add_argument(
+        '--homepage-group', default='Utilities',
+        help='Homepage group to add service to (default: Utilities)',
+    )
+    parser.add_argument(
+        '--description', default='',
+        help='Service description for homepage',
+    )
+    parser.add_argument(
+        '--icon', default='',
+        help='Icon filename for homepage (e.g. myapp.svg)',
+    )
+
+    args = parser.parse_args()
+
+    app_dir = path.join(APPS_DIR, args.name)
+
+    # Refuse to overwrite an existing directory
+    if path.exists(app_dir):
+        print(f'Error: {app_dir} already exists')
+        exit(1)
+
+    # Pre-flight check for homepage integration
+    if args.homepage and not path.isfile(HOMEPAGE_VALUES):
+        print(f'Error: homepage values not found at {HOMEPAGE_VALUES}')
+        exit(1)
+
+    subdomain = args.subdomain or args.name
+
+    # Create the app directory
+    makedirs(app_dir)
+
+    # Write Chart.yaml
+    with open(path.join(app_dir, 'Chart.yaml'), 'w') as f:
+        f.write(generate_chart(args.name))
+
+    # Write values.yaml
+    with open(path.join(app_dir, 'values.yaml'), 'w') as f:
+        f.write(generate_values(
+            name=args.name,
+            image=args.image,
+            tag=args.tag,
+            port=args.port,
+            subdomain=subdomain,
+            domain=args.domain,
+            persistence_size=args.persistence,
+            mount_path=args.mount_path,
+        ))
+
+    # Optionally add to homepage
+    if args.homepage:
+        icon = args.icon or f'{args.name}.svg'
+        added = add_to_homepage(
+            name=args.name,
+            subdomain=subdomain,
+            domain=args.domain,
+            description=args.description or args.name,
+            icon=icon,
+            group=args.homepage_group,
+        )
+        if added:
+            print(f'Added {args.name} to homepage under "{args.homepage_group}"')
+
+    print(dedent(f'''\
+        Created apps/{args.name}/
+          Subdomain: {subdomain}.{args.domain}
+          Port:      {args.port}
+    '''))
+
+
+if __name__ == '__main__':
+    main()
