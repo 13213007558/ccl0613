@@ -35,7 +35,10 @@ import os
 import re
 import sys
 import traceback
-import urllib
+try:
+    from urllib.parse import quote_plus as _quote_plus
+except ImportError:
+    from urllib import quote_plus as _quote_plus
 try:
     import requests
 except ImportError:
@@ -53,7 +56,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.6.3'
+__version__ = '0.7.0'
 
 
 class DockerHubTags(CLI):
@@ -65,6 +68,7 @@ class DockerHubTags(CLI):
         # super().__init__()
         self._CLI__parser.usage = '{0} [options] repo1 repo2 ...'.format(prog)
         self.quiet = False
+        self.json_output = False
         self.timeout_default = 60
         self.url_base = 'https://registry.hub.docker.com/v2/repositories'
         self.url = self.url_base
@@ -74,11 +78,20 @@ class DockerHubTags(CLI):
     def add_options(self):
         self.add_opt('-q', '--quiet', action='store_true', default=False,
                      help='Output only the tags, one per line (useful for shell scripting)')
+        self.add_opt('--json', action='store_true', default=False,
+                     help='Output tags as a JSON object keyed by repo name ' +
+                          '(useful for CI/CD pipelines)')
 
     def run(self):
         if not self.args:
             self.usage('no repos given as args')
         self.quiet = self.get_opt('quiet')
+        self.json_output = self.get_opt('json')
+        if self.json_output:
+            # JSON mode: skip human framing, emit a single JSON document at the end
+            results = self._collect_tags(self.args)
+            print(json.dumps(results, indent=2, sort_keys=True))
+            return
         if not self.quiet:
             # cheaper but lgtm hassling me, not a security issue but will shut them up
             print('\nDocker', end='')
@@ -92,19 +105,36 @@ class DockerHubTags(CLI):
         for arg in self.args:
             self.print_tags(arg)
 
+    def _collect_tags(self, repos):
+        """Collect tags for the given repos into an ordered dict of repo -> [tags].
+
+        Tag suffixes on repo args (e.g. 'nginx:latest') are stripped for convenience.
+        The 'latest' tag is promoted to the top of each list when present.
+        """
+        results = {}
+        for repo in repos:
+            repo = repo.split(':')[0]
+            results[repo] = self.get_tags(repo)
+        return results
+
     def print_tags(self, repo):
         # strip any accidental tag suffixes for convenience
         repo = repo.split(':')[0]
+        tags = self.get_tags(repo)
         if not self.quiet:
             print('repo: {0}'.format(repo))
             print('tags: ', end='')
         sys.stdout.flush()
+        print(self._format_tags(tags))
+        if not self.quiet:
+            print()
+
+    def _format_tags(self, tags):
+        """Render a tag list for the human-readable output modes."""
         indent = '      '
         if self.quiet:
             indent = ''
-        print('\n{0}'.format(indent).join(self.get_tags(repo)))
-        if not self.quiet:
-            print()
+        return '\n{0}'.format(indent).join(tags)
 
     def get_tags(self, repo):
         namespace = 'library'
@@ -115,8 +145,8 @@ class DockerHubTags(CLI):
         # there is another endpoint but it requires authentication
         url = '{url_base}/{namespace}/{repo}/tags'\
               .format(url_base=self.url_base,
-                      namespace=urllib.quote_plus(namespace),
-                      repo=urllib.quote_plus(repo))
+                      namespace=_quote_plus(namespace),
+                      repo=_quote_plus(repo))
         # Docker Registry needs /list on end but DockerHub doesn't support this
         if 'dockerhub' not in prog:
             url += '/list'

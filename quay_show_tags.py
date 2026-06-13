@@ -29,6 +29,7 @@ from __future__ import division
 from __future__ import print_function
 #from __future__ import unicode_literals
 
+import json
 import os
 import re
 import sys
@@ -44,7 +45,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.6.3'
+__version__ = '0.7.0'
 
 
 class QuayTags(DockerHubTags):
@@ -60,12 +61,17 @@ class QuayTags(DockerHubTags):
         if not self.args:
             self.usage('no repos given as args')
         self.quiet = self.get_opt('quiet')
+        self.json_output = self.get_opt('json')
+        re_quay = re.compile('^quay.io/', re.I)
+        # strip quay.io/ prefix so URLs and bare repo names both work
+        repos = [re_quay.sub('', arg) for arg in self.args]
+        if self.json_output:
+            results = self._collect_tags(repos)
+            print(json.dumps(results, indent=2, sort_keys=True))
+            return
         if not self.quiet:
             print('\nQuay.io ', end='')
-        re_quay = re.compile('^quay.io/', re.I)
-        for arg in self.args:
-            if re_quay.match(arg):
-                arg = re_quay.sub('', arg)
+        for arg in repos:
             self.print_tags(arg)
 
 

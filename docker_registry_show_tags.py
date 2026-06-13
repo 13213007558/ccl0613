@@ -48,7 +48,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.5.1'
+__version__ = '0.6.0'
 
 
 class DockerRegistryTags(DockerHubTags):
@@ -69,6 +69,9 @@ class DockerRegistryTags(DockerHubTags):
         self.add_ssl_option()
         self.add_opt('-q', '--quiet', action='store_true', default=False,
                      help='Output only the tags, one per line (useful for shell scripting)')
+        self.add_opt('--json', action='store_true', default=False,
+                     help='Output tags as a JSON object keyed by repo name ' +
+                          '(useful for CI/CD pipelines)')
 
     def process_options(self):
         host = self.get_opt('host')
