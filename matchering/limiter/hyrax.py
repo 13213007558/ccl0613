@@ -20,6 +20,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import numpy as np
 import math
+from dataclasses import dataclass, field
 from scipy import signal
 from scipy.ndimage.filters import maximum_filter1d
 
@@ -27,6 +28,66 @@ from .. import Config
 from ..log import debug
 from ..dsp import rectify, flip, max_mix
 from ..utils import make_odd, ms_to_samples
+
+
+@dataclass
+class LimitReport:
+    """Analysis report returned by :func:`limit` when ``analyze=True``.
+
+    Attributes:
+        triggered: Whether the limiter actually modified the signal.
+        max_reduction_db: Maximum gain reduction in dB (non-negative).
+        max_reduction_linear: Minimum linear gain applied (0..1).
+        reduction_ranges: ``(start, end)`` sample index pairs where gain
+            reduction exceeds *analysis_threshold_db*.
+        analysis_threshold_db: The dB threshold used to delineate
+            "significant" reduction regions.
+    """
+
+    triggered: bool = False
+    max_reduction_db: float = 0.0
+    max_reduction_linear: float = 1.0
+    reduction_ranges: list = field(default_factory=list)
+    analysis_threshold_db: float = 0.1
+
+
+def _build_report(
+    gain: np.ndarray,
+    sample_rate: int,
+    analysis_threshold_db: float = 0.1,
+) -> LimitReport:
+    """Build a :class:`LimitReport` from the final linear gain envelope.
+
+    *gain* is a 1-D array of linear gain values (1.0 = no reduction).
+    This function is purely read-only and must never alter the audio path.
+    """
+    min_gain = float(np.min(gain))
+
+    if min_gain >= 1.0 - 1e-9:
+        return LimitReport()
+
+    max_reduction_db = float(-20.0 * np.log10(max(min_gain, 1e-12)))
+
+    # Find contiguous regions where reduction exceeds the threshold
+    threshold_linear = 10.0 ** (-analysis_threshold_db / 20.0)
+    reduced_mask = gain < threshold_linear
+    indices = np.flatnonzero(reduced_mask)
+
+    reduction_ranges: list = []
+    if len(indices) > 0:
+        split_points = np.flatnonzero(np.diff(indices) > 1)
+        starts = np.concatenate(([indices[0]], indices[split_points + 1]))
+        ends = np.concatenate((indices[split_points], [indices[-1]]))
+        for s, e in zip(starts, ends):
+            reduction_ranges.append((int(s), int(e) + 1))
+
+    return LimitReport(
+        triggered=True,
+        max_reduction_db=max_reduction_db,
+        max_reduction_linear=min_gain,
+        reduction_ranges=reduction_ranges,
+        analysis_threshold_db=analysis_threshold_db,
+    )
 
 
 def __sliding_window_fast(
@@ -75,13 +136,32 @@ def __process_release(array: np.ndarray, config: Config) -> np.ndarray:
     return np.maximum(hold_output, release_output)
 
 
-def limit(array: np.ndarray, config: Config) -> np.ndarray:
+def limit(
+    array: np.ndarray,
+    config: Config,
+    analyze: bool = False,
+) -> "np.ndarray | tuple[np.ndarray, LimitReport]":
+    """Apply the Hyrax brickwall limiter.
+
+    Parameters:
+        array: Input audio as a 2-D ``(samples, channels)`` array.
+        config: Matchering :class:`~matchering.Config`.
+        analyze: When *True*, return ``(audio, LimitReport)`` instead of
+            just *audio*.  Enabling analysis is a read-only side-channel:
+            the audio output is **identical** to the ``analyze=False`` case.
+
+    Returns:
+        The limited audio array, or a ``(audio, LimitReport)`` tuple when
+        *analyze* is *True*.
+    """
 
     debug("The limiter is started. Preparing the gain envelope...")
     rectified = rectify(array, config.threshold)
 
     if np.all(np.isclose(rectified, 1.0)):
         debug("The limiter is not needed!")
+        if analyze:
+            return array, LimitReport()
         return array
 
     gain_hard_clip = flip(1.0 / rectified)
@@ -96,4 +176,10 @@ def limit(array: np.ndarray, config: Config) -> np.ndarray:
     debug("Finalizing the gain envelope...")
     gain = flip(max_mix(gain_hard_clip, gain_attack, gain_release))
 
-    return array * gain[:, None]
+    output = array * gain[:, None]
+
+    if analyze:
+        report = _build_report(gain, config.internal_sample_rate)
+        return output, report
+
+    return output
