@@ -37,6 +37,7 @@ from ffsubsync.speech_transformers import (
     DeserializeSpeechTransformer,
     PGSSpeechTransformer,
     ProgressInfo,
+    is_pgs_metadata_selector,
     make_subtitle_speech_pipeline,
 )
 from ffsubsync.subtitle_parser import make_subtitle_parser
@@ -308,7 +309,13 @@ def make_reference_pipe(
     if pgs_stream is not None:
         # "auto" (bare --pgs-ref-stream flag) → let PGSSpeechTransformer auto-detect
         resolved_stream: Optional[str] = None if pgs_stream == "auto" else pgs_stream
-        if resolved_stream is not None and not resolved_stream.startswith("0:"):
+        # lang:/title: selectors are resolved later (inside PGSSpeechTransformer)
+        # against ffprobe metadata; only literal ffmpeg specifiers get a 0: prefix.
+        if (
+            resolved_stream is not None
+            and not resolved_stream.startswith("0:")
+            and not is_pgs_metadata_selector(resolved_stream)
+        ):
             resolved_stream = "0:" + resolved_stream
         return Pipeline(
             [
@@ -786,10 +793,14 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
         help=(
             "Use a PGS (Presentation Graphic Stream) image-based subtitle track from "
             "the reference MKV as the sync reference instead of audio VAD. "
-            "Optionally specify the stream (leading `0:` is optional, e.g. `s:0` or `3`). "
-            "Omit the value to auto-detect the first hdmv_pgs_subtitle track. "
-            "Example: `ffs ref.mkv -i in.srt -o out.srt --pgs-ref-stream` (auto) "
-            "or `ffs ref.mkv -i in.srt -o out.srt --pgs-ref-stream s:2` (explicit)."
+            "Omit the value to auto-detect the first hdmv_pgs_subtitle track, or "
+            "select a track by ffmpeg stream specifier (leading `0:` optional, e.g. "
+            "`s:0` or `3`), by language (`lang:eng`; also accepts names like "
+            "`lang:english`), or by title substring (`title:commentary`, "
+            "case-insensitive). A language/title selector must match exactly one "
+            "PGS track. Examples: `--pgs-ref-stream` (auto), "
+            "`--pgs-ref-stream s:2` (explicit), `--pgs-ref-stream lang:eng`, "
+            "`--pgs-ref-stream title:commentary`."
         ),
     )
 

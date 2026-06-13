@@ -873,6 +873,59 @@ class DeserializeSpeechTransformer(TransformerMixin):
         return self.deserialized_speech_results_
 
 
+class _PgsStreamInfo(NamedTuple):
+    """Metadata about a single PGS subtitle stream in a reference file.
+
+    ``sub_index`` is the stream's position among *all* subtitle streams, so it
+    maps directly onto the ffmpeg ``0:s:{sub_index}`` specifier; ``index`` is the
+    absolute stream index and is used only for logging.
+    """
+
+    sub_index: int
+    index: Optional[int]
+    language: Optional[str]
+    title: Optional[str]
+
+
+def _probe_pgs_streams(
+    fname: str,
+    ffmpeg_path: Optional[str] = None,
+    gui_mode: bool = False,
+) -> List[_PgsStreamInfo]:
+    """Return info for every ``hdmv_pgs_subtitle`` stream in *fname*, in file order.
+
+    Uses ``ffprobe`` to inspect the file. Returns an empty list if the probe
+    fails or the file has no PGS streams. Each entry's ``sub_index`` counts *all*
+    subtitle streams (text ones too), so it can be used directly as the ``N`` in
+    an ``0:s:N`` ffmpeg specifier.
+    """
+    try:
+        probe = ffmpeg.probe(
+            fname,
+            cmd=ffmpeg_bin_path("ffprobe", gui_mode, ffmpeg_resources_path=ffmpeg_path),
+        )
+    except Exception as e:
+        logger.warning("ffprobe failed while searching for PGS streams: %s", e)
+        return []
+
+    pgs_streams: List[_PgsStreamInfo] = []
+    sub_index = 0
+    for stream in probe.get("streams", []):
+        if stream.get("codec_type") == "subtitle":
+            if stream.get("codec_name") == "hdmv_pgs_subtitle":
+                tags = stream.get("tags") or {}
+                pgs_streams.append(
+                    _PgsStreamInfo(
+                        sub_index=sub_index,
+                        index=stream.get("index"),
+                        language=tags.get("language"),
+                        title=tags.get("title"),
+                    )
+                )
+            sub_index += 1
+    return pgs_streams
+
+
 def find_pgs_stream(
     fname: str,
     ffmpeg_path: Optional[str] = None,
@@ -883,29 +936,176 @@ def find_pgs_stream(
     Uses ``ffprobe`` to inspect the file.  Returns a string like ``"0:s:0"`` on
     success, or ``None`` if the file has no ``hdmv_pgs_subtitle`` streams.
     """
-    try:
-        probe = ffmpeg.probe(
-            fname,
-            cmd=ffmpeg_bin_path("ffprobe", gui_mode, ffmpeg_resources_path=ffmpeg_path),
-        )
-    except Exception as e:
-        logger.warning("ffprobe failed while searching for PGS streams: %s", e)
+    pgs_streams = _probe_pgs_streams(fname, ffmpeg_path, gui_mode)
+    if not pgs_streams:
         return None
+    first = pgs_streams[0]
+    specifier = "0:s:{}".format(first.sub_index)
+    logger.info(
+        "auto-detected PGS stream: %s (ffmpeg stream index %s)",
+        specifier,
+        first.index,
+    )
+    return specifier
 
-    sub_index = 0
-    for stream in probe.get("streams", []):
-        if stream.get("codec_type") == "subtitle":
-            if stream.get("codec_name") == "hdmv_pgs_subtitle":
-                specifier = "0:s:{}".format(sub_index)
-                logger.info(
-                    "auto-detected PGS stream: %s (ffmpeg stream index %s)",
-                    specifier,
-                    stream.get("index"),
-                )
-                return specifier
-            sub_index += 1
 
-    return None
+# Selectors that pick a PGS stream by container metadata rather than by ffmpeg
+# stream index. Anything not starting with one of these is treated as a literal
+# ffmpeg stream specifier (e.g. "s:2", "0:s:2", "3"), preserving the original
+# explicit-stream behavior.
+_PGS_METADATA_SELECTOR_PREFIXES: Tuple[str, ...] = ("lang:", "title:")
+
+
+def is_pgs_metadata_selector(value: str) -> bool:
+    """True if *value* is a ``lang:``/``title:`` PGS metadata selector.
+
+    Used to keep such selectors from being treated as ffmpeg stream specifiers,
+    which would otherwise get a spurious ``0:`` prefix prepended.
+    """
+    return value.strip().lower().startswith(_PGS_METADATA_SELECTOR_PREFIXES)
+
+
+# Groups of equivalent language identifiers (ISO 639-1, ISO 639-2/B, ISO 639-2/T
+# and the common English name) so that e.g. ``lang:english`` matches a track
+# whose ``language`` tag is ``eng``. Matching is case-insensitive and falls back
+# to a direct comparison against the raw tag for languages not listed here.
+_LANGUAGE_ALIAS_GROUPS: Tuple[frozenset, ...] = (
+    frozenset({"en", "eng", "english"}),
+    frozenset({"es", "spa", "spanish", "espanol", "español", "castellano"}),
+    frozenset({"fr", "fre", "fra", "french", "francais", "français"}),
+    frozenset({"de", "ger", "deu", "german", "deutsch"}),
+    frozenset({"it", "ita", "italian", "italiano"}),
+    frozenset({"pt", "por", "portuguese", "portugues", "português"}),
+    frozenset({"ru", "rus", "russian"}),
+    frozenset({"ja", "jpn", "japanese"}),
+    frozenset({"ko", "kor", "korean"}),
+    frozenset({"zh", "chi", "zho", "chinese", "mandarin", "cantonese"}),
+    frozenset({"nl", "dut", "nld", "dutch"}),
+    frozenset({"pl", "pol", "polish"}),
+    frozenset({"sv", "swe", "swedish"}),
+    frozenset({"da", "dan", "danish"}),
+    frozenset({"no", "nor", "norwegian"}),
+    frozenset({"fi", "fin", "finnish"}),
+    frozenset({"ar", "ara", "arabic"}),
+    frozenset({"he", "heb", "hebrew"}),
+    frozenset({"hi", "hin", "hindi"}),
+    frozenset({"tr", "tur", "turkish"}),
+    frozenset({"cs", "cze", "ces", "czech"}),
+    frozenset({"el", "gre", "ell", "greek"}),
+    frozenset({"hu", "hun", "hungarian"}),
+    frozenset({"th", "tha", "thai"}),
+    frozenset({"uk", "ukr", "ukrainian"}),
+    frozenset({"ro", "rum", "ron", "romanian"}),
+)
+
+
+def _language_matches(query: str, tag: Optional[str]) -> bool:
+    if not tag:
+        return False
+    q = query.strip().lower()
+    t = tag.strip().lower()
+    if not q:
+        return False
+    if q == t:
+        return True
+    for group in _LANGUAGE_ALIAS_GROUPS:
+        if q in group and t in group:
+            return True
+    return False
+
+
+def _title_matches(query: str, title: Optional[str]) -> bool:
+    if not title:
+        return False
+    return query.strip().lower() in title.strip().lower()
+
+
+def _format_pgs_stream_table(streams: List[_PgsStreamInfo]) -> str:
+    return "\n".join(
+        "  0:s:{}  language={}  title={}".format(
+            s.sub_index,
+            s.language if s.language is not None else "?",
+            s.title if s.title is not None else "?",
+        )
+        for s in streams
+    )
+
+
+def select_pgs_stream_by_metadata(
+    fname: str,
+    selector: str,
+    ffmpeg_path: Optional[str] = None,
+    gui_mode: bool = False,
+) -> str:
+    """Resolve a ``lang:``/``title:`` selector to a ``0:s:N`` PGS specifier.
+
+    ``selector`` is ``lang:<language>`` (matched against each PGS stream's
+    ``language`` tag, accepting either an ISO 639 code or an English name,
+    case-insensitively) or ``title:<text>`` (matched as a case-insensitive
+    substring of the ``title`` tag).
+
+    Raises ``ValueError`` -- with a message listing the available PGS streams --
+    when the file has no PGS streams, when nothing matches, or when more than one
+    stream matches (an ambiguous selector).
+    """
+    kind, _, query = selector.partition(":")
+    kind = kind.strip().lower()
+    query = query.strip()
+    if not query:
+        raise ValueError(
+            "Empty {0} selector in --pgs-ref-stream; "
+            "use e.g. --pgs-ref-stream {0}:eng".format(kind or "lang")
+        )
+
+    pgs_streams = _probe_pgs_streams(fname, ffmpeg_path, gui_mode)
+    if not pgs_streams:
+        raise ValueError(
+            "No hdmv_pgs_subtitle stream found in {} to match {} '{}'. "
+            "Check the file with: ffprobe -show_streams {}".format(
+                fname, kind, query, fname
+            )
+        )
+
+    if kind == "lang":
+        matches = [s for s in pgs_streams if _language_matches(query, s.language)]
+    else:  # "title"
+        matches = [s for s in pgs_streams if _title_matches(query, s.title)]
+
+    if len(matches) == 1:
+        chosen = matches[0]
+        specifier = "0:s:{}".format(chosen.sub_index)
+        logger.info(
+            "selected PGS stream by %s '%s': %s "
+            "(language=%s, title=%s, ffmpeg index=%s)",
+            kind,
+            query,
+            specifier,
+            chosen.language,
+            chosen.title,
+            chosen.index,
+        )
+        return specifier
+
+    if not matches:
+        raise ValueError(
+            "No PGS subtitle stream in {} matches {} '{}'.\n"
+            "Available PGS streams:\n{}".format(
+                fname, kind, query, _format_pgs_stream_table(pgs_streams)
+            )
+        )
+
+    raise ValueError(
+        "Ambiguous --pgs-ref-stream {}:{}: {} PGS streams match in {}. "
+        "Disambiguate with an explicit stream, e.g. --pgs-ref-stream {}.\n"
+        "Matching PGS streams:\n{}".format(
+            kind,
+            query,
+            len(matches),
+            fname,
+            "0:s:{}".format(matches[0].sub_index),
+            _format_pgs_stream_table(matches),
+        )
+    )
 
 
 def _get_pgs_timings_via_ffprobe(
@@ -981,9 +1181,11 @@ class PGSSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
     a caption is displayed, 0.0 otherwise. That signal can then be aligned against
     the input subtitle file by the normal ffsubsync pipeline.
 
-    The reference stream may be given explicitly via ``ref_stream`` (with or
-    without a leading ``0:``), or left as ``None`` to auto-detect the first
-    ``hdmv_pgs_subtitle`` track in the file.
+    The reference stream may be given explicitly via ``ref_stream`` (an ffmpeg
+    stream specifier, with or without a leading ``0:``), selected by container
+    metadata using a ``lang:<language>`` or ``title:<text>`` selector (see
+    :func:`select_pgs_stream_by_metadata`), or left as ``None`` to auto-detect
+    the first ``hdmv_pgs_subtitle`` track in the file.
     """
 
     # PGS is already in the MKV timebase so its duration cannot be compared
@@ -1017,6 +1219,10 @@ class PGSSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
                     "No hdmv_pgs_subtitle stream found in {}. "
                     "Specify one explicitly with --pgs-ref-stream.".format(fname)
                 )
+        elif is_pgs_metadata_selector(self.ref_stream):
+            stream = select_pgs_stream_by_metadata(
+                fname, self.ref_stream, self.ffmpeg_path, self.gui_mode
+            )
         else:
             stream = self.ref_stream
             if not stream.startswith("0:"):
