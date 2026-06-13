@@ -104,10 +104,14 @@ class Task(Node):
     @property
     def commands(self) -> List:
         if self._commands is None:
-            self._commands = []
-            # execute the callable command function and cache the result
+            # Build the list locally first so that a failing generator does not
+            # leave a partially-populated cache behind.  Only assign to
+            # self._commands after the generator has completed successfully.
+            commands: List[Command] = []
             for command in self.__dynamic_commands_generator_func() or []:
-                self._add_command(command)
+                commands.append(command)
+                command.parent = self
+            self._commands = commands
         return self._commands
 
     def _add_command(self, command: Command, prepend=False):
