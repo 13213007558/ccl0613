@@ -1,6 +1,8 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, input } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { filter, map, startWith } from 'rxjs';
 
 import {
   AvatarComponent,
@@ -34,6 +36,20 @@ export class DefaultHeaderComponent extends HeaderComponent {
   readonly #colorModeService = inject(ColorModeService);
   readonly colorMode = this.#colorModeService.colorMode;
 
+  readonly #router = inject(Router);
+
+  // Current page title resolved from the deepest activated route's `data.title`.
+  // Walking to the leaf keeps it correct for lazy-loaded child routes (whose
+  // title lives in the child route config) and standalone pages.
+  readonly pageTitle = toSignal(
+    this.#router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      startWith(null),
+      map(() => this.#resolveTitle())
+    ),
+    { initialValue: '' }
+  );
+
   readonly colorModes = [
     { name: 'light', text: 'Light', icon: 'cilSun' },
     { name: 'dark', text: 'Dark', icon: 'cilMoon' },
@@ -44,6 +60,19 @@ export class DefaultHeaderComponent extends HeaderComponent {
     const currentMode = this.colorMode();
     return this.colorModes.find(mode => mode.name === currentMode)?.icon ?? 'cilSun';
   });
+
+  #resolveTitle(): string {
+    let route: ActivatedRouteSnapshot | null = this.#router.routerState.snapshot.root;
+    let title = '';
+    while (route) {
+      const routeTitle = route.data?.['title'];
+      if (typeof routeTitle === 'string' && routeTitle.length > 0) {
+        title = routeTitle;
+      }
+      route = route.firstChild;
+    }
+    return title;
+  }
 
   constructor() {
     super();

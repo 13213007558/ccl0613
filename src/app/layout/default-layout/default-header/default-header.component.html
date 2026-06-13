@@ -50,7 +50,10 @@
     </c-header-nav>
 
   </c-container>
-  <c-container [fluid]="true" class="px-4">
+  <c-container [fluid]="true" class="px-4 d-flex align-items-center">
+    @if (pageTitle()) {
+      <h1 class="h5 my-0 me-3 text-body-emphasis">{{ pageTitle() }}</h1>
+    }
     <c-breadcrumb-router />
   </c-container>
 </ng-container>
