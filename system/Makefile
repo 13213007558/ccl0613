@@ -6,3 +6,7 @@ export KUBECONFIG = $(shell pwd)/../metal/kubeconfig.yaml
 bootstrap:
 	ansible-playbook \
 		bootstrap.yml
+
+.PHONY: preview
+preview:
+	./bootstrap-preview

@@ -1,0 +1,115 @@
+#!/usr/bin/env python
+
+"""Dry-run preview for `make -C system bootstrap`.
+
+Reuses the *exact* decision logic from bootstrap.yml without changing the
+cluster in any way (no `kubectl apply`, no `helm template`):
+
+  1. Query the cluster for a Running gitea Pod, all namespaces
+     (label app.kubernetes.io/instance=gitea, field status.phase=Running) --
+     the same query bootstrap.yml registers as `first_install`.
+  2. If there are zero such pods this is the first install and ArgoCD is
+     rendered with values-seed.yaml; otherwise with values.yaml. This mirrors
+     bootstrap.yml:
+         (first_install.resources | length == 0)
+             | ternary('values-seed.yaml', 'values.yaml')
+
+It then reports which values file will be used and which Git repo the ArgoCD
+root ApplicationSet will point to, and validates those inputs. Exits non-zero
+if the cluster cannot be reached (so the decision is undeterminable) or the
+selected values file / repoURL is missing.
+"""
+
+import sys
+from pathlib import Path
+
+import yaml
+from kubernetes import client, config
+from rich.console import Console
+
+ARGOCD_DIR = Path(__file__).resolve().parent / "argocd"
+GITEA_LABEL = "app.kubernetes.io/instance=gitea"
+RUNNING_PHASE = "status.phase=Running"
+
+console = Console()
+
+
+def running_gitea_pods():
+    """Mirror bootstrap.yml's k8s_info query (cluster-wide)."""
+    config.load_kube_config()
+    core = client.CoreV1Api()
+    pods = core.list_pod_for_all_namespaces(
+        label_selector=GITEA_LABEL,
+        field_selector=RUNNING_PHASE,
+    )
+    return pods.items
+
+
+def repo_target(values_path):
+    """Extract the ArgoCD root ApplicationSet repoURL/revision from a values file."""
+    data = yaml.safe_load(values_path.read_text()) or {}
+    git = (
+        data.get("argocd-apps", {})
+        .get("applicationsets", {})
+        .get("root", {})
+        .get("generators", [{}])[0]
+        .get("git", {})
+    )
+    return git.get("repoURL"), git.get("revision")
+
+
+def main():
+    console.rule("[bold]bootstrap preview (DRY RUN \u2014 nothing is applied)[/bold]")
+
+    # --- determine first_install exactly like bootstrap.yml ---
+    try:
+        pods = running_gitea_pods()
+    except Exception as err:  # unreachable cluster / no kubeconfig -> cannot decide
+        console.print(f"[red]FAIL[/red] cannot query cluster: {err}")
+        console.print("Unable to determine first_install; aborting (nothing applied).")
+        return 1
+
+    is_first_install = len(pods) == 0
+    values_name = "values-seed.yaml" if is_first_install else "values.yaml"
+    values_path = ARGOCD_DIR / values_name
+
+    console.print(
+        f"first_install = [bold]{str(is_first_install).lower()}[/bold] "
+        f"({len(pods)} running gitea pod(s) found)"
+    )
+    console.print(f" -> values file: [bold]{values_name}[/bold]  ({values_path})")
+
+    if not values_path.is_file():
+        console.print(f"[red]FAIL[/red] selected values file not found: {values_path}")
+        return 1
+
+    repo_url, revision = repo_target(values_path)
+    if not repo_url:
+        console.print(
+            f"[red]FAIL[/red] no argocd-apps root repoURL found in {values_name}"
+        )
+        return 1
+    console.print(f" -> repoURL: [bold]{repo_url}[/bold] @ {revision}")
+
+    # transparency: show the branch NOT taken (best effort, non-fatal)
+    other_name = "values.yaml" if is_first_install else "values-seed.yaml"
+    other_path = ARGOCD_DIR / other_name
+    if other_path.is_file():
+        other_url, other_rev = repo_target(other_path)
+        console.print(
+            f"[dim](not selected: {other_name} -> {other_url} @ {other_rev})[/dim]"
+        )
+
+    console.rule("[bold]validation[/bold]")
+    console.print("[green]OK[/green] cluster reachable, first_install computed")
+    console.print("[green]OK[/green] selected values file exists")
+    console.print("[green]OK[/green] argocd root repoURL present")
+    console.print(
+        "\n[green]Preview passed.[/green] Nothing was applied. "
+        "Run [bold]make -C system bootstrap[/bold] to proceed."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
