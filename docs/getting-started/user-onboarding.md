@@ -25,10 +25,28 @@
 
 === "For admin"
 
-    Run the following script:
+    Run the onboarding CLI:
 
     ```sh
     ./scripts/onboard-user johndoe "John Doe" "johndoe@example.com"
     ```
 
-    Let the user scan the QR code or follow the link to set up passkeys or password + TOTP.
+    This provisions the account in Kanidm and writes an **onboarding delivery package**
+    to `onboarding/johndoe-<timestamp>.md` and `.json`. Send the package to whoever
+    requested the account so they can confirm the details, then have the new user scan
+    the QR code or follow the credential reset link it contains to set up passkeys or
+    password + TOTP.
+
+    !!! warning
+
+        The package contains a credential **reset link**. The `onboarding/` directory
+        is gitignored — share the link only with the new user.
+
+    Useful options:
+
+    - `--format md|json|both` — package format (default: `both`).
+    - `--group editor` — add the user to extra groups (repeatable).
+    - `--output PATH` — write to a directory, a file basename, or `-` for stdout.
+    - `--dry-run` — preview the package without touching the cluster.
+
+    Run `./scripts/onboard-user --help` for the full list of options.

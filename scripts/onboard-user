@@ -1,14 +1,476 @@
-#!/bin/sh
+#!/usr/bin/env python
 
-username="${1}"
-fullname="${2}"
-mail="${3}"
+"""
+Onboard a user into Kanidm and produce a shareable delivery package.
 
-export KUBECONFIG=./metal/kubeconfig.yaml
-host="$(kubectl get ingress --namespace kanidm kanidm --output jsonpath='{.spec.rules[0].host}')"
+This runs the same provisioning flow as the original shell script (create the
+person, set their email, add them to a group, mint a credential reset token) and
+then writes an onboarding "delivery package" in Markdown and/or JSON that an admin
+can forward for confirmation -- instead of only printing to the terminal.
 
-kanidm person create "${username}" "${fullname}" --url "https://${host}" --name idm_admin
-kanidm person update "${username}" --url "https://${host}" --name idm_admin --mail "${mail}"
-# TODO better group management
-kanidm group add-members "editor" "${username}" --url "https://${host}" --name idm_admin
-kanidm person credential create-reset-token "${username}" --url "https://${host}" --name idm_admin
+The package contains the credential reset link, so output files are written to a
+gitignored `onboarding/` directory by default.
+"""
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+try:
+    from rich.console import Console
+    _HAS_RICH = True
+except Exception:  # pragma: no cover - rich is declared in flake.nix but stay robust
+    _HAS_RICH = False
+
+SCHEMA_VERSION = 1
+DEFAULT_KUBECONFIG = "./metal/kubeconfig.yaml"
+DEFAULT_ADMIN = "idm_admin"
+DEFAULT_GROUPS = ["editor"]
+DEFAULT_OUTPUT_DIR = "onboarding"
+DRY_RUN_HOST = "idm.example.com"
+
+NEW_USER_CHECKLIST = [
+    "Install a password manager (for example, Bitwarden)",
+    "Install a Matrix chat client (optional -- the web version works too)",
+    "Technical users: install Docker",
+    "Technical users: install Nix + direnv (optional, recommended)",
+    "Technical users: install Lens (optional -- or use kubectl / k9s in the tools container)",
+]
+
+RESET_NOTE = "Sensitive -- share only with the new user."
+
+
+def _strip_markup(text):
+    return re.sub(r"\[/?[^\]]*\]", "", text)
+
+
+class _PlainConsole:
+    """Minimal stand-in for rich.console.Console when rich is unavailable."""
+
+    def __init__(self, stderr=False):
+        self._stream = sys.stderr if stderr else sys.stdout
+
+    def print(self, *args, **kwargs):
+        print(_strip_markup(" ".join(str(a) for a in args)), file=self._stream)
+
+    def rule(self, title=""):
+        print(_strip_markup(str(title)), file=self._stream)
+
+
+def make_console(stderr=False):
+    if _HAS_RICH:
+        return Console(stderr=stderr)
+    return _PlainConsole(stderr=stderr)
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="onboard-user",
+        description="Provision a Kanidm user and emit an onboarding delivery package.",
+    )
+    parser.add_argument("username", help="login name, e.g. johndoe")
+    parser.add_argument("fullname", help='display name, e.g. "John Doe"')
+    parser.add_argument("email", help="email address, e.g. johndoe@example.com")
+    parser.add_argument(
+        "--group",
+        action="append",
+        metavar="GROUP",
+        help=f"group to add the user to (repeatable; default: {', '.join(DEFAULT_GROUPS)})",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["md", "json", "both"],
+        default="both",
+        help="delivery package format (default: both)",
+    )
+    parser.add_argument(
+        "--output",
+        metavar="PATH",
+        help=(
+            "where to write the package: a directory, a file basename, or '-' for "
+            f"stdout. Default: the {DEFAULT_OUTPUT_DIR}/ directory with an auto name."
+        ),
+    )
+    parser.add_argument(
+        "--kubeconfig",
+        default=DEFAULT_KUBECONFIG,
+        help=f"kubeconfig used to resolve the Kanidm host (default: {DEFAULT_KUBECONFIG})",
+    )
+    parser.add_argument(
+        "--kanidm-admin",
+        default=DEFAULT_ADMIN,
+        help=f"Kanidm admin account used for provisioning (default: {DEFAULT_ADMIN})",
+    )
+    parser.add_argument(
+        "--host",
+        help="Kanidm host; skips the kubectl ingress lookup",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="do not touch the cluster; render a package with placeholder values",
+    )
+
+    args = parser.parse_args(argv)
+
+    if "@" not in args.email:
+        parser.error(f"email does not look valid: {args.email!r}")
+    if args.output == "-" and args.format == "both":
+        parser.error("--output - (stdout) requires a single --format (md or json)")
+
+    return args
+
+
+def run_cmd(cmd, env):
+    proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def resolve_host(args, env):
+    if args.host:
+        return args.host
+    if args.dry_run:
+        return DRY_RUN_HOST
+    cmd = [
+        "kubectl",
+        "get",
+        "ingress",
+        "--namespace",
+        "kanidm",
+        "kanidm",
+        "--output",
+        "jsonpath={.spec.rules[0].host}",
+    ]
+    returncode, stdout, stderr = run_cmd(cmd, env)
+    host = stdout.strip()
+    if returncode != 0 or not host:
+        die(
+            "Could not resolve the Kanidm host via kubectl "
+            f"(exit {returncode}). {stderr.strip()}"
+        )
+    return host
+
+
+def extract_reset_url(text, host):
+    if not text:
+        return None
+    urls = re.findall(r"https?://[^\s'\"<>)\]]+", text)
+    if not urls:
+        return None
+
+    def score(url):
+        value = 0
+        if "token" in url:
+            value += 4
+        if "reset" in url.lower():
+            value += 2
+        if host and host in url:
+            value += 1
+        return value
+
+    urls.sort(key=score, reverse=True)
+    return urls[0].rstrip(".,);")
+
+
+def build_steps(username, fullname, email, groups, url, admin):
+    base = ["--url", url, "--name", admin]
+    steps = [
+        {
+            "name": "create person",
+            "cmd": ["kanidm", "person", "create", username, fullname] + base,
+            "capture": False,
+        },
+        {
+            "name": "set email",
+            "cmd": ["kanidm", "person", "update", username, "--mail", email] + base,
+            "capture": False,
+        },
+    ]
+    for group in groups:
+        steps.append(
+            {
+                "name": f"add to group '{group}'",
+                "cmd": ["kanidm", "group", "add-members", group, username] + base,
+                "capture": False,
+            }
+        )
+    steps.append(
+        {
+            "name": "create credential reset token",
+            "cmd": ["kanidm", "person", "credential", "create-reset-token", username]
+            + base,
+            "capture": True,
+        }
+    )
+    return steps
+
+
+def provision(args, host, env):
+    url = f"https://{host}"
+    groups = args.group or list(DEFAULT_GROUPS)
+    steps = build_steps(
+        args.username, args.fullname, args.email, groups, url, args.kanidm_admin
+    )
+
+    provisioning = []
+    reset_raw = ""
+    for step in steps:
+        if args.dry_run:
+            returncode, stdout, stderr = 0, "", ""
+            status = "skipped (dry-run)"
+        else:
+            returncode, stdout, stderr = run_cmd(step["cmd"], env)
+            status = "ok" if returncode == 0 else "failed"
+        if step["capture"]:
+            reset_raw = stdout
+        provisioning.append(
+            {
+                "name": step["name"],
+                "command": shlex.join(step["cmd"]),
+                "status": status,
+                "returncode": returncode,
+                "stderr": stderr.strip(),
+            }
+        )
+
+    if args.dry_run:
+        reset_raw = (
+            f"(dry-run) example reset token output for {args.username}\n"
+            f"{url}/ui/reset?token=DRYRUN-EXAMPLE-TOKEN"
+        )
+
+    reset_url = extract_reset_url(reset_raw, host)
+
+    if args.dry_run:
+        overall = "dry-run"
+    elif any(step["status"] == "failed" for step in provisioning):
+        overall = "failed"
+    else:
+        overall = "completed"
+
+    package = {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_by": args.kanidm_admin,
+        "dry_run": args.dry_run,
+        "status": overall,
+        "kanidm": {"host": host, "url": url},
+        "user": {
+            "username": args.username,
+            "fullname": args.fullname,
+            "email": args.email,
+        },
+        "groups": groups,
+        "credential_reset": {
+            "url": reset_url,
+            "raw_output": reset_raw,
+            "note": RESET_NOTE,
+        },
+        "provisioning_steps": provisioning,
+        "new_user_checklist": list(NEW_USER_CHECKLIST),
+    }
+    return package
+
+
+def _cell(value):
+    return str(value).replace("|", "\\|")
+
+
+def render_json(package):
+    return json.dumps(package, indent=2, ensure_ascii=False) + "\n"
+
+
+def render_markdown(package):
+    user = package["user"]
+    kanidm = package["kanidm"]
+    reset = package["credential_reset"]
+    lines = []
+
+    lines.append(
+        f"# Onboarding delivery package -- {user['fullname']} ({user['username']})"
+    )
+    lines.append("")
+    lines.append(
+        f"> Generated {package['generated_at']} by `{package['generated_by']}` "
+        f"\u00b7 status: **{package['status']}**"
+    )
+    if package["dry_run"]:
+        lines.append(">")
+        lines.append(
+            "> **DRY RUN** -- nothing was changed in Kanidm; values below are placeholders."
+        )
+    lines.append(">")
+    lines.append(
+        "> \u26a0\ufe0f This package contains a **credential reset link**. "
+        "Share it only with the new user."
+    )
+    lines.append("")
+
+    lines.append("## Summary")
+    lines.append("")
+    lines.append("| Field | Value |")
+    lines.append("| --- | --- |")
+    groups_value = ", ".join(f"`{g}`" for g in package["groups"]) or "--"
+    rows = [
+        ("Full name", _cell(user["fullname"])),
+        ("Username", f"`{user['username']}`"),
+        ("Email", f"`{user['email']}`"),
+        ("Kanidm", kanidm["url"]),
+        ("Groups", groups_value),
+        ("Status", package["status"]),
+    ]
+    for label, value in rows:
+        lines.append(f"| {label} | {value} |")
+    lines.append("")
+
+    lines.append("## Credential reset")
+    lines.append("")
+    lines.append(
+        "Send this link to the user so they can set up passkeys or password + TOTP:"
+    )
+    lines.append("")
+    if reset["url"]:
+        lines.append(f"**{reset['url']}**")
+    else:
+        lines.append("_No link could be parsed automatically -- see the raw output below._")
+    lines.append("")
+    lines.append("<details><summary>Raw <code>kanidm</code> output</summary>")
+    lines.append("")
+    lines.append("```")
+    lines.append(reset["raw_output"].rstrip("\n") if reset["raw_output"] else "(no output)")
+    lines.append("```")
+    lines.append("")
+    lines.append("</details>")
+    lines.append("")
+
+    lines.append("## Provisioning steps")
+    lines.append("")
+    lines.append("| Step | Status |")
+    lines.append("| --- | --- |")
+    icons = {"ok": "\u2705", "failed": "\u274c"}
+    for step in package["provisioning_steps"]:
+        icon = icons.get(step["status"], "\u2022")
+        lines.append(f"| {_cell(step['name'])} | {icon} {step['status']} |")
+    lines.append("")
+
+    failed = [
+        step
+        for step in package["provisioning_steps"]
+        if step["status"] == "failed" and step["stderr"]
+    ]
+    if failed:
+        lines.append("<details><summary>Errors</summary>")
+        lines.append("")
+        for step in failed:
+            lines.append(f"**{step['name']}**")
+            lines.append("")
+            lines.append("```")
+            lines.append(step["stderr"].rstrip("\n"))
+            lines.append("```")
+            lines.append("")
+        lines.append("</details>")
+        lines.append("")
+
+    lines.append("## New user checklist")
+    lines.append("")
+    for item in package["new_user_checklist"]:
+        lines.append(f"- [ ] {item}")
+    lines.append("")
+
+    return "\n".join(lines) + "\n"
+
+
+def _ext(fmt):
+    return "md" if fmt == "md" else "json"
+
+
+def resolve_targets(args, username):
+    formats = ["md", "json"] if args.format == "both" else [args.format]
+
+    if args.output == "-":
+        return [(None, formats[0])]
+
+    safe_user = re.sub(r"[^A-Za-z0-9._-]", "_", username)
+    timestamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    auto_name = f"{safe_user}-{timestamp}"
+
+    if args.output is None:
+        directory = Path(DEFAULT_OUTPUT_DIR)
+        return [(directory / f"{auto_name}.{_ext(f)}", f) for f in formats]
+
+    output = Path(args.output)
+    is_dir = args.output.endswith(("/", os.sep)) or output.is_dir()
+    if is_dir:
+        return [(output / f"{auto_name}.{_ext(f)}", f) for f in formats]
+
+    base = output.with_suffix("") if output.suffix in (".md", ".json") else output
+    return [(Path(f"{base}.{_ext(f)}"), f) for f in formats]
+
+
+def write_outputs(package, targets):
+    written = []
+    to_stdout = any(target is None for target, _ in targets)
+    for target, fmt in targets:
+        content = render_markdown(package) if fmt == "md" else render_json(package)
+        if target is None:
+            sys.stdout.write(content)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+            written.append(str(target))
+    return written, to_stdout
+
+
+def print_summary(console, package, written):
+    reset = package["credential_reset"]
+    console.print()
+    console.rule("[bold]Onboarding delivery package")
+    user = package["user"]
+    console.print(
+        f"User    : {user['fullname']} ([cyan]{user['username']}[/]) <{user['email']}>"
+    )
+    console.print(f"Kanidm  : {package['kanidm']['url']}")
+    console.print(f"Groups  : {', '.join(package['groups'])}")
+    console.print(f"Status  : {package['status']}")
+    if written:
+        console.print("Package :")
+        for path in written:
+            console.print(f"          - {path}")
+    if reset["url"]:
+        console.print(f"Reset   : [bold]{reset['url']}[/]")
+    console.print(
+        "[yellow]\u26a0 The package contains a sensitive reset link -- "
+        "share it only with the new user.[/]"
+    )
+
+
+def die(message):
+    make_console(stderr=True).print(f"[red]error:[/] {message}")
+    raise SystemExit(2)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+
+    env = os.environ.copy()
+    env["KUBECONFIG"] = args.kubeconfig
+
+    host = resolve_host(args, env)
+    package = provision(args, host, env)
+    targets = resolve_targets(args, args.username)
+    written, to_stdout = write_outputs(package, targets)
+
+    summary_console = make_console(stderr=to_stdout)
+    print_summary(summary_console, package, written)
+
+    raise SystemExit(1 if package["status"] == "failed" else 0)
+
+
+if __name__ == "__main__":
+    main()
