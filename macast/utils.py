@@ -215,8 +215,23 @@ class Setting:
 
     @staticmethod
     def system_shell(shell):
-        result = subprocess.run(shell, stdout=subprocess.PIPE)
+        result = subprocess.run(shell, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         return result.returncode, result.stdout.decode('UTF-8').strip()
+
+    @staticmethod
+    def get_login_items():
+        """Get current login items for macOS. Returns (app_names_list, error_string|None)."""
+        if sys.platform != 'darwin':
+            return None, "Not supported on this platform."
+        res = Setting.system_shell(
+            ['osascript', '-e',
+             'tell application "System Events" '
+             'to get the name of every login item'])
+        if res[0] != 0:
+            return None, res[1] if res[1] else "Cannot access System Events."
+        if not res[1]:
+            return [], None
+        return [app.strip() for app in res[1].split(",")], None
 
     @staticmethod
     def set_start_at_login(launch):
@@ -225,35 +240,52 @@ class Setting:
             if not app_path.startswith("/Applications"):
                 return (1, "You need move Macast.app to Applications folder.")
             app_name = app_path.split("/")[-1].split(".")[0]
-            res = Setting.system_shell(
-                ['osascript',
-                 '-e',
-                 'tell application "System Events" ' +
-                 'to get the name of every login item'])
-            if res[0] == 1:
-                return (1, "Cannot access System Events.")
-            apps = list(map(lambda app: app.strip(), res[1].split(",")))
-            # apps which start at login
+            apps, err = Setting.get_login_items()
+            if apps is None:
+                return (1, "Cannot access System Events. "
+                           "Please grant Macast permission in "
+                           "System Preferences > Security & Privacy > Privacy > Automation.")
             if launch:
                 if app_name in apps:
                     return (0, "Macast is already in login items.")
                 res = Setting.system_shell(
                     ['osascript',
                      '-e',
-                     'tell application "System Events" ' +
-                     'to make login item at end with properties ' +
+                     'tell application "System Events" '
+                     'to make login item at end with properties '
                      '{{name: "{}",path:"{}", hidden:false}}'.format(
                          app_name, app_path)
                      ])
+                if res[0] != 0:
+                    return (1, "Failed to add login item. "
+                               "Please grant Macast permission in "
+                               "System Preferences > Security & Privacy > Privacy > Automation.")
+                # Verify the login item was actually created
+                apps, err = Setting.get_login_items()
+                if apps is None or app_name not in apps:
+                    return (1, "Failed to verify login item was added. "
+                               "Please check System Preferences > "
+                               "Users & Groups > Login Items.")
+                return (0, "Macast has been added to login items.")
             else:
                 if app_name not in apps:
                     return (0, "Macast is already not in login items.")
                 res = Setting.system_shell(
                     ['osascript',
                      '-e',
-                     'tell application "System Events" ' +
+                     'tell application "System Events" '
                      'to delete login item "{}"'.format(app_name)])
-            return res
+                if res[0] != 0:
+                    return (1, "Failed to remove login item. "
+                               "Please try removing it manually in "
+                               "System Preferences > Users & Groups > Login Items.")
+                # Verify the login item was actually removed
+                apps, err = Setting.get_login_items()
+                if apps is not None and app_name in apps:
+                    return (1, "Failed to verify login item was removed. "
+                               "Please try removing it manually in "
+                               "System Preferences > Users & Groups > Login Items.")
+                return (0, "Macast has been removed from login items.")
         elif sys.platform == 'win32':
             """Find the path of Macast.exe so as to create shortcut.
             """

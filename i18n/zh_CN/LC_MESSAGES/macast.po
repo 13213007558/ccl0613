@@ -168,8 +168,26 @@ msgstr "取消"
 msgid "Ok"
 msgstr "好的"
 
-msgid "Cannot access System Events"
-msgstr "请在 系统设置->隐私->自动化 完成Macast的授权"
+msgid "Cannot access System Events. Please grant Macast permission in System Preferences > Security & Privacy > Privacy > Automation."
+msgstr "无法访问 System Events。请在 系统设置 > 隐私与安全性 > 隐私 > 自动化 中授权 Macast。"
+
+msgid "Failed to add login item. Please grant Macast permission in System Preferences > Security & Privacy > Privacy > Automation."
+msgstr "添加登录项失败。请在 系统设置 > 隐私与安全性 > 隐私 > 自动化 中授权 Macast。"
+
+msgid "Failed to verify login item was added. Please check System Preferences > Users & Groups > Login Items."
+msgstr "无法确认登录项已添加。请在 系统设置 > 用户与群组 > 登录项 中检查。"
+
+msgid "Failed to remove login item. Please try removing it manually in System Preferences > Users & Groups > Login Items."
+msgstr "移除登录项失败。请在 系统设置 > 用户与群组 > 登录项 中手动移除。"
+
+msgid "Failed to verify login item was removed. Please try removing it manually in System Preferences > Users & Groups > Login Items."
+msgstr "无法确认登录项已移除。请在 系统设置 > 用户与群组 > 登录项 中手动移除。"
+
+msgid "Macast has been added to login items."
+msgstr "Macast 已添加到登录项。"
+
+msgid "Macast has been removed from login items."
+msgstr "Macast 已从登录项中移除。"
 
 msgid "Check for updates"
 msgstr "检查更新"

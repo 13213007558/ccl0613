@@ -283,9 +283,29 @@ class Macast(App):
         """
         if sys.platform == 'darwin' and sys.executable.endswith("Contents/MacOS/python"):
             platform_options = [self.start_at_login_menuitem]
-            # Reset StartAtLogin to prevent the user from turning off
-            # this option from the system settings
-            Setting.set_start_at_login(self.setting_start_at_login)
+            # Sync menu state with actual OS login items so the checkbox
+            # never shows a state that doesn't match reality.
+            try:
+                from AppKit import NSBundle
+                _app_name = NSBundle.mainBundle().bundlePath().split("/")[-1].split(".")[0]
+                _items, _err = Setting.get_login_items()
+                if _items is not None:
+                    _actual = 1 if _app_name in _items else 0
+                    if _actual != self.setting_start_at_login:
+                        if _actual == 1:
+                            # User added it outside the app — try to ensure
+                            # it points to the current bundle path.
+                            Setting.set_start_at_login(1)
+                        # Stored setting disagrees with reality; trust reality.
+                        self.setting_start_at_login = _actual
+                        self.start_at_login_menuitem.checked = bool(_actual)
+                        Setting.set(SettingProperty.StartAtLogin, _actual)
+                else:
+                    # Could not query login items (e.g. permission denied).
+                    # Keep stored setting but log the problem.
+                    logger.warning("Cannot query login items at startup: %s", _err)
+            except Exception as e:
+                logger.warning("Startup login-item sync failed: %s", e)
         elif sys.platform == 'win32' and "python" not in os.path.basename(sys.executable).lower():
             platform_options = [self.start_at_login_menuitem]
             Setting.set_start_at_login(self.setting_start_at_login)
@@ -475,7 +495,10 @@ class Macast(App):
             item.checked = not item.checked
             Setting.set(SettingProperty.StartAtLogin,
                         1 if item.checked else 0)
+            logger.info("Start at login %s: %s",
+                        "enabled" if item.checked else "disabled", res[1])
         else:
+            logger.error("Start at login failed: %s", res[1])
             self.notification(_("Error"), _(res[1]))
 
     def on_about_click(self, _):
