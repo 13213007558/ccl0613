@@ -17,6 +17,36 @@ Upload the function to GCF in the current GCP project - this script will call `g
 ./deploy.sh
 ```
 
+### PubSub Event Payload
+
+Each backup is triggered by a [Cloud Scheduler](https://cloud.google.com/scheduler) job publishing a JSON message to the PubSub topic.
+
+Export a single database:
+
+```json
+{
+    "project":  "<GOOGLE_PROJECT_ID>",
+    "instance": "<SQL_INSTANCE_NAME>",
+    "database": "<DATABASE>",
+    "bucket":   "<BUCKET_NAME>"
+}
+```
+
+Export multiple databases in a single event - each database is exported to its own separate file:
+
+```json
+{
+    "project":   "<GOOGLE_PROJECT_ID>",
+    "instance":  "<SQL_INSTANCE_NAME>",
+    "databases": ["<DATABASE1>", "<DATABASE2>"],
+    "bucket":    "<BUCKET_NAME>"
+}
+```
+
+The original single `database` field is still supported, so existing schedulers keep working without any changes. You may also supply both `database` and `databases` together, in which case all of them are exported (de-duplicated, preserving order).
+
+Backups are written to `gs://<BUCKET_NAME>/backups/sql/<instance>--<database>--<timestamp>.sql.gz`. Each database is exported via its own independent export operation, so a failure exporting one database does not prevent the others from being exported.
+
 ### Solution Dependencies
 
 - a [Cloud PubSub](https://cloud.google.com/pubsub) topic

@@ -17,7 +17,7 @@
 
 """
 
-GCP Cloud Function to export a given Cloud SQL database to GCS via PubSub notifications from Cloud Scheduler
+GCP Cloud Function to export one or more Cloud SQL databases to GCS via PubSub notifications from Cloud Scheduler
 
 Solution Documentation:
 
@@ -25,12 +25,27 @@ Solution Documentation:
 
 GCP Cloud PubSub should be sent payloads like this by Cloud Scheduler (replacing the env vars with your literals):
 
-{
-    "project":  "${GOOGLE_PROJECT_ID}",
-    "instance": "${SQL_INSTANCE_HOST}",
-    "database": "${DATABASE}",
-    "bucket":   "${BUCKET_NAME}"
-}
+    Single database:
+
+    {
+        "project":  "${GOOGLE_PROJECT_ID}",
+        "instance": "${SQL_INSTANCE_HOST}",
+        "database": "${DATABASE}",
+        "bucket":   "${BUCKET_NAME}"
+    }
+
+    Multiple databases - each database is exported to its own separate file:
+
+    {
+        "project":   "${GOOGLE_PROJECT_ID}",
+        "instance":  "${SQL_INSTANCE_HOST}",
+        "databases": ["${DATABASE1}", "${DATABASE2}"],
+        "bucket":    "${BUCKET_NAME}"
+    }
+
+The legacy "database" field and the newer "databases" list may be given together, in which case all are
+exported (de-duplicated, preserving order). Each database is exported via its own independent export
+operation so that a failure exporting one database does not prevent the others from being exported.
 
 Tested on GCP Cloud Functions with Python 3.7
 
@@ -53,6 +68,74 @@ from googleapiclient.errors import HttpError
 from oauth2client.client import GoogleCredentials
 
 
+def parse_databases(data):
+    """
+    Return the ordered, de-duplicated list of databases to export from a PubSub payload.
+
+    Supports both the legacy "database" string and the newer "databases" list so that existing
+    single-database payloads keep working unchanged.
+    """
+    databases = []
+    if data.get('databases'):
+        if not isinstance(data['databases'], (list, tuple)):
+            raise TypeError("'databases' must be a list, got {}".format(type(data['databases']).__name__))
+        databases.extend(data['databases'])
+    if data.get('database'):
+        databases.append(data['database'])
+    # de-duplicate while preserving order so the same database isn't exported twice in one event
+    seen = set()
+    unique_databases = []
+    for database in databases:
+        if database not in seen:
+            seen.add(database)
+            unique_databases.append(database)
+    if not unique_databases:
+        raise KeyError("payload must contain a 'database' string or a non-empty 'databases' list")
+    return unique_databases
+
+
+def build_backup_uri(bucket, instance, database, timestamp):
+    """Build the GCS backup URI for a single database (.gz so it is auto-compressed, saving storage + billing)."""
+    return "gs://{bucket}/backups/sql/{instance}--{database}--{timestamp}.sql.gz".format(
+        bucket=bucket,
+        instance=instance,
+        database=database,
+        timestamp=timestamp)
+
+
+def build_export_request_body(backup_uri, database):
+    """Build the Cloud SQL Admin API export body for a single database, giving each database its own export object."""
+    return {
+        "exportContext": {
+            "kind": "sql#exportContext",
+            "fileType": "SQL",
+            "uri": backup_uri,
+            "databases": [
+                database
+            ]
+        }
+    }
+
+
+def export_database(service, project, instance, bucket, database, timestamp):
+    """Trigger an export of a single Cloud SQL database to GCS and return the API response."""
+    backup_uri = build_backup_uri(bucket, instance, database, timestamp)
+    body = build_export_request_body(backup_uri, database)
+    logging.info("Requesting project '%s' database instance '%s' database '%s' "
+                 "runs a backup export to bucket '%s' path '%s'",
+                 project,
+                 instance,
+                 database,
+                 bucket,
+                 backup_uri)
+    request = service.instances().export(
+        project=project,
+        instance=instance,
+        body=body
+    )
+    return request.execute()
+
+
 # pylint: disable=unused-argument
 def main(event, context):
 #    if os.getenv("DEBUG"):
@@ -71,40 +154,14 @@ def main(event, context):
     bucket = data['bucket']
     bucket = bucket.lstrip('gs://')
     instance = data['instance']
-    database = data['database']
+    databases = parse_databases(data)
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
 
-    # .gz extension so it is auto-compressed, saving storage space + billing
-    backup_uri = "gs://{bucket}/backups/sql/{instance}--{database}--{timestamp}.sql.gz".format(
-        bucket=bucket,
-        instance=instance,
-        database=database,
-        timestamp=timestamp)
-
-    instances_export_request_body = {
-        "exportContext": {
-            "kind": "sql#exportContext",
-            "fileType": "SQL",
-            "uri": backup_uri,
-            "databases": [
-                database
-            ]
-        }
-    }
-
-    try:
-        logging.info("Requesting project '%s' database instance '%s' runs a backup export to bucket '%s' path '%s'",
-                     project,
-                     instance,
-                     bucket,
-                     backup_uri)
-        request = service.instances().export(
-            project=project,
-            instance=instance,
-            body=instances_export_request_body
-        )
-        response = request.execute()
-    except HttpError as err:
-        logging.error("Backup FAILED. Reason: %s", err)
-    else:
-        logging.info("Backup Task triggered: %s", response)
+    # export each database via its own independent export operation so one failure doesn't stop the rest
+    for database in databases:
+        try:
+            response = export_database(service, project, instance, bucket, database, timestamp)
+        except HttpError as err:
+            logging.error("Backup FAILED for database '%s'. Reason: %s", database, err)
+        else:
+            logging.info("Backup Task triggered for database '%s': %s", database, response)
