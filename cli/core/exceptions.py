@@ -180,6 +180,23 @@ class FileOperationError(BoilerplatesError):
     pass
 
 
+class OutputPathError(TemplateRenderError):
+    """Raised when a rendered output path is unsafe or conflicts with another."""
+
+    def __init__(self, message: str, source_path: str | None = None, rendered_path: str | None = None):
+        self.source_path = source_path
+        self.rendered_path = rendered_path
+        context = RenderErrorContext(
+            file_path=source_path,
+            suggestions=[
+                "Output paths must stay within the output directory (no '..' traversal).",
+                "Output paths must not be absolute.",
+                "Each rendered output path must be unique.",
+            ],
+        )
+        super().__init__(message, context)
+
+
 class RenderError(BoilerplatesError):
     """Raised when rendering operations fail."""
 

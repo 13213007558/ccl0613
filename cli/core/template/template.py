@@ -8,7 +8,7 @@ import re
 import secrets
 import string
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, meta
@@ -18,7 +18,13 @@ from jinja2.exceptions import TemplateSyntaxError as Jinja2TemplateSyntaxError
 from jinja2.exceptions import UndefinedError
 from jinja2.sandbox import SandboxedEnvironment
 
-from ..exceptions import RenderErrorContext, TemplateLoadError, TemplateRenderError, TemplateValidationError
+from ..exceptions import (
+    OutputPathError,
+    RenderErrorContext,
+    TemplateLoadError,
+    TemplateRenderError,
+    TemplateValidationError,
+)
 from .variable_collection import VariableCollection
 
 logger = logging.getLogger(__name__)
@@ -351,26 +357,39 @@ class Template:
         self.__template_files = template_files
 
     def _extract_all_used_variables(self) -> set[str]:
-        """Extract undeclared variables from all files under files/."""
+        """Extract undeclared variables from all files and their output paths under files/."""
         used_variables: set[str] = set()
         syntax_errors = []
         self._variable_usage_map: dict[str, list[str]] = {}
 
         for template_file in self.template_files:
             file_path = self.files_dir / template_file.relative_path
+            location_label = str(template_file.relative_path)
             try:
                 content = file_path.read_text(encoding="utf-8")
                 ast = self.jinja_env.parse(content)
                 file_variables = meta.find_undeclared_variables(ast)
                 used_variables.update(file_variables)
                 for variable_name in file_variables:
-                    self._variable_usage_map.setdefault(variable_name, []).append(str(template_file.relative_path))
+                    self._variable_usage_map.setdefault(variable_name, []).append(location_label)
             except Jinja2TemplateSyntaxError as exc:
-                syntax_errors.append(f"{template_file.relative_path}:{exc.lineno}: {exc.message}")
+                syntax_errors.append(f"{location_label}:{exc.lineno}: {exc.message}")
             except OSError as exc:
                 raise TemplateValidationError(
-                    f"Failed to read template file '{template_file.relative_path}': {exc}"
+                    f"Failed to read template file '{location_label}': {exc}"
                 ) from exc
+
+            path_str = str(template_file.output_path)
+            if VARIABLE_START in path_str:
+                try:
+                    path_ast = self.jinja_env.parse(path_str)
+                    path_variables = meta.find_undeclared_variables(path_ast)
+                    used_variables.update(path_variables)
+                    for variable_name in path_variables:
+                        path_label = f"{location_label} (output path)"
+                        self._variable_usage_map.setdefault(variable_name, []).append(path_label)
+                except Jinja2TemplateSyntaxError as exc:
+                    syntax_errors.append(f"{location_label} (output path):{exc.lineno}: {exc.message}")
 
         if syntax_errors:
             raise TemplateValidationError("Template syntax validation failed:\n" + "\n".join(sorted(syntax_errors)))
@@ -540,6 +559,42 @@ class Template:
 
         return "\n".join(sanitized).lstrip("\n").rstrip("\n") + "\n"
 
+    @staticmethod
+    def _validate_rendered_output_path(rendered_path: str, source_path: Path) -> str:
+        """Validate that a rendered output path stays within the output directory."""
+        if not rendered_path or not rendered_path.strip():
+            raise OutputPathError(
+                f"Output path rendered to empty string from source '{source_path}'",
+                source_path=str(source_path),
+                rendered_path=rendered_path,
+            )
+
+        if "\x00" in rendered_path:
+            raise OutputPathError(
+                f"Output path contains null bytes from source '{source_path}'",
+                source_path=str(source_path),
+                rendered_path=rendered_path,
+            )
+
+        rendered_stripped = rendered_path.strip()
+        if PurePosixPath(rendered_stripped).is_absolute():
+            raise OutputPathError(
+                f"Output path rendered to absolute path '{rendered_stripped}' from source '{source_path}'",
+                source_path=str(source_path),
+                rendered_path=rendered_path,
+            )
+
+        parts = PurePosixPath(rendered_stripped).parts
+        if ".." in parts:
+            raise OutputPathError(
+                f"Output path contains '..' traversal from source '{source_path}': '{rendered_stripped}'",
+                source_path=str(source_path),
+                rendered_path=rendered_path,
+            )
+
+        normalized = PurePosixPath(*parts)
+        return str(normalized)
+
     def _handle_render_error(
         self,
         error: Exception,
@@ -596,9 +651,39 @@ class Template:
                     ),
                 ) from exc
 
+            # Render and validate the output path if it contains template variables
+            output_path_str = str(template_file.output_path)
+            if VARIABLE_START in output_path_str:
+                try:
+                    path_template = self.jinja_env.from_string(output_path_str)
+                    rendered_path = path_template.render(**variable_values)
+                except (
+                    UndefinedError,
+                    Jinja2TemplateSyntaxError,
+                    Jinja2TemplateError,
+                ) as exc:
+                    self._handle_render_error(exc, template_file, available_vars, variable_values, debug)
+                rendered_path = self._validate_rendered_output_path(
+                    rendered_path, template_file.relative_path
+                )
+            else:
+                rendered_path = output_path_str
+
+            if rendered_path in rendered_files:
+                existing_source = next(
+                    (str(tf.relative_path) for tf in self.template_files if str(tf.output_path) != str(tf.relative_path) and tf is not template_file),
+                    str(template_file.relative_path),
+                )
+                raise OutputPathError(
+                    f"Output path conflict: both '{existing_source}' and "
+                    f"'{template_file.relative_path}' render to '{rendered_path}'",
+                    source_path=str(template_file.relative_path),
+                    rendered_path=rendered_path,
+                )
+
             stripped = rendered_content.strip()
             if stripped and stripped != "---":
-                rendered_files[str(template_file.output_path)] = rendered_content
+                rendered_files[rendered_path] = rendered_content
 
         return rendered_files, variable_values
 

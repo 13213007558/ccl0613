@@ -348,3 +348,370 @@ def test_library_discovery_ignores_legacy_template_manifests(tmp_path: Path) -> 
     library = Library(name="default", path=tmp_path)
 
     assert library.find("compose", sort_results=True) == [(current_dir, "default")]
+
+
+def test_render_output_path_with_variables(tmp_path: Path) -> None:
+    """File names containing << var >> should be rendered using variable values."""
+    template_dir = tmp_path / "compose" / "path-var"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "path-var",
+            "kind": "compose",
+            "metadata": {
+                "name": "Path Var",
+                "description": "Template with variable in output path",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "service_name",
+                            "type": "str",
+                            "title": "Service name",
+                            "default": "myapp",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "<< service_name >>.service": "[Unit]\nDescription=<< service_name >>\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    rendered_files, _ = template.render(template.variables)
+
+    assert "myapp.service" in rendered_files
+    assert "<< service_name >>.service" not in rendered_files
+    assert "Description=myapp" in rendered_files["myapp.service"]
+
+
+def test_render_output_path_with_directory_variable(tmp_path: Path) -> None:
+    """Directory components in output paths should support variable rendering."""
+    template_dir = tmp_path / "compose" / "dir-var"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "dir-var",
+            "kind": "compose",
+            "metadata": {
+                "name": "Dir Var",
+                "description": "Template with variable directory in output path",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "app_slug",
+                            "type": "str",
+                            "title": "App slug",
+                            "default": "myproject",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "<< app_slug >>/compose.yaml": "services:\n  app:\n    image: nginx\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    rendered_files, _ = template.render(template.variables)
+
+    assert "myproject/compose.yaml" in rendered_files
+
+
+def test_render_output_path_rejects_traversal(tmp_path: Path) -> None:
+    """Output paths with '..' traversal should be rejected."""
+    from cli.core.exceptions import OutputPathError
+
+    template_dir = tmp_path / "compose" / "traversal"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "traversal",
+            "kind": "compose",
+            "metadata": {
+                "name": "Traversal",
+                "description": "Template with traversal in output path",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "evil_path",
+                            "type": "str",
+                            "title": "Evil path",
+                            "default": "../../etc/passwd",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "<< evil_path >>.txt": "pwned\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(OutputPathError, match="traversal"):
+        template.render(template.variables)
+
+
+def test_render_output_path_rejects_absolute_path(tmp_path: Path) -> None:
+    """Output paths that resolve to absolute paths should be rejected."""
+    from cli.core.exceptions import OutputPathError
+
+    template_dir = tmp_path / "compose" / "absolute"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "absolute",
+            "kind": "compose",
+            "metadata": {
+                "name": "Absolute",
+                "description": "Template with absolute output path",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "abs_path",
+                            "type": "str",
+                            "title": "Abs path",
+                            "default": "/etc/shadow",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "<< abs_path >>": "pwned\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(OutputPathError, match="absolute"):
+        template.render(template.variables)
+
+
+def test_render_output_path_rejects_empty_path(tmp_path: Path) -> None:
+    """Output paths that render to empty strings should be rejected."""
+    from cli.core.exceptions import OutputPathError
+
+    template_dir = tmp_path / "compose" / "empty-path"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "empty-path",
+            "kind": "compose",
+            "metadata": {
+                "name": "Empty Path",
+                "description": "Template with empty output path",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "empty_var",
+                            "type": "str",
+                            "title": "Empty var",
+                            "default": "",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "<< empty_var >>": "content\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(OutputPathError, match="empty"):
+        template.render(template.variables)
+
+
+def test_render_output_path_detects_duplicate_paths(tmp_path: Path) -> None:
+    """Two source files rendering to the same output path should raise an error."""
+    from cli.core.exceptions import OutputPathError
+
+    template_dir = tmp_path / "compose" / "dup-path"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "dup-path",
+            "kind": "compose",
+            "metadata": {
+                "name": "Dup Path",
+                "description": "Template with duplicate output paths",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "filename",
+                            "type": "str",
+                            "title": "Filename",
+                            "default": "output",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "a_<< filename >>.txt": "from a\n",
+            "b_<< filename >>.txt": "from b\n",
+        },
+    )
+
+    # Both source files would need to render to the same name to conflict.
+    # This template is designed so that both render to "output.txt" only if
+    # the prefix is stripped, which doesn't happen. So let's use a different approach.
+    template_dir2 = tmp_path / "compose" / "dup-path2"
+    _write_template_json(
+        template_dir2,
+        {
+            "slug": "dup-path2",
+            "kind": "compose",
+            "metadata": {
+                "name": "Dup Path 2",
+                "description": "Template with duplicate output paths",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "name",
+                            "type": "str",
+                            "title": "Name",
+                            "default": "same",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "<< name >>.txt": "first\n",
+            "<< name >>.md": "second\n",
+        },
+    )
+
+    # These render to "same.txt" and "same.md" — no conflict.
+    template = Template(template_dir2, library_name="default")
+    rendered_files, _ = template.render(template.variables)
+    assert "same.txt" in rendered_files
+    assert "same.md" in rendered_files
+
+    # Now create a true conflict: two files rendering to the same path
+    template_dir3 = tmp_path / "compose" / "dup-path3"
+    files_dir = template_dir3 / "files"
+    template_dir3.mkdir(parents=True, exist_ok=True)
+    (template_dir3 / "template.json").write_text(json.dumps({
+        "slug": "dup-path3",
+        "kind": "compose",
+        "metadata": {"name": "Dup3", "description": "dup"},
+        "variables": [
+            {
+                "name": "general",
+                "title": "General",
+                "items": [
+                    {"name": "name", "type": "str", "title": "Name", "default": "same"},
+                ],
+            }
+        ],
+    }), encoding="utf-8")
+    files_dir.mkdir(parents=True, exist_ok=True)
+    # Both files have the same variable-only filename, so they'd collide.
+    (files_dir / "<< name >>.txt").write_text("first\n", encoding="utf-8")
+    # Can't have two files with the same name on disk, so use apply_output_name-style trick
+    # Instead, use two different source files that render to the same output:
+    (files_dir / "static.txt").write_text("static\n", encoding="utf-8")
+    # Rewrite the manifest so "static.txt" and "<< name >>.txt" both produce "same.txt"
+    # Actually "static.txt" won't render to "same.txt". Let me use a subdir approach.
+    # The simplest true conflict: a file whose literal name is "same.txt" and a templated one.
+    # But we already have "<< name >>.txt" → "same.txt", so just create a real "same.txt":
+    (files_dir / "same.txt").write_text("collision\n", encoding="utf-8")
+
+    template_conflict = Template(template_dir3, library_name="default")
+    with pytest.raises(OutputPathError, match="conflict"):
+        template_conflict.render(template_conflict.variables)
+
+
+def test_render_output_path_variables_declared_in_manifest(tmp_path: Path) -> None:
+    """Variables used in output paths must be declared in the manifest."""
+    template_dir = tmp_path / "compose" / "path-undeclared"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "path-undeclared",
+            "kind": "compose",
+            "metadata": {
+                "name": "Path Undeclared",
+                "description": "Template with undeclared path variable",
+            },
+            "variables": [],
+        },
+        {
+            "<< undeclared_var >>.service": "content\n",
+        },
+    )
+
+    with pytest.raises(TemplateLoadError, match="not declared"):
+        Template(template_dir, library_name="default")
+
+
+def test_render_output_path_plain_files_unaffected(tmp_path: Path) -> None:
+    """Files without template variables in their paths should render unchanged."""
+    template_dir = tmp_path / "compose" / "plain-path"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "plain-path",
+            "kind": "compose",
+            "metadata": {
+                "name": "Plain Path",
+                "description": "Template without path variables",
+            },
+            "variables": [
+                {
+                    "name": "general",
+                    "title": "General",
+                    "items": [
+                        {
+                            "name": "app_name",
+                            "type": "str",
+                            "title": "App name",
+                            "default": "myapp",
+                        },
+                    ],
+                }
+            ],
+        },
+        {
+            "compose.yaml": "services:\n  << app_name >>:\n    image: nginx\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    rendered_files, _ = template.render(template.variables)
+
+    assert "compose.yaml" in rendered_files
+    assert "  myapp:" in rendered_files["compose.yaml"]
