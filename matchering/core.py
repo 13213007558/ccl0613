@@ -19,7 +19,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 from .log import Code, info, debug, debug_line, ModuleError
-from . import Config, Result
+from . import Config, Result, ResultSummary
 from .loader import load
 from .stages import main
 from .saver import save
@@ -36,6 +36,7 @@ def process(
     config: Config = Config(),
     preview_target: Result = None,
     preview_result: Result = None,
+    return_summary: bool = False,
 ):
     debug(
         "Please give us a star to help the project: https://github.com/sergree/matchering"
@@ -92,6 +93,9 @@ def process(
     debug_line()
     info(Code.INFO_EXPORTING)
 
+    # Collect per-output summaries from the in-memory arrays (opt-in)
+    summaries = [] if return_summary else None
+
     # Save
     for required_result in results:
         if required_result.use_limiter:
@@ -107,6 +111,10 @@ def process(
             config.internal_sample_rate,
             required_result.subtype,
         )
+        if return_summary:
+            summaries.append(
+                ResultSummary.from_result(required_result, correct_result)
+            )
 
     # Creating a preview (if needed)
     if preview_target or preview_result:
@@ -119,3 +127,6 @@ def process(
 
     debug_line()
     info(Code.INFO_COMPLETED)
+
+    # None by default (unchanged behavior); a list[ResultSummary] when requested
+    return summaries

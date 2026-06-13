@@ -19,7 +19,11 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import os
+import numpy as np
 import soundfile as sf
+from dataclasses import dataclass
+
+from .dsp import count_max_peaks
 
 
 class Result:
@@ -36,6 +40,36 @@ class Result:
         self.subtype = subtype
         self.use_limiter = use_limiter
         self.normalize = normalize
+
+
+@dataclass
+class ResultSummary:
+    """Lightweight statistics describing one exported :class:`Result`.
+
+    The values are computed from the in-memory audio array at export time,
+    so the written output file is never read back from disk.
+    """
+
+    file: str
+    subtype: str
+    use_limiter: bool
+    normalize: bool
+    peak: float
+    rms: float
+    max_peak_count: int
+
+    @classmethod
+    def from_result(cls, result: Result, array: np.ndarray) -> "ResultSummary":
+        peak, max_peak_count = count_max_peaks(array)
+        return cls(
+            file=result.file,
+            subtype=result.subtype,
+            use_limiter=result.use_limiter,
+            normalize=result.normalize,
+            peak=float(peak),
+            rms=float(np.sqrt(np.mean(np.square(array)))),
+            max_peak_count=int(max_peak_count),
+        )
 
 
 def pcm16(file: str) -> Result:
