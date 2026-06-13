@@ -106,9 +106,7 @@ class TestInsert:
             {"key1": "val1", "key2": "val2"},
             {"key3": "val3"},
         ]
-        assert set(builder.request.params["columns"].split(",")) == set(
-            '"key1","key2","key3"'.split(",")
-        )
+        assert builder.request.params["columns"] == '"key1","key2","key3"'
 
     def test_upsert(self, request_builder: SyncRequestBuilder):
         builder = request_builder.upsert({"key1": "val1"})
@@ -154,9 +152,7 @@ class TestInsert:
             {"key1": "val1", "key2": "val2"},
             {"key3": "val3"},
         ]
-        assert set(builder.request.params["columns"].split(",")) == set(
-            '"key1","key2","key3"'.split(",")
-        )
+        assert builder.request.params["columns"] == '"key1","key2","key3"'
 
 
 class TestUpdate:

@@ -104,8 +104,12 @@ class RequestConfig(Generic[C]):
         return response.status_code == 503 or response.status_code == 520
 
 
-def _unique_columns(json: List[Dict[str, JSON]]):
-    unique_keys = {key for row in json for key in row.keys()}
+def _unique_columns(json: List[Dict[str, JSON]]) -> str:
+    # Preserve the first-seen order of keys across rows so the generated
+    # `columns` query param is deterministic. A set comprehension orders keys
+    # by hash, which drifts between runs and makes request logs and cache keys
+    # impossible to reproduce. dict.fromkeys dedupes while keeping order.
+    unique_keys = dict.fromkeys(key for row in json for key in row.keys())
     columns = ",".join([f'"{k}"' for k in unique_keys])
     return columns
 
