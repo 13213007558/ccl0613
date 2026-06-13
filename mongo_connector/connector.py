@@ -22,7 +22,6 @@ import os
 import platform
 import pymongo
 import re
-import shutil
 import signal
 import ssl
 import sys
@@ -247,27 +246,34 @@ class Connector(threading.Thread):
         if not items:
             return
 
-        # write to temp file
+        if len(items) == 1:
+            # Write 1-dimensional array, as in previous versions.
+            json_str = json.dumps(items[0])
+        else:
+            # Write a 2d array to support sharded clusters.
+            json_str = json.dumps(items)
+
+        # Save the current progress to a backup file so it can be restored
+        # if writing the new progress fails partway through (for example, if
+        # the disk fills up). A failed in-place write could otherwise leave
+        # the checkpoint truncated or empty and lose our place in the oplog.
         backup_file = self.oplog_checkpoint + ".backup"
         os.rename(self.oplog_checkpoint, backup_file)
 
-        # for each of the threads write to file
-        with open(self.oplog_checkpoint, "w") as dest:
-            if len(items) == 1:
-                # Write 1-dimensional array, as in previous versions.
-                json_str = json.dumps(items[0])
-            else:
-                # Write a 2d array to support sharded clusters.
-                json_str = json.dumps(items)
-            try:
+        try:
+            with open(self.oplog_checkpoint, "w") as dest:
                 dest.write(json_str)
-            except IOError:
-                # Basically wipe the file, copy from backup
-                dest.truncate()
-                with open(backup_file, "r") as backup:
-                    shutil.copyfile(backup, dest)
-
-        os.remove(backup_file)
+        except IOError:
+            # Writing failed: restore the previous progress from the backup
+            # so the checkpoint file is never left corrupt.
+            LOG.exception(
+                "Could not write oplog progress file %s; restored the "
+                "previous progress from the backup file.",
+                self.oplog_checkpoint,
+            )
+            os.rename(backup_file, self.oplog_checkpoint)
+        else:
+            os.remove(backup_file)
 
     def read_oplog_progress(self):
         """Reads oplog progress from file provided by user.

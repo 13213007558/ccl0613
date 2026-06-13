@@ -18,6 +18,7 @@
 import json
 import os
 import sys
+import tempfile
 
 from bson.timestamp import Timestamp
 
@@ -35,6 +36,11 @@ from mongo_connector.util import long_to_bson_ts
 from mongo_connector.version import Version
 
 from tests import unittest, SkipTest
+
+try:
+    from unittest import mock
+except ImportError:
+    import mock
 
 
 class TestMongoConnector(unittest.TestCase):
@@ -207,6 +213,64 @@ class TestMongoConnector(unittest.TestCase):
             assert_soon(conn.doc_managers[0]._search)
         finally:
             conn.join()
+
+
+class TestWriteOplogProgressRecovery(unittest.TestCase):
+    """Test that write_oplog_progress restores the previous progress file
+    when writing the new progress fails (e.g. the disk fills up)."""
+
+    def setUp(self):
+        descriptor, self.checkpoint = tempfile.mkstemp(suffix=".timestamp")
+        os.close(descriptor)
+
+    def tearDown(self):
+        for path in (self.checkpoint, self.checkpoint + ".backup"):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+    def test_write_failure_restores_previous_file(self):
+        """A failed write must leave the existing checkpoint intact."""
+        # Seed the checkpoint with valid existing progress.
+        original = "[1, 6442450944]"
+        with open(self.checkpoint, "w") as progress_file:
+            progress_file.write(original)
+
+        conn = Connector(
+            mongo_address="localhost:27017", oplog_checkpoint=self.checkpoint
+        )
+        # Pretend a thread recorded a newer timestamp that we will try (and
+        # fail) to persist.
+        conn.oplog_progress.get_dict()[1] = Timestamp(56, 78)
+
+        class FailingFile(object):
+            """Stand-in for the destination file whose write fails."""
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                # Do not suppress the IOError raised in write().
+                return False
+
+            def write(self, data):
+                raise IOError("simulated disk-full while writing checkpoint")
+
+        # Simulate the new write failing partway through.
+        with mock.patch(
+            "mongo_connector.connector.open",
+            return_value=FailingFile(),
+            create=True,
+        ):
+            # Must not raise, even though the underlying write failed.
+            conn.write_oplog_progress()
+
+        # The checkpoint must still hold the original, uncorrupted content...
+        with open(self.checkpoint, "r") as progress_file:
+            self.assertEqual(progress_file.read(), original)
+        # ...and the restore must have consumed the backup file.
+        self.assertFalse(os.path.exists(self.checkpoint + ".backup"))
 
 
 if __name__ == "__main__":
