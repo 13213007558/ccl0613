@@ -1,0 +1,13 @@
+# Backup plan — add new PVCs here instead of editing the Makefile.
+# Each entry needs a namespace and a pvc name.
+#
+# Usage:
+#   ./scripts/backup --action setup   --plan backup-plan.yaml
+#   ./scripts/backup --action restore --plan backup-plan.yaml
+
+backups:
+  - namespace: actualbudget
+    pvc: actualbudget-data
+
+  - namespace: jellyfin
+    pvc: jellyfin-data

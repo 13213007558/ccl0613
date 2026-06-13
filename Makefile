@@ -26,14 +26,11 @@ smoke-test:
 post-install:
 	@./scripts/hacks
 
-# TODO maybe there's a better way to manage backup with GitOps?
 backup:
-	./scripts/backup --action setup --namespace=actualbudget --pvc=actualbudget-data
-	./scripts/backup --action setup --namespace=jellyfin --pvc=jellyfin-data
+	./scripts/backup --action setup --plan backup-plan.yaml
 
 restore:
-	./scripts/backup --action restore --namespace=actualbudget --pvc=actualbudget-data
-	./scripts/backup --action restore --namespace=jellyfin --pvc=jellyfin-data
+	./scripts/backup --action restore --plan backup-plan.yaml
 
 test:
 	make -C test
