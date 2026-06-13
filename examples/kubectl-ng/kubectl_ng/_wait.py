@@ -7,13 +7,16 @@ import typer
 from rich.console import Console
 
 import kr8s
-from kr8s.asyncio.objects import APIObject, object_from_name_type
+from kr8s.asyncio.objects import (
+    APIObject,
+    object_from_name_type,
+    objects_from_files,
+)
 
 console = Console()
 
 # Missing Options
 # TODO --allow-missing-template-keys
-# TODO -f, --filename
 # TODO --local
 # TODO -o, --output
 # TODO -R, --recursive
@@ -22,7 +25,9 @@ console = Console()
 
 
 async def wait(
-    resources: list[str] = typer.Argument(..., help="TYPE[.VERSION][.GROUP]"),
+    resources: Optional[list[str]] = typer.Argument(
+        None, help="TYPE[.VERSION][.GROUP]"
+    ),
     all_namespaces: bool = typer.Option(
         False,
         "-A",
@@ -32,6 +37,7 @@ async def wait(
     ),
     filename: str = typer.Option(
         "",
+        "-f",
         "--filename",
         help="Filename, directory, or URL to files identifying the resource to wait on",
     ),
@@ -42,7 +48,6 @@ async def wait(
     ),
     conditions: list[str] = typer.Option(
         [],
-        "-f",
         "--for",
         help="The condition to wait on: "
         "[delete|condition=condition-name[=condition-value]|jsonpath='{JSONPath expression}'=JSONPath Condition]. "
@@ -110,7 +115,7 @@ async def wait(
         kubectl delete pod/busybox1
         kubectl wait --for=delete pod/busybox1 --timeout=60s
     """
-    api = await kr8s.asyncio.api()
+    resources = resources or []
     if all_namespaces:
         namespace = kr8s.ALL
     if timeout and "s" not in timeout:
@@ -118,10 +123,28 @@ async def wait(
         console.print("error: --timeout must be a duration in seconds")
         raise typer.Exit(code=1)
     timeout = int(timeout[:-1]) if timeout else None
-    if filename:
-        console.print("error: --filename is not supported yet")
+
+    if filename and resources:
+        console.print("error: arguments and --filename may not be used together")
         raise typer.Exit(code=1)
-    if not all:
+    if not filename and not resources:
+        console.print("error: you must specify resources by --filename or arguments")
+        raise typer.Exit(code=1)
+
+    api = await kr8s.asyncio.api()
+    if filename:
+        try:
+            objects = await objects_from_files(filename, api)
+        except Exception as e:
+            console.print(f"[red]Error loading objects from {filename}[/red]: {e}")
+            raise typer.Exit(code=1)
+        # Apply the requested namespace to file resources that don't set one,
+        # matching how kubectl applies --namespace to manifests.
+        if namespace is not None and namespace != kr8s.ALL:
+            for o in objects:
+                if o.namespaced and not o.raw.get("metadata", {}).get("namespace"):
+                    o.namespace = namespace
+    elif not all:
         try:
             objects = await asyncio.gather(
                 *[object_from_name_type(r, namespace=namespace) for r in resources]
