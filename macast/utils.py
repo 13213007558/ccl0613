@@ -11,6 +11,7 @@ import logging
 import platform
 import locale
 import cherrypy
+import shutil
 import subprocess
 from enum import Enum
 import netifaces as ni
@@ -26,6 +27,11 @@ DEFAULT_PORT = 0
 SETTING_DIR = appdirs.user_config_dir('Macast', 'xfangfang')
 PROTOCOL_DIR = 'protocol'
 RENDERER_DIR = 'renderer'
+# Schema version of the on-disk settings file. Bump this whenever the shape of
+# the saved config changes and register a migration in CONFIG_MIGRATIONS below.
+# This is unrelated to the application version read from the '.version' file.
+CONFIG_VERSION = 1
+CONFIG_VERSION_KEY = "__config_version__"
 
 
 class SettingProperty(Enum):
@@ -41,9 +47,29 @@ class SettingProperty(Enum):
     Additional_Interfaces = 9
 
 
+def _migrate_to_v1(setting):
+    """Upgrade a legacy (unversioned) config to schema version 1.
+
+    Legacy configs are flat ``{SettingProperty.name: value}`` dicts that are
+    already in the v1 shape, so no field changes are required here. This is the
+    anchor of the migration chain: future migrations (v1 -> v2, ...) use the
+    same signature -- transform ``setting`` in place and return it.
+    """
+    return setting
+
+
+# Maps a *target* schema version to the function that upgrades a config from
+# the previous version up to it. To add a migration: bump CONFIG_VERSION and
+# register the next function here (e.g. ``2: _migrate_to_v2``).
+CONFIG_MIGRATIONS = {
+    1: _migrate_to_v1,
+}
+
+
 class Setting:
     setting = {}
     version = None
+    config_version = None
     setting_path = os.path.join(SETTING_DIR, "macast_setting.json")
     last_ip = None
     base_path = None
@@ -53,16 +79,36 @@ class Setting:
 
     @staticmethod
     def save():
-        """Save user settings
+        """Save user settings to disk atomically, keeping a backup.
+
+        The settings are written to a temporary file which is then atomically
+        swapped in via ``os.replace``. This prevents a crash mid-write from
+        truncating (and thus corrupting) the config. The previous good file is
+        copied to ``<setting>.bak`` first, giving one level of undo.
         """
         if not os.path.exists(SETTING_DIR):
             os.makedirs(SETTING_DIR)
-        with open(Setting.setting_path, "w") as f:
-            json.dump(obj=Setting.setting, fp=f, sort_keys=True, indent=4)
+        # Persist the schema version next to the settings without polluting the
+        # in-memory dict the rest of the app (and the web UI) operates on.
+        if Setting.config_version is None:
+            Setting.config_version = CONFIG_VERSION
+        data = dict(Setting.setting)
+        data[CONFIG_VERSION_KEY] = Setting.config_version
+        tmp_path = Setting.setting_path + '.tmp'
+        with open(tmp_path, "w") as f:
+            json.dump(obj=data, fp=f, sort_keys=True, indent=4)
+            f.flush()
+            os.fsync(f.fileno())
+        Setting._backup_file('.bak')
+        os.replace(tmp_path, Setting.setting_path)
 
     @staticmethod
     def load():
-        """Load user settings
+        """Load user settings, migrating old configs and guarding corruption.
+
+        Old (unversioned or lower-version) configs are migrated up to
+        ``CONFIG_VERSION``. A config that fails to parse is moved aside instead
+        of being silently overwritten, so the user can recover it.
         """
         logger.info("Load Setting")
         if Setting.version is None:
@@ -73,20 +119,106 @@ class Setting:
                 Setting.version = "0.0"
         if bool(Setting.setting) is False:
             if not os.path.exists(Setting.setting_path):
+                # Fresh install: start at the current schema version.
                 Setting.setting = {}
+                Setting.config_version = CONFIG_VERSION
             else:
                 try:
                     with open(Setting.setting_path, "r") as f:
                         Setting.setting = json.load(fp=f)
-                    logger.error(Setting.setting)
                 except Exception as e:
-                    logger.error(e)
+                    # Corrupt / hand-broken JSON. Preserve it instead of
+                    # silently overwriting, then continue with defaults.
+                    quarantine = Setting._quarantine_corrupt_file()
+                    logger.error(
+                        "Failed to parse config '%s': %s. The broken file was "
+                        "kept at '%s'; a previous good copy may also exist at "
+                        "'%s'. Starting with default settings.",
+                        Setting.setting_path, e, quarantine,
+                        Setting.setting_path + '.bak')
+                    Setting.setting = {}
+                    Setting.config_version = CONFIG_VERSION
+                else:
+                    # Keep the schema version out of the user-facing dict so it
+                    # never leaks into the editable web UI settings.
+                    stored = Setting.setting.pop(CONFIG_VERSION_KEY, 0)
+                    try:
+                        stored = int(stored)
+                    except (TypeError, ValueError):
+                        stored = 0
+                    Setting.config_version = stored
+                    if stored < CONFIG_VERSION:
+                        Setting._migrate_setting(stored)
+                    elif stored > CONFIG_VERSION:
+                        # Written by a newer Macast: don't downgrade or clobber
+                        # it. Unknown keys survive because save() dumps the
+                        # whole dict back out.
+                        logger.warning(
+                            "Config version %s is newer than supported %s; "
+                            "loading as-is without migration.",
+                            stored, CONFIG_VERSION)
         return Setting.setting
 
     @staticmethod
     def reload():
         Setting.setting = None
         Setting.load()
+
+    @staticmethod
+    def _backup_file(suffix):
+        """Copy the current setting file to ``setting_path + suffix``.
+
+        Best effort: a failed backup must never break settings handling.
+        Returns the backup path, or None if there was nothing to copy.
+        """
+        src = Setting.setting_path
+        if not os.path.exists(src):
+            return None
+        dst = src + suffix
+        try:
+            shutil.copy2(src, dst)
+            return dst
+        except Exception as e:
+            logger.error("Failed to back up config to '%s': %s", dst, e)
+            return None
+
+    @staticmethod
+    def _quarantine_corrupt_file():
+        """Move an unreadable config aside so it is never silently overwritten.
+
+        Returns the quarantine path, or None if there was nothing to move or
+        the move failed.
+        """
+        src = Setting.setting_path
+        if not os.path.exists(src):
+            return None
+        dst = "{}.corrupt-{}".format(src, time.strftime("%Y%m%d%H%M%S"))
+        try:
+            os.replace(src, dst)
+            return dst
+        except Exception as e:
+            logger.error("Failed to quarantine corrupt config '%s': %s", src, e)
+            return None
+
+    @staticmethod
+    def _migrate_setting(from_version):
+        """Upgrade ``Setting.setting`` in place from ``from_version`` to
+        ``CONFIG_VERSION``, backing up the original first and persisting the
+        result. Returns True if any migration ran.
+        """
+        if from_version >= CONFIG_VERSION:
+            return False
+        # Snapshot the pre-migration config so it stays recoverable.
+        Setting._backup_file('.bak')
+        for target in range(from_version + 1, CONFIG_VERSION + 1):
+            migrate = CONFIG_MIGRATIONS.get(target)
+            if migrate is None:
+                continue
+            logger.info("Migrating config schema to version %s", target)
+            Setting.setting = migrate(Setting.setting)
+        Setting.config_version = CONFIG_VERSION
+        Setting.save()
+        return True
 
     @staticmethod
     def get_system_version():
