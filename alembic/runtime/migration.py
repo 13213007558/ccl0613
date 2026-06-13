@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from contextlib import contextmanager
 from contextlib import nullcontext
 import logging
@@ -484,11 +485,29 @@ class MigrationContext:
         mode, that is with ``as_sql=True``, the ``starting_rev``
         parameter is returned instead, if any.
 
+        If the version table contains duplicate ``version_num`` rows, a
+        :class:`.CommandError` is raised that names the affected
+        revision(s).  This surfaces inconsistent ("dirty") data so that it
+        can be located and repaired, rather than guessing a single current
+        revision from a corrupted table.
+
         """
         heads = self.get_current_heads()
         if len(heads) == 0:
             return None
-        elif len(heads) > 1:
+
+        counts = Counter(heads)
+        duplicates = sorted(
+            rev for rev, count in counts.items() if count > 1
+        )
+        if duplicates:
+            raise util.CommandError(
+                "Version table '%s' contains duplicate version_num rows; "
+                "the following revisions appear more than once: %s. Please "
+                "remove the duplicate rows to repair the table."
+                % (self.version_table, ", ".join(duplicates))
+            )
+        elif len(counts) > 1:
             raise util.CommandError(
                 "Version table '%s' has more than one head present; "
                 "please use get_current_heads()" % self.version_table
@@ -512,6 +531,14 @@ class MigrationContext:
 
         If no version table is present, or if there are no revisions
         present, an empty tuple is returned.
+
+        The values are returned sorted by ``version_num`` so that the
+        ordering is stable and deterministic across calls.  Duplicate rows
+        that may be present in the version table are intentionally **not**
+        collapsed here; they are returned as-is so that inconsistent
+        ("dirty") data can be detected by callers rather than silently
+        hidden.  See :meth:`.MigrationContext.get_current_revision` for the
+        duplicate-row diagnostics applied to the single-head case.
 
         """
         if self.as_sql:
@@ -537,7 +564,9 @@ class MigrationContext:
         return tuple(
             row[0]
             for row in self.connection.execute(
-                select(self._version.c.version_num)
+                select(self._version.c.version_num).order_by(
+                    self._version.c.version_num
+                )
             )
         )
 

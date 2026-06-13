@@ -138,6 +138,43 @@ class TestMigrationContext(TestBase):
             context.get_current_revision,
         )
 
+    def test_get_current_revision_duplicate_rows(self):
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="a")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="a")
+        )
+        # a duplicated row is not silently collapsed; the offending
+        # revision is named so the dirty data can be located.
+        assert_raises_message(
+            CommandError,
+            "Version table 'version_table' contains duplicate version_num "
+            "rows; the following revisions appear more than once: a",
+            context.get_current_revision,
+        )
+
+    def test_get_current_revision_multiple_duplicate_rows(self):
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        for rev in ["b", "a", "a", "b", "c"]:
+            self.connection.execute(
+                version_table.insert().values(version_num=rev)
+            )
+        # every duplicated revision is reported in sorted order, while the
+        # non-duplicated "c" is omitted from the list.
+        assert_raises_message(
+            CommandError,
+            "the following revisions appear more than once: a, b",
+            context.get_current_revision,
+        )
+
     def test_get_heads(self):
         version_table.create(self.connection)
         context = self.make_one(
@@ -147,6 +184,30 @@ class TestMigrationContext(TestBase):
         updater.update_to_step(_up(None, "a", True))
         updater.update_to_step(_up(None, "b", True))
         eq_(context.get_current_heads(), ("a", "b"))
+
+    def test_get_heads_sorted(self):
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        # rows inserted out of order must come back deterministically sorted
+        for rev in ["d", "b", "a", "c"]:
+            self.connection.execute(
+                version_table.insert().values(version_num=rev)
+            )
+        eq_(context.get_current_heads(), ("a", "b", "c", "d"))
+
+    def test_get_heads_preserves_duplicate_rows(self):
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        for rev in ["b", "a", "a"]:
+            self.connection.execute(
+                version_table.insert().values(version_num=rev)
+            )
+        # duplicate rows are surfaced (sorted), not silently hidden
+        eq_(context.get_current_heads(), ("a", "a", "b"))
 
     def test_get_heads_offline(self):
         version_table.create(self.connection)
