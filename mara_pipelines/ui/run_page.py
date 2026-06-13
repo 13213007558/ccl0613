@@ -9,6 +9,30 @@ from . import views
 from .. import pipelines, config
 
 
+def _parse_node_ids(ids: str) -> list:
+    """Splits the `ids` url segment into individual node ids.
+
+    Empty segments (e.g. from urls like `.../run-//` or `.../run-/a//b`, or from
+    percent-encoded slashes) are ignored, so that a stray separator does not turn into
+    a node id that can never be found."""
+    return [id for id in ids.split('/') if id] if ids else []
+
+
+def _nodes_to_run(pipeline: pipelines.Pipeline, path: str, ids: str) -> list:
+    """Resolves the `ids` url segment to the selected nodes of `pipeline`.
+
+    Aborts with a 404 when a (non-empty) id does not exist in the pipeline. Both the
+    page entry (`run_page`) and the SSE execution entry (`do_run`) use this helper so
+    that they parse the same urls and report errors in exactly the same way."""
+    nodes = []
+    for id in _parse_node_ids(ids):
+        node = pipeline.nodes.get(id)
+        if not node:
+            flask.abort(404, f'Node "{id}" not found in pipeline "{path}"')
+        nodes.append(node)
+    return nodes
+
+
 @views.blueprint.route('/run-', defaults={'path': '', 'with_upstreams': False, 'ids': None})
 @views.blueprint.route('/run-/<path:ids>', defaults={'path': '', 'with_upstreams': False})
 @views.blueprint.route('/run-with-upstreams', defaults={'path': '', 'with_upstreams': True, 'ids': None})
@@ -29,13 +53,7 @@ def run_page(path: str, with_upstreams: bool, ids: str):
     assert (isinstance(pipeline, pipelines.Pipeline))
 
     # a list of nodes to run selectively in the pipeline
-    nodes = []
-    for id in (ids.split('/') if ids else []):
-        node = pipeline.nodes.get(id)
-        if not node:
-            flask.abort(404, f'Node "{id}" not found in pipeline "{path}"')
-        else:
-            nodes.append(node)
+    nodes = _nodes_to_run(pipeline, path, ids)
 
     stream_url = flask.url_for('mara_pipelines.do_run', path=path, with_upstreams=with_upstreams, ids=ids)
 
@@ -102,7 +120,7 @@ def do_run(path: str, with_upstreams: bool, ids: str):
     if not found:
         flask.abort(404, f'Pipeline "{path}" not found')
 
-    nodes = {pipeline.nodes[id] for id in (ids.split('/') if ids else [])}
+    nodes = set(_nodes_to_run(pipeline, path, ids))
 
     def process_events():
         for event in execution.run_pipeline(pipeline, nodes, with_upstreams):
