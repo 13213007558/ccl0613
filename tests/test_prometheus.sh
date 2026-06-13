@@ -110,6 +110,15 @@ test_prometheus(){
 
     run_conn_refused ./check_prometheus_node_exporter_version.py
 
+    # --require-collector tests: filesystem collector is enabled by default in node_exporter
+    run ./check_prometheus_node_exporter_version.py -v -e "$expected_node_exporter_version" --require-collector filesystem
+
+    # multiple --require-collector flags
+    run ./check_prometheus_node_exporter_version.py -v -e "$expected_node_exporter_version" --require-collector filesystem --require-collector textfile
+
+    # nonexistent collector should fail CRITICAL
+    run_fail 2 ./check_prometheus_node_exporter_version.py -v -e "$expected_node_exporter_version" --require-collector nonexistent_collector
+
     # ============================================================================ #
 
     run ./check_prometheus_telegraf.py

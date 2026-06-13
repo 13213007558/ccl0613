@@ -19,6 +19,10 @@
 
 Nagios Plugin to check the version of a Prometheus Node Exporter scrape target
 
+Optionally verify that one or more required collectors (e.g. filesystem, textfile)
+are active by checking for their metric families in the /metrics output.
+Use --require-collector multiple times to check several collectors.
+
 Tested on Prometheus Node Exporter 0.12, 0.13, 0.14, 0.15
 
 (0.9.0 does not contain this build information)
@@ -41,14 +45,15 @@ sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
     from harisekhon import RestVersionNagiosPlugin
-    #from harisekhon.utils import log, UnknownError, version_regex
+    from harisekhon.utils import log
+    #from harisekhon.utils import UnknownError, version_regex
     from harisekhon.utils import version_regex
 except ImportError:
     print(traceback.format_exc(), end='')
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.1'
+__version__ = '0.2'
 
 
 # pylint: disable=too-few-public-methods
@@ -65,23 +70,50 @@ class CheckPrometheusNodeExporterVersion(RestVersionNagiosPlugin):
         self.auth = False
         self.json = False
         self.msg = self.name[0] + ' '
+        self.require_collectors = []
+
+    def add_options(self):
+        super(CheckPrometheusNodeExporterVersion, self).add_options()
+        self.add_opt('-C', '--require-collector', action='append', dest='require_collectors',
+                     help='Required collector whose metrics must be present '
+                          '(may be specified multiple times, e.g. --require-collector filesystem '
+                          '--require-collector textfile). Checks for node_<collector>_ metric prefix')
+
+    def process_options(self):
+        super(CheckPrometheusNodeExporterVersion, self).process_options()
+        self.require_collectors = self.get_opt('require_collectors') or []
+        for collector in self.require_collectors:
+            log.info('required collector: %s', collector)
 
     # pylint: disable=no-self-use
     def parse(self, req):
         version = None
         regex = re.compile(r'^node_exporter_build_info({.+,version="(%s)"})\s+\d+$' % version_regex)
+        # Track which required collectors have been found
+        collector_found = {c: False for c in self.require_collectors}
         for line in req.content.split('\n'):
-            match = regex.match(line)
-            if match:
-                version = match.group(2)
-                #raw_json = match.group(1)
-                #log.debug('raw json string: %s', raw_json)
-                #try:
-                    # doesn't parse as the keys are unquoted
-                    #json_data = json.loads(raw_json)
-                    #version = json_data['version']
-                #except (KeyError, ValueError) as _:
-                #    raise UnknownError('json parse failure on node_exporter_build_info: {}'.format(_))
+            if not version:
+                match = regex.match(line)
+                if match:
+                    version = match.group(2)
+                    #raw_json = match.group(1)
+                    #log.debug('raw json string: %s', raw_json)
+                    #try:
+                    #    # doesn't parse as the keys are unquoted
+                    #    json_data = json.loads(raw_json)
+                    #    version = json_data['version']
+                    #except (KeyError, ValueError) as _:
+                    #    raise UnknownError('json parse failure on node_exporter_build_info: {}'.format(_))
+            # Skip comment/HELP/TYPE lines when checking for collector metrics
+            if line.startswith('#'):
+                continue
+            for collector, found in collector_found.items():
+                if not found and line.startswith('node_{}_'.format(collector)):
+                    collector_found[collector] = True
+        missing = [c for c, found in collector_found.items() if not found]
+        if missing:
+            self.critical()
+            self.msg += 'missing required collector(s): {}'.format(', '.join(missing))
         return version
 
 
