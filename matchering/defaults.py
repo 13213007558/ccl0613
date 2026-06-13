@@ -58,6 +58,53 @@ class LimiterConfig:
         self.release_filter_coefficient = release_filter_coefficient
 
 
+class FFmpegConfig:
+    """Small configurable entry point for the FFmpeg decoding fallback.
+
+    These options only control *how* the lossy/unknown input is decoded into a
+    temporary file that SoundFile can read afterwards. They do not affect the
+    SoundFile-first loading path, nor the behavior when FFmpeg is missing.
+
+    The defaults reproduce the historical, fixed command exactly:
+    ``ffmpeg -i <input> <temp>.wav``.
+    """
+
+    def __init__(
+        self,
+        executable: str = "ffmpeg",
+        output_extension: str = "wav",
+        output_codec: str = None,
+        additional_arguments: list = None,
+    ):
+        # The FFmpeg binary to invoke. Keeping the default "ffmpeg" relies on
+        # the system PATH, matching the README installation instructions.
+        assert isinstance(executable, str) and executable
+        self.executable = executable
+
+        # Container/format of the intermediate file. FFmpeg infers it from the
+        # output file extension, so it is stored without a leading dot.
+        assert isinstance(output_extension, str)
+        output_extension = output_extension.lstrip(".")
+        assert output_extension
+        self.output_extension = output_extension
+
+        # Optional audio codec / sample format for the intermediate file,
+        # passed as ``-c:a <codec>`` (e.g. "pcm_s16le", "pcm_s24le",
+        # "pcm_f32le"). None keeps FFmpeg's own default (historical behavior).
+        assert output_codec is None or (isinstance(output_codec, str) and output_codec)
+        self.output_codec = output_codec
+
+        # Extra FFmpeg output options inserted right before the output file
+        # (e.g. ["-ar", "44100"]). None keeps the command minimal.
+        assert additional_arguments is None or isinstance(
+            additional_arguments, (list, tuple)
+        )
+        if additional_arguments is not None:
+            additional_arguments = list(additional_arguments)
+            assert all(isinstance(argument, str) for argument in additional_arguments)
+        self.additional_arguments = additional_arguments
+
+
 class Config:
     def __init__(
         self,
@@ -81,6 +128,7 @@ class Config:
         preview_fade_coefficient: float = 8,
         temp_folder: str = None,
         limiter: LimiterConfig = LimiterConfig(),
+        ffmpeg: FFmpegConfig = FFmpegConfig(),
     ):
         assert internal_sample_rate > 0
         assert isinstance(internal_sample_rate, int)
@@ -153,3 +201,6 @@ class Config:
 
         assert isinstance(limiter, LimiterConfig)
         self.limiter = limiter
+
+        assert isinstance(ffmpeg, FFmpegConfig)
+        self.ffmpeg = ffmpeg
