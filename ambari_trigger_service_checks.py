@@ -77,6 +77,7 @@ class AmbariTriggerServiceChecks(CLI):
         self.protocol = 'http'
         self.url_base = None
         self.watch = False
+        self.dry_run = False
         self.verbose_default = 2
         self.timeout_default = 7200
 
@@ -91,6 +92,9 @@ class AmbariTriggerServiceChecks(CLI):
                      help='Wait for checks to complete before returning, ' +
                      'prints status of the service check in progress once per second until completion')
         self.add_opt('--cancel', action='store_true', help='Cancel all pending service check operations')
+        self.add_opt('-n', '--dry-run', action='store_true', dest='dry_run', default=False,
+                     help='Dry-run / preview mode: discover clusters and services, validate parameters, ' +
+                          'show what would be triggered or cancelled, but do NOT send any trigger or cancel requests')
         self.add_opt('-S', '--ssl', action='store_true', help='use SSL when connecting to Ambari')
         self.add_opt('-L', '--list-clusters', action='store_true',
                      help='List clusters managed by Ambari and exit')
@@ -120,6 +124,9 @@ class AmbariTriggerServiceChecks(CLI):
         all_services = self.get_opt('all')
         services_str = self.get_opt('services')
         cancel = self.get_opt('cancel')
+        self.dry_run = self.get_opt('dry_run')
+        if self.dry_run:
+            log.info('DRY-RUN mode enabled — no trigger or cancel requests will be sent')
         if cancel and (all_services or services_str):
             self.usage('cannot specify --cancel and --services/--all simultaneously' +
                        ', --cancel will cancel all pending service checks')
@@ -159,9 +166,15 @@ class AmbariTriggerServiceChecks(CLI):
                         + ' Here is the list of services available:\n' + '\n'.join(self.services))
             services_to_check = services_requested
         if cancel:
-            self.cancel_service_checks()
+            if self.dry_run:
+                self.preview_cancel_service_checks()
+            else:
+                self.cancel_service_checks()
         else:
-            self.request_service_checks(services_to_check)
+            if self.dry_run:
+                self.preview_request_service_checks(services_to_check)
+            else:
+                self.request_service_checks(services_to_check)
 
     # throws (URLError, BadStatusLine) - catch in caller for more specific exception handling error reporting
     def req(self, url_suffix, data=None, request_type='GET'):
@@ -294,6 +307,38 @@ class AmbariTriggerServiceChecks(CLI):
                 self.watch_scheduled_request(request_schedule_id)
         except (KeyError, ValueError) as _:
             die('parsing schedule request response failed: ' + str(_) + '. ' + support_msg_api())
+
+    def preview_cancel_service_checks(self):
+        log.info('DRY-RUN: would cancel all requests matching service check context')
+        request_ids = self.get_request_ids()
+        found = False
+        for request_id in request_ids:
+            content = self.get('/clusters/{cluster}/requests/{request_id}'
+                               .format(cluster=self.cluster, request_id=request_id))
+            try:
+                _ = json.loads(content)
+                request_context = _['Requests']['request_context']
+                if 'Service Check' in request_context:
+                    found = True
+                    print('DRY-RUN: would cancel request_id {request_id} ({context})'
+                          .format(request_id=request_id, context=request_context))
+            except (KeyError, ValueError) as _:
+                die('failed to parse response for request_id {0}. '.format(request_id) + support_msg_api())
+        if not found:
+            print('DRY-RUN: no pending service check requests found to cancel')
+
+    def preview_request_service_checks(self, services):
+        log.info('DRY-RUN: would trigger service checks for services: %s', services)
+        if not isList(services):
+            code_error('non-list passed to preview_request_service_checks')
+        print('DRY-RUN: would trigger service checks for the following {count} service(s) on cluster \'{cluster}\':'
+              .format(count=len(services), cluster=self.cluster))
+        for index, service in enumerate(services, 1):
+            print('  {index}. {service}'.format(index=index, service=service))
+        payload = self.gen_payload(services)
+        print('\nDRY-RUN: payload that would be POSTed to ' +
+              '/clusters/{cluster}/request_schedules:\n'.format(cluster=self.cluster))
+        print(json.dumps(json.loads(payload), indent=4, sort_keys=True))
 
     def watch_scheduled_request(self, request_schedule_id):
         while True:
