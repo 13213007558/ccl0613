@@ -96,6 +96,39 @@ def _postprocess_yml_value(value):
     return value
 
 
+def _set_nested_value(d, keys, value):
+    """Recursively set a value in a nested dict, creating intermediate dicts as needed.
+
+    Args:
+        d (dict): The root dict to modify.
+        keys (list[str]): A list of key segments, e.g. ``['train', 'ema_decay']``.
+        value: The value to assign at the leaf key.
+
+    Raises:
+        TypeError: If an intermediate key exists but its value is not a dict.
+
+    Examples:
+        >>> d = {'train': {'lr': 0.01}}
+        >>> _set_nested_value(d, ['train', 'ema_decay'], 0.999)
+        >>> d
+        {'train': {'lr': 0.01, 'ema_decay': 0.999}}
+
+        >>> d = {}
+        >>> _set_nested_value(d, ['a', 'b', 'c'], 42)
+        >>> d
+        {'a': {'b': {'c': 42}}}
+    """
+    for key in keys[:-1]:
+        if key not in d:
+            d[key] = {}
+        elif not isinstance(d[key], dict):
+            raise TypeError(
+                f"Cannot create nested key through '{key}': existing value "
+                f"{d[key]!r} is not a dict.")
+        d = d[key]
+    d[keys[-1]] = value
+
+
 def parse_options(root_path, is_train=True):
     parser = argparse.ArgumentParser()
     parser.add_argument('-opt', type=str, required=True, help='Path to option YAML file.')
@@ -104,7 +137,9 @@ def parse_options(root_path, is_train=True):
     parser.add_argument('--debug', action='store_true')
     parser.add_argument('--local_rank', type=int, default=0)
     parser.add_argument(
-        '--force_yml', nargs='+', default=None, help='Force to update yml files. Examples: train:ema_decay=0.999')
+        '--force_yml', nargs='+', default=None,
+        help='Force to update yml files (supports creating new nested keys). '
+        'Examples: train:ema_decay=0.999  datasets:train:new_key=value')
     args = parser.parse_args()
 
     # parse yml to dict
@@ -129,19 +164,15 @@ def parse_options(root_path, is_train=True):
         opt['manual_seed'] = seed
     set_random_seed(seed + opt['rank'])
 
-    # force to update yml options
+    # force to update yml options (supports both overriding existing keys
+    # and creating new nested keys)
     if args.force_yml is not None:
         for entry in args.force_yml:
-            # now do not support creating new keys
             keys, value = entry.split('=')
             keys, value = keys.strip(), value.strip()
             value = _postprocess_yml_value(value)
-            eval_str = 'opt'
-            for key in keys.split(':'):
-                eval_str += f'["{key}"]'
-            eval_str += '=value'
-            # using exec function
-            exec(eval_str)
+            key_list = keys.split(':')
+            _set_nested_value(opt, key_list, value)
 
     opt['auto_resume'] = args.auto_resume
     opt['is_train'] = is_train
