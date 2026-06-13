@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 import argparse
 from datetime import datetime
+import json
 import logging
 import os
 import shutil
@@ -142,6 +143,77 @@ def get_framerate_ratios_to_try(args: argparse.Namespace) -> List[Optional[float
         return framerate_ratios
 
 
+def build_quality_report(
+    best_score: float,
+    offset_seconds: float,
+    scale_factor: float,
+    *,
+    min_score: float,
+    max_offset_seconds: float,
+    max_framerate_deviation: float,
+) -> Dict[str, Any]:
+    """Build a structured, machine-parseable assessment of alignment quality.
+
+    Mirrors :func:`assess_alignment_quality` (which returns only the human-readable
+    ``reasons``) but additionally records, for each metric, its actual value, the
+    threshold it was compared against, and whether it passed. This lets batch jobs
+    parse *why* --skip-sync-on-low-quality left a file untouched instead of scraping
+    the log. All numbers are coerced to native ``float``/``bool`` so the result is
+    always JSON-serializable, even when the aligner hands back numpy scalars.
+    """
+    score = float(best_score)
+    offset = float(offset_seconds)
+    scale = float(scale_factor)
+    framerate_deviation = abs(scale - 1.0)
+    # pass/reject boundaries match assess_alignment_quality exactly (reject on
+    # ``<`` for score and ``>`` for offset/deviation), so the gate is unchanged.
+    score_passed = bool(score >= min_score)
+    offset_passed = bool(abs(offset) <= max_offset_seconds)
+    framerate_passed = bool(framerate_deviation <= max_framerate_deviation)
+    reasons: List[str] = []
+    if not score_passed:
+        reasons.append("score %.1f < %.1f" % (score, min_score))
+    if not offset_passed:
+        reasons.append("|offset| %.1fs > %.1fs" % (abs(offset), max_offset_seconds))
+    if not framerate_passed:
+        reasons.append(
+            "framerate deviation %.3f > %.3f"
+            % (framerate_deviation, max_framerate_deviation)
+        )
+    return {
+        "low_quality": bool(reasons),
+        "reasons": reasons,
+        "metrics": {
+            "score": score,
+            "offset_seconds": offset,
+            "framerate_scale_factor": scale,
+            "framerate_deviation": framerate_deviation,
+        },
+        "thresholds": {
+            "min_score": float(min_score),
+            "max_offset_seconds": float(max_offset_seconds),
+            "max_framerate_deviation": float(max_framerate_deviation),
+        },
+        "checks": {
+            "score": {
+                "passed": score_passed,
+                "value": score,
+                "threshold": float(min_score),
+            },
+            "offset_seconds": {
+                "passed": offset_passed,
+                "value": abs(offset),
+                "threshold": float(max_offset_seconds),
+            },
+            "framerate_deviation": {
+                "passed": framerate_passed,
+                "value": framerate_deviation,
+                "threshold": float(max_framerate_deviation),
+            },
+        },
+    }
+
+
 def assess_alignment_quality(
     best_score: float,
     offset_seconds: float,
@@ -156,22 +228,39 @@ def assess_alignment_quality(
     Used by --skip-sync-on-low-quality to decide whether to leave the subtitles
     unmodified rather than apply a probably-wrong shift. A negative score means the
     best alignment is anti-correlated; an implausibly large offset or framerate
-    scale suggests a spurious match.
+    scale suggests a spurious match. This is a thin wrapper over
+    :func:`build_quality_report` that exposes just the reasons.
     """
-    reasons: List[str] = []
-    if best_score < min_score:
-        reasons.append("score %.1f < %.1f" % (best_score, min_score))
-    if abs(offset_seconds) > max_offset_seconds:
-        reasons.append(
-            "|offset| %.1fs > %.1fs" % (abs(offset_seconds), max_offset_seconds)
+    return build_quality_report(
+        best_score,
+        offset_seconds,
+        scale_factor,
+        min_score=min_score,
+        max_offset_seconds=max_offset_seconds,
+        max_framerate_deviation=max_framerate_deviation,
+    )["reasons"]
+
+
+def _write_quality_report(
+    srtout: Optional[str], report: Dict[str, Any]
+) -> None:
+    """Write *report* as a JSON sidecar next to the subtitle output.
+
+    The sidecar path is the output path with ``.quality.json`` appended (e.g.
+    ``out.srt`` -> ``out.srt.quality.json``), so multi-input runs get one report
+    per input and they are easy to collect with a ``*.quality.json`` glob. When the
+    subtitles go to stdout there is no path to anchor the sidecar to, so we log and
+    skip rather than guessing a filename.
+    """
+    if srtout is None:
+        logger.warning(
+            "not writing quality report sidecar because output goes to stdout"
         )
-    framerate_deviation = abs(scale_factor - 1.0)
-    if framerate_deviation > max_framerate_deviation:
-        reasons.append(
-            "framerate deviation %.3f > %.3f"
-            % (framerate_deviation, max_framerate_deviation)
-        )
-    return reasons
+        return
+    report_path = srtout + ".quality.json"
+    with open(report_path, "w", encoding="utf-8") as report_file:
+        json.dump(report, report_file, indent=2)
+    logger.info("wrote quality report to %s", report_path)
 
 
 def try_sync(
@@ -243,9 +332,9 @@ def try_sync(
             logger.info("score: %.3f", best_score)
             logger.info("offset seconds: %.3f", offset_seconds)
             logger.info("framerate scale factor: %.3f", scale_step.scale_factor)
-            low_quality_reasons: List[str] = []
+            quality_report: Optional[Dict[str, Any]] = None
             if getattr(args, "skip_sync_on_low_quality", False):
-                low_quality_reasons = assess_alignment_quality(
+                quality_report = build_quality_report(
                     best_score,
                     offset_seconds,
                     scale_step.scale_factor,
@@ -253,10 +342,10 @@ def try_sync(
                     max_offset_seconds=args.quality_max_offset_seconds,
                     max_framerate_deviation=args.max_framerate_deviation,
                 )
-            if low_quality_reasons:
+            if quality_report is not None and quality_report["low_quality"]:
                 logger.warning(
                     "low-quality alignment (%s); leaving subtitles unmodified",
-                    "; ".join(low_quality_reasons),
+                    "; ".join(quality_report["reasons"]),
                 )
                 sync_was_successful = False
                 # write the original (unscaled, unshifted) subtitles unchanged
@@ -268,6 +357,7 @@ def try_sync(
                     "writing original (unsynced) output to {}".format(srtout or "stdout")
                 )
                 out_subs.write_file(srtout)
+                _write_quality_report(srtout, quality_report)
                 continue
             output_steps: List[Tuple[str, TransformerMixin]] = [
                 ("shift", SubtitleShifter(offset_seconds))

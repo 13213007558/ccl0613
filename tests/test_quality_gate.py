@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import json
 import types
 
 import numpy as np
@@ -11,7 +12,7 @@ from ffsubsync.constants import (
     DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
     SAMPLE_RATE,
 )
-from ffsubsync.ffsubsync import assess_alignment_quality
+from ffsubsync.ffsubsync import assess_alignment_quality, build_quality_report
 from ffsubsync.subtitle_parser import GenericSubtitleParser
 
 SRT = """1
@@ -155,3 +156,150 @@ def test_cli_parses_quality_flags():
     assert args.min_score == 100.0
     assert args.quality_max_offset_seconds == 20.0
     assert args.max_framerate_deviation == 0.03
+
+
+# ---- structured report builder (build_quality_report) ---------------------
+
+def test_build_quality_report_records_values_thresholds_and_checks():
+    report = build_quality_report(
+        -1.0,
+        45.0,
+        25.0 / 24.0,
+        min_score=0.0,
+        max_offset_seconds=30.0,
+        max_framerate_deviation=0.01,
+    )
+    assert report["low_quality"] is True
+    assert len(report["reasons"]) == 3
+    assert report["metrics"]["score"] == pytest.approx(-1.0)
+    assert report["metrics"]["offset_seconds"] == pytest.approx(45.0)
+    assert report["metrics"]["framerate_scale_factor"] == pytest.approx(25.0 / 24.0)
+    assert report["metrics"]["framerate_deviation"] == pytest.approx(
+        abs(25.0 / 24.0 - 1.0)
+    )
+    assert report["thresholds"] == {
+        "min_score": 0.0,
+        "max_offset_seconds": 30.0,
+        "max_framerate_deviation": 0.01,
+    }
+    assert report["checks"]["score"]["passed"] is False
+    assert report["checks"]["offset_seconds"]["passed"] is False
+    assert report["checks"]["framerate_deviation"]["passed"] is False
+    assert report["checks"]["offset_seconds"]["value"] == pytest.approx(45.0)
+    assert report["checks"]["offset_seconds"]["threshold"] == 30.0
+
+
+def test_build_quality_report_clean_alignment_has_no_reasons():
+    report = build_quality_report(500.0, 3.0, 1.0, **_THRESHOLDS)
+    assert report["low_quality"] is False
+    assert report["reasons"] == []
+    json.dumps(report)  # must be JSON-serializable
+
+
+def test_build_quality_report_is_json_safe_with_numpy_inputs():
+    # the real aligner returns numpy scalars; the report must still serialize and
+    # expose native python types (numpy bool_/float64 are not JSON-serializable)
+    report = build_quality_report(
+        np.float64(-1.0),
+        np.float64(45.0),
+        np.float64(1.5),
+        min_score=0.0,
+        max_offset_seconds=30.0,
+        max_framerate_deviation=0.1,
+    )
+    json.dumps(report)
+    assert isinstance(report["metrics"]["score"], float)
+    assert isinstance(report["checks"]["score"]["passed"], bool)
+
+
+# ---- sidecar JSON written by try_sync ------------------------------------
+
+def _report_path_for(subtitle_path):
+    return subtitle_path.parent / (subtitle_path.name + ".quality.json")
+
+
+def test_try_sync_writes_structured_report_sidecar_single_input(tmp_path, monkeypatch):
+    ok, srtout = _run_try_sync(
+        tmp_path, monkeypatch, score=500.0, offset_seconds=300.0,
+        skip_sync_on_low_quality=True, max_offset_seconds=600,
+    )
+    assert ok is False
+    assert _first_start_seconds(srtout) == pytest.approx(10.0)  # original, unmodified
+    report_path = _report_path_for(srtout)
+    assert report_path.exists()
+    report = json.loads(report_path.read_text())
+    assert report["low_quality"] is True
+    assert any("offset" in reason for reason in report["reasons"])
+    assert report["metrics"]["offset_seconds"] == pytest.approx(300.0)
+    assert report["metrics"]["framerate_scale_factor"] == pytest.approx(1.0)
+    assert (
+        report["thresholds"]["max_offset_seconds"]
+        == DEFAULT_QUALITY_MAX_OFFSET_SECONDS
+    )
+    assert report["thresholds"]["min_score"] == DEFAULT_MIN_SCORE
+    assert report["checks"]["offset_seconds"]["passed"] is False
+    assert report["checks"]["offset_seconds"]["value"] == pytest.approx(300.0)
+    assert (
+        report["checks"]["offset_seconds"]["threshold"]
+        == DEFAULT_QUALITY_MAX_OFFSET_SECONDS
+    )
+    assert report["checks"]["score"]["passed"] is True
+    assert report["checks"]["framerate_deviation"]["passed"] is True
+
+
+def test_try_sync_writes_no_report_when_quality_acceptable(tmp_path, monkeypatch):
+    ok, srtout = _run_try_sync(
+        tmp_path, monkeypatch, score=500.0, offset_seconds=5.0,
+        skip_sync_on_low_quality=True,
+    )
+    assert ok is True
+    assert not _report_path_for(srtout).exists()
+
+
+def _run_try_sync_multi(
+    tmp_path, monkeypatch, srtins, *, score, offset_seconds, **arg_overrides
+):
+    args = ffsubsync.make_parser().parse_args(
+        ["ref.mkv", "-i", *[str(p) for p in srtins], "--overwrite-input"]
+    )
+    args.skip_infer_framerate_ratio = True
+    for k, v in arg_overrides.items():
+        setattr(args, k, v)
+    monkeypatch.setattr(
+        ffsubsync,
+        "MaxScoreAligner",
+        _fake_aligner(score, int(offset_seconds * SAMPLE_RATE)),
+    )
+    reference_pipe = types.SimpleNamespace(transform=lambda _: np.zeros(10))
+    result = {"retval": 0}
+    return ffsubsync.try_sync(args, reference_pipe, result)
+
+
+def test_try_sync_writes_one_report_per_input_for_multiple_inputs(
+    tmp_path, monkeypatch
+):
+    srtins = []
+    for name in ("a.srt", "b.srt"):
+        path = tmp_path / name
+        path.write_text(SRT)
+        srtins.append(path)
+    ok = _run_try_sync_multi(
+        tmp_path, monkeypatch, srtins, score=500.0, offset_seconds=300.0,
+        skip_sync_on_low_quality=True, max_offset_seconds=600,
+    )
+    assert ok is False
+    for path in srtins:
+        # --overwrite-input rewrites each input with its own original subtitles
+        assert _first_start_seconds(path) == pytest.approx(10.0)
+        report_path = _report_path_for(path)
+        assert report_path.exists()
+        report = json.loads(report_path.read_text())
+        assert report["low_quality"] is True
+        assert any("offset" in reason for reason in report["reasons"])
+        assert report["metrics"]["offset_seconds"] == pytest.approx(300.0)
+        assert (
+            report["thresholds"]["max_offset_seconds"]
+            == DEFAULT_QUALITY_MAX_OFFSET_SECONDS
+        )
+        assert report["checks"]["offset_seconds"]["passed"] is False
+        assert report["checks"]["score"]["passed"] is True
