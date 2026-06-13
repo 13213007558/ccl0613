@@ -113,7 +113,15 @@ class _ParallelRead(pipelines.ParallelTask):
                                           self.file_dependencies)
                 return True
 
-            sub_pipeline.final_node.commands.append(python.RunFunction(update_file_dependencies))
+            update_command = python.RunFunction(update_file_dependencies)
+            if sub_pipeline.final_node:
+                sub_pipeline.final_node.commands.append(update_command)
+            else:
+                # no commands_after were given, so there is no final node to attach to yet
+                sub_pipeline.add_final(pipelines.Task(
+                    id='update_file_dependencies',
+                    description='Updates the file dependencies after all files have been read',
+                    commands=[update_command]))
 
         chunk_size = math.ceil(len(files) / (2 * config.max_number_of_parallel_tasks()))
 
