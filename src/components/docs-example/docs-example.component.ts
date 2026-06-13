@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, signal } from '@angular/core';
 
 import packageJson from '../../../package.json';
 import { IconDirective } from '@coreui/icons-angular';
@@ -30,4 +30,40 @@ export class DocsExampleComponent {
     this.#changeDetectorRef.markForCheck();
     return `${docsUrl}${path}`;
   });
+
+  readonly copyState = signal<'idle' | 'copied' | 'error'>('idle');
+
+  readonly copyLabel = computed(() => {
+    switch (this.copyState()) {
+      case 'copied':
+        return 'Copied!';
+      case 'error':
+        return 'Copy failed';
+      default:
+        return 'Copy link';
+    }
+  });
+
+  readonly copyIcon = computed(() => (this.copyState() === 'copied' ? 'cilCheck' : 'cilShareBoxed'));
+
+  #resetTimer?: ReturnType<typeof setTimeout>;
+
+  async copyLink(): Promise<void> {
+    const link = this.href();
+    try {
+      if (!navigator?.clipboard?.writeText) {
+        throw new Error('Clipboard API is not available');
+      }
+      await navigator.clipboard.writeText(link);
+      this.#setCopyState('copied');
+    } catch {
+      this.#setCopyState('error');
+    }
+  }
+
+  #setCopyState(state: 'idle' | 'copied' | 'error'): void {
+    this.copyState.set(state);
+    clearTimeout(this.#resetTimer);
+    this.#resetTimer = setTimeout(() => this.copyState.set('idle'), 2000);
+  }
 }

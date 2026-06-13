@@ -11,6 +11,19 @@
       Code
     </a>
   </c-nav-item>
+  <c-nav-item>
+    <a
+      [routerLink]=""
+      [title]="copyLabel()"
+      [class.text-success]="copyState() === 'copied'"
+      [class.text-danger]="copyState() === 'error'"
+      (click)="copyLink()"
+      cNavLink
+    >
+      <svg cIcon class="me-2" [name]="copyIcon()"></svg>
+      {{ copyLabel() }}
+    </a>
+  </c-nav-item>
 </c-nav>
 <div class="tab-content rounded-bottom">
   <div class="tab-pane active show p-3 preview fade">
