@@ -17,6 +17,56 @@ import "./components/image-resize";
 
 Alpine.plugin(persist);
 window.Alpine = Alpine;
+
+// Theme: single source of truth for light / dark / system.
+// Reuses the legacy `darkMode` localStorage key and migrates old boolean values.
+const THEME_KEY = "darkMode";
+
+const normalizeTheme = (raw) => {
+  if (raw === "light" || raw === "dark" || raw === "system") return raw;
+  if (raw === "true") return "dark"; // legacy boolean
+  if (raw === "false") return "light"; // legacy boolean
+  return "system"; // default for new visitors
+};
+
+Alpine.store("theme", {
+  preference: "system",
+  systemDark: false,
+
+  init() {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    this.systemDark = media.matches;
+    this.preference = normalizeTheme(localStorage.getItem(THEME_KEY));
+
+    // OS theme changes only affect the resolved value while in "system" mode.
+    media.addEventListener("change", (e) => {
+      this.systemDark = e.matches;
+    });
+
+    // Cross-tab / multi-page sync: `storage` fires in the other documents.
+    window.addEventListener("storage", (e) => {
+      if (e.key === THEME_KEY) this.preference = normalizeTheme(e.newValue);
+    });
+  },
+
+  get isDark() {
+    return (
+      this.preference === "dark" ||
+      (this.preference === "system" && this.systemDark)
+    );
+  },
+
+  set(value) {
+    this.preference = value;
+    localStorage.setItem(THEME_KEY, value);
+  },
+
+  cycle() {
+    const order = ["light", "dark", "system"];
+    this.set(order[(order.indexOf(this.preference) + 1) % order.length]);
+  },
+});
+
 Alpine.start();
 
 // Init flatpickr
