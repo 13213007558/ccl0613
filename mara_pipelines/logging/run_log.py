@@ -174,12 +174,14 @@ WHERE run_id={"%s"} AND node_path={"%s"}
 RETURNING node_run_id''', (event.end_time, event.succeeded, self.run_id, event.node_path))
                 node_run_id = cursor.fetchone()[0]
 
-                cursor.execute('''
+                node_output = (self.node_output or {}).get(tuple(event.node_path))
+                if node_output:
+                    cursor.execute('''
 INSERT INTO data_integration_node_output (node_run_id, timestamp, message, format, is_error)
 VALUES ''' + ','.join([cursor.mogrify('(%s,%s,%s,%s,%s)', (node_run_id, output_event.timestamp, output_event.message,
                                                            output_event.format, output_event.is_error))
                       .decode('utf-8')
-                       for output_event in self.node_output.get(tuple(event.node_path))]))
+                       for output_event in node_output]))
 
         elif isinstance(event, pipeline_events.RunFinished):
             with mara_db.dbs.cursor_context('mara') as cursor:
