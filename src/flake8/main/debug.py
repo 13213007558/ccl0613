@@ -22,6 +22,20 @@ def information(version: str, plugins: Plugins) -> dict[str, Any]:
             {"plugin": plugin, "version": version}
             for plugin, version in versions
         ],
+        "plugin_parameters": [
+            # ``loaded.parameters`` was parsed from the plugin signature when
+            # the plugin was loaded -- it maps each requested flake8 parameter
+            # to whether it is required.  Reuse it here so the report never
+            # has to execute a plugin.
+            {
+                "plugin": loaded.display_name,
+                "parameters": loaded.parameters,
+            }
+            for loaded in sorted(
+                plugins.all_plugins(),
+                key=lambda p: p.display_name,
+            )
+        ],
         "platform": {
             "python_implementation": platform.python_implementation(),
             "python_version": platform.python_version(),

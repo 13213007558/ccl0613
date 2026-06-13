@@ -1048,6 +1048,15 @@ Options and their Descriptions
             "python_version": "2.7.12",
             "system": "Darwin"
           },
+          "plugin_parameters": [
+            {
+              "parameters": {
+                "filename": true,
+                "tree": true
+              },
+              "plugin": "mccabe[C90]"
+            }
+          ],
           "plugins": [
             {
               "plugin": "mccabe",
@@ -1064,6 +1073,12 @@ Options and their Descriptions
           ],
           "version": "3.1.0.dev0"
         }
+
+    The ``plugin_parameters`` section lists, for each loaded plugin, the
+    flake8 parameters its signature requested -- mapping each parameter to
+    whether it is required (``true``) or optional (``false``).  It is built
+    from the signatures parsed when the plugins were loaded, so no plugin is
+    executed to produce the report.
 
     This **can not** be specified in config files.
 
