@@ -485,6 +485,55 @@ class APIObject:
                 ) from e
             raise e
 
+    async def apply(self, field_manager: str = "kr8s", *, force: bool = False) -> None:
+        """Apply this object to Kubernetes using server-side apply.
+
+        Performs a `server-side apply
+        <https://kubernetes.io/docs/reference/using-api/server-side-apply/>`_ of this
+        object. The resource is created if it doesn't exist and otherwise the fields
+        managed by ``field_manager`` are updated to match this object. The full object
+        is sent as the desired state, so there is no need to construct a PATCH body or
+        set any headers by hand.
+
+        Args:
+            field_manager:
+                The name to record as the manager of the applied fields. Defaults to
+                ``"kr8s"``. Distinct controllers should pass a unique value to avoid
+                clashing over the ownership of fields.
+            force:
+                Take ownership of any fields that are currently managed by a different
+                field manager instead of raising a conflict error. Defaults to ``False``.
+
+        Example:
+            >>> from kr8s.objects import Deployment
+            >>> deployment = Deployment({...})
+            >>> # Create or update the Deployment, managing fields as "my-controller"
+            >>> deployment.apply(field_manager="my-controller")
+
+            >>> # Take ownership of any conflicting fields
+            >>> deployment.apply(field_manager="my-controller", force=True)
+        """
+        await self.async_apply(field_manager=field_manager, force=force)
+
+    async def async_apply(
+        self, field_manager: str = "kr8s", *, force: bool = False
+    ) -> None:
+        """Apply this object to Kubernetes using server-side apply."""
+        params: dict[str, str] = {"fieldManager": field_manager}
+        if force:
+            params["force"] = "true"
+        assert self.api
+        async with self.api.call_api(
+            "PATCH",
+            version=self.version,
+            url=f"{self.endpoint}/{self.name}",
+            namespace=self.namespace,
+            content=json.dumps(self.raw_template),
+            headers={"Content-Type": "application/apply-patch+yaml"},
+            params=params,
+        ) as resp:
+            self.raw = resp.json()
+
     async def scale(self, replicas: int | None = None) -> None:
         """Scale this object in Kubernetes."""
         return await self.async_scale(replicas=replicas)
@@ -983,6 +1032,11 @@ class APIObjectSyncMixin(APIObject):
 
     def patch(self, patch, *, subresource=None, type=None) -> None:  # type: ignore[override]
         return as_sync_func(self.async_patch)(patch, subresource=subresource, type=type)
+
+    def apply(  # type: ignore[override]
+        self, field_manager: str = "kr8s", *, force: bool = False
+    ) -> None:
+        return as_sync_func(self.async_apply)(field_manager, force=force)
 
     def scale(self, replicas=None) -> None:  # type: ignore[override]
         return as_sync_func(self.async_scale)(replicas=replicas)

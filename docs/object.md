@@ -110,6 +110,36 @@ await pod.delete()
 
 `````
 
+### Server-side apply
+
+You can also [server-side apply](https://kubernetes.io/docs/reference/using-api/server-side-apply/) an object with {py:func}`.apply() <kr8s.objects.APIObject.apply()>`. This creates the resource if it doesn't exist and otherwise updates the fields you manage, all without constructing a PATCH body or setting any headers yourself. Pass a `field_manager` to identify the owner of the applied fields, and set `force=True` to take ownership of fields that are currently managed by someone else.
+
+`````{tab-set}
+
+````{tab-item} Sync
+:sync: sync
+```python
+# Create or update the Pod, managing fields as "my-controller"
+pod.apply(field_manager="my-controller")
+
+# Take ownership of any conflicting fields
+pod.apply(field_manager="my-controller", force=True)
+```
+````
+
+````{tab-item} Async
+:sync: async
+```python
+# Create or update the Pod, managing fields as "my-controller"
+await pod.apply(field_manager="my-controller")
+
+# Take ownership of any conflicting fields
+await pod.apply(field_manager="my-controller", force=True)
+```
+````
+
+`````
+
 Some objects also have additional methods that are unique to them. For example {py:class}`Pod <kr8s.objects.Pod>` has {py:func}`.logs() <kr8s.objects.Pod.logs()>`, {py:func}`.ready() <kr8s.objects.Pod.ready()>` and {py:func}`.exec() <kr8s.objects.Pod.exec()>`.
 
 `````{tab-set}

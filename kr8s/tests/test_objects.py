@@ -16,7 +16,7 @@ import yaml
 
 import kr8s
 from kr8s._async_utils import anext
-from kr8s._exceptions import NotFoundError
+from kr8s._exceptions import NotFoundError, ServerError
 from kr8s._exec import CompletedExec, ExecError
 from kr8s.asyncio.objects import (
     APIObject,
@@ -610,6 +610,50 @@ async def test_patch_pod_json(example_pod_spec):
     )
     assert set(pod.labels) == {"patched"}
     await pod.delete()
+
+
+async def test_apply_pod(example_pod_spec):
+    pod = await Pod(example_pod_spec)
+    assert not await pod.exists()
+    # Apply creates the object if it doesn't exist
+    await pod.apply(field_manager="kr8s-test")
+    assert await pod.exists()
+    assert "patched" not in pod.labels
+    # Applying again updates the fields we manage
+    pod.raw["metadata"]["labels"]["patched"] = "true"
+    await pod.apply(field_manager="kr8s-test")
+    assert pod.labels["patched"] == "true"
+    await pod.delete()
+
+
+def test_apply_pod_sync(example_pod_spec):
+    pod = SyncPod(example_pod_spec)
+    assert not pod.exists()
+    # Apply creates the object if it doesn't exist
+    pod.apply(field_manager="kr8s-test")
+    assert pod.exists()
+    assert "patched" not in pod.labels
+    # Applying again updates the fields we manage
+    pod.raw["metadata"]["labels"]["patched"] = "true"
+    pod.apply(field_manager="kr8s-test")
+    assert pod.labels["patched"] == "true"
+    pod.delete()
+
+
+async def test_apply_pod_force_conflict(example_pod_spec):
+    pod_a = await Pod(example_pod_spec)
+    pod_a.raw["metadata"]["labels"]["owner"] = "a"
+    await pod_a.apply(field_manager="manager-a")
+
+    pod_b = await Pod(copy.deepcopy(example_pod_spec))
+    pod_b.raw["metadata"]["labels"]["owner"] = "b"
+    # manager-b cannot change a field owned by manager-a without forcing
+    with pytest.raises(ServerError):
+        await pod_b.apply(field_manager="manager-b")
+    # Forcing takes ownership of the conflicting field
+    await pod_b.apply(field_manager="manager-b", force=True)
+    assert pod_b.labels["owner"] == "b"
+    await pod_b.delete()
 
 
 async def test_all_v1_objects_represented():
