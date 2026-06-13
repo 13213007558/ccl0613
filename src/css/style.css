@@ -5,6 +5,10 @@ layer(base);
 
 @custom-variant dark (&:is(.dark *));
 
+[x-cloak] {
+  display: none !important;
+}
+
 @theme {
   --font-*: initial;
   --font-outfit: Outfit, sans-serif;
