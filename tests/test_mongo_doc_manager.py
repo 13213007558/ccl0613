@@ -19,6 +19,8 @@ import sys
 
 sys.path[0:0] = [""]  # noqa
 
+from gridfs import GridFS
+
 from mongo_connector.namespace_config import NamespaceConfig
 from mongo_connector.command_helper import CommandHelper
 from mongo_connector.doc_managers.mongo_doc_manager import DocManager
@@ -174,6 +176,89 @@ class TestMongoDocManager(MongoTestCase):
         self.choosy_docman.remove(docc["_id"], *TESTARGS)
         res = list(self._search())
         self.assertEqual(len(res), 0)
+
+    def test_remove_cross_namespace(self):
+        """Removing a document from one namespace must not delete the meta
+        record of a document with the same _id in a different namespace
+        (regression test for single-meta-collection mode).
+        """
+        ns1 = "test.test"
+        ns2 = "test.test2"
+        doc_id = "same_id"
+
+        # Upsert documents with the same _id into two namespaces.
+        self.choosy_docman.upsert({"_id": doc_id, "name": "ns1"}, ns1, 1)
+        self.choosy_docman.upsert({"_id": doc_id, "name": "ns2"}, ns2, 2)
+
+        # Both meta records must exist.
+        meta_coll = self.choosy_docman.meta_database[
+            self.choosy_docman._get_meta_collection(ns1)
+        ]
+        self.assertEqual(meta_coll.count_documents({self.id_field: doc_id}), 2)
+
+        # Remove only from ns2.
+        self.choosy_docman.remove(doc_id, ns2, 3)
+
+        # ns1 meta record and data document must still be present.
+        self.assertEqual(meta_coll.count_documents({self.id_field: doc_id}), 1)
+        remaining = meta_coll.find_one({self.id_field: doc_id})
+        self.assertEqual(remaining["ns"], ns1)
+
+        db1, coll1 = ns1.split(".", 1)
+        self.assertIsNotNone(
+            self.choosy_docman.mongo[db1][coll1].find_one({"_id": doc_id})
+        )
+
+        # ns2 data document must be gone.
+        db2, coll2 = ns2.split(".", 1)
+        self.assertIsNone(
+            self.choosy_docman.mongo[db2][coll2].find_one({"_id": doc_id})
+        )
+
+    def test_remove_file_cross_namespace(self):
+        """Removing a GridFS file from one namespace must not delete the meta
+        record (or file) of a GridFS file with the same _id in a different
+        namespace (regression test for single-meta-collection mode).
+        """
+        # Drop database so mongo_doc's client refreshes its index cache.
+        self.choosy_docman.mongo.drop_database("test")
+
+        ns1 = "test.test"
+        ns2 = "test.test2"
+        test_data = b"cross namespace gridfs data"
+        docc = {
+            "_id": "same_file_id",
+            "filename": "test_filename",
+            "upload_date": 5,
+            "md5": "test_md5",
+        }
+
+        # Insert the same file _id into two namespaces.
+        self.choosy_docman.insert_file(MockGridFSFile(docc, test_data), ns1, 1)
+        # Reset read position for reuse.
+        self.choosy_docman.insert_file(MockGridFSFile(docc, test_data), ns2, 2)
+
+        meta_coll = self.choosy_docman.meta_database[
+            self.choosy_docman._get_meta_collection(ns1)
+        ]
+        self.assertEqual(
+            meta_coll.count_documents({self.id_field: docc["_id"]}), 2
+        )
+
+        # Remove only from ns2.
+        self.choosy_docman.remove(docc["_id"], ns2, 3)
+
+        # ns1 meta record must still be present and carry a gridfs_id.
+        self.assertEqual(
+            meta_coll.count_documents({self.id_field: docc["_id"]}), 1
+        )
+        remaining = meta_coll.find_one({self.id_field: docc["_id"]})
+        self.assertEqual(remaining["ns"], ns1)
+        self.assertIn("gridfs_id", remaining)
+
+        # ns1 GridFS file must still be readable.
+        fs1 = GridFS(self.choosy_docman.mongo["test"], "test")
+        self.assertTrue(fs1.exists(remaining["gridfs_id"]))
 
     def test_search(self):
         """Query Mongo for docs in a timestamp range.
