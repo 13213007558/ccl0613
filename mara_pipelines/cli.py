@@ -2,9 +2,23 @@
 
 import click
 import sys
-from typing import Set
+from typing import List, Optional, Set
 
 from . import config, pipelines
+
+
+def _parse_id_list(value: Optional[str]) -> List[str]:
+    """Parse a comma-separated CLI argument (e.g. --path or --nodes) into a clean
+    list of node ids.
+
+    Whitespace around each id is stripped and empty entries (which result from
+    duplicate, leading or trailing commas, or from an empty value) are dropped.
+    Node ids may only contain lowercase letters, digits and "_", so stripping
+    whitespace can never discard an otherwise valid id.
+    """
+    if not value:
+        return []
+    return [token.strip() for token in value.split(',') if token.strip()]
 
 
 def run_pipeline(pipeline: pipelines.Pipeline, nodes: Set[pipelines.Node] = None,
@@ -77,7 +91,7 @@ def run(path, nodes, with_upstreams, disable_colors: bool = False):
     """Runs a pipeline or a sub-set of its nodes"""
 
     # the pipeline to run
-    path = path.split(',')
+    path = _parse_id_list(path)
     pipeline, found = pipelines.find_node(path)
     if not found:
         print(f'Pipeline {path} not found', file=sys.stderr)
@@ -88,7 +102,7 @@ def run(path, nodes, with_upstreams, disable_colors: bool = False):
 
     # a list of nodes to run selectively in the pipeline
     _nodes = set()
-    for id in (nodes.split(',') if nodes else []):
+    for id in _parse_id_list(nodes):
         node = pipeline.nodes.get(id)
         if not node:
             print(f'Node "{id}" not found in pipeline {path}', file=sys.stderr)
@@ -145,7 +159,7 @@ def reset_incremental_processing(path):
     """Reset status of incremental processing for a node"""
     from .incremental_processing import reset
 
-    path = path.split(',') if path else []
+    path = _parse_id_list(path)
     node, found = pipelines.find_node(path)
     if not found:
         print(f'Node {path} not found', file=sys.stderr)
