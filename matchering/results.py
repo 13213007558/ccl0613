@@ -44,3 +44,25 @@ def pcm16(file: str) -> Result:
 
 def pcm24(file: str) -> Result:
     return Result(file, "PCM_24")
+
+
+def common_results(
+    file16: str = "master_16bit.wav",
+    file24: str = "master_24bit_no_limiter.wav",
+    file32: str = "master_32bit_float_no_limiter.wav",
+) -> list:
+    """Return the three most common deliverables as a ready-to-use results list.
+
+    The returned list can be passed straight to ``matchering.process`` via its
+    ``results`` argument. The bundle contains:
+
+    - ``file16``: 16-bit WAV main master (limiter on, normalized).
+    - ``file24``: 24-bit output, normalized, without the limiter.
+    - ``file32``: 32-bit float output, non-normalized, without the limiter
+      (may exceed 0 dB - feed it to an external/VST limiter).
+    """
+    return [
+        pcm16(file16),
+        Result(file24, "PCM_24", use_limiter=False, normalize=True),
+        Result(file32, "FLOAT", use_limiter=False, normalize=False),
+    ]
