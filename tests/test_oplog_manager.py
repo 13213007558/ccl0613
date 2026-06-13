@@ -198,6 +198,66 @@ class TestOplogManager(unittest.TestCase):
         conn.close()
         repl_set.stop()
 
+    def test_batch_size_one_checkpoints_every_entry(self):
+        """Regression test for --batch-size 1.
+
+        With batch_size=1 the OplogThread must commit a checkpoint after
+        every oplog entry, not just the final entry of a cursor pass. The
+        previous condition ``n % self.batch_size == 1`` never fired for
+        batch_size=1 (n % 1 is always 0), so intermediate progress was lost.
+        """
+        repl_set = ReplicaSetSingle().start()
+        conn = repl_set.client()
+        opman = OplogThread(
+            primary_client=conn,
+            doc_managers=(DocManager(),),
+            oplog_progress_dict=LockingDict(),
+            namespace_config=NamespaceConfig(namespace_set=["test.test"]),
+            batch_size=1,
+        )
+
+        # Record every checkpoint the thread commits while still performing
+        # the real update.
+        committed_checkpoints = []
+        original_update_checkpoint = opman.update_checkpoint
+
+        def record_checkpoint(checkpoint):
+            if checkpoint is not None:
+                committed_checkpoints.append(checkpoint)
+            return original_update_checkpoint(checkpoint)
+
+        opman.update_checkpoint = record_checkpoint
+        opman.start()
+
+        try:
+            # Bulk insert so the entries are available to a single cursor
+            # pass. With batch_size=1 every entry must produce its own
+            # checkpoint regardless of how the pass is chunked.
+            num_docs = 20
+            conn["test"]["test"].insert_many([{"i": i} for i in range(num_docs)])
+
+            # The oplog timestamps for the documents we just inserted.
+            inserted_timestamps = set(
+                entry["ts"]
+                for entry in conn["local"]["oplog.rs"].find(
+                    {"op": "i", "ns": "test.test"}
+                )
+            )
+            self.assertEqual(len(inserted_timestamps), num_docs)
+
+            # Every inserted entry's timestamp must eventually be committed as
+            # a checkpoint. With the batch_size=1 bug only the last entry in
+            # each cursor pass was checkpointed, so the intermediate
+            # timestamps would never appear here.
+            assert_soon(
+                lambda: inserted_timestamps.issubset(set(committed_checkpoints)),
+                "OplogThread with batch_size=1 did not checkpoint every entry.",
+            )
+        finally:
+            opman.join()
+            conn.close()
+            repl_set.stop()
+
     def test_dump_collection_with_error(self):
         """Test the dump_collection method with invalid documents.
 

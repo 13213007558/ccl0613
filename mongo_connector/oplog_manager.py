@@ -326,9 +326,13 @@ class OplogThread(threading.Thread):
 
                         last_ts = entry["ts"]
 
-                        # update timestamp per batch size
-                        # n % -1 (default for self.batch_size) == 0 for all n
-                        if n % self.batch_size == 1:
+                        # Update the checkpoint after every batch_size entries.
+                        # batch_size == -1 (the default) disables periodic
+                        # checkpointing within a cursor pass; the checkpoint is
+                        # then only committed once the cursor is exhausted.
+                        # batch_size == 1 commits after every entry. n is the
+                        # zero-based index of the entry within this cursor pass.
+                        if self.batch_size > 0 and (n + 1) % self.batch_size == 0:
                             self.update_checkpoint(last_ts)
                             last_ts = None
 
