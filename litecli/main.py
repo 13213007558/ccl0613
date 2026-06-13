@@ -525,12 +525,17 @@ class LiteCli(object):
                 res = sqlexecute.run(text)
                 # Set query attribute dynamically on formatter
                 setattr(self.formatter, "query", text)
-                successful = True
                 special.unset_once_if_written()
                 # Keep track of whether or not the query is mutating. In case
                 # of a multi-statement query, the overall query is considered
                 # mutating if any one of the component statements is mutating
                 mutating = output_res(res, start)
+                # sqlexecute.run() is a generator; its statements execute only
+                # as output_res() consumes it above. Mark success here, after
+                # all statements have run, so a later failure (e.g. one
+                # statement in a file run via .read) isn't recorded as
+                # successful.
+                successful = True
                 special.unset_pipe_once_if_written()
             except EOFError as e:
                 raise e

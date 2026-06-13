@@ -3,6 +3,7 @@
 ### Bug Fixes
 
 - Expand `~` in configured log file paths before opening the log.
+- Record a `.read` run as unsuccessful in history when a later statement in the file fails after an earlier one succeeded.
 
 ### Internal
 

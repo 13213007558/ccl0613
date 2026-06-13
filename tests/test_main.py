@@ -4,6 +4,7 @@ import shutil
 from collections import namedtuple
 from datetime import datetime
 from textwrap import dedent
+from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
@@ -390,3 +391,68 @@ def test_file_uri(tmp_path, uri, expected_dbname):
     lc.connect(uri)
 
     assert lc.get_prompt(r"\d") == expected_dbname.format(tmp_path=tmp_path)
+
+
+def _run_commands_in_cli(monkeypatch, db_path, commands):
+    """Drive ``LiteCli.run_cli`` feeding ``commands`` one per prompt, then EOF.
+
+    The real ``PromptSession`` is replaced with a fake that returns the queued
+    commands and raises ``EOFError`` once they are exhausted (which is how the
+    REPL loop is meant to terminate). Returns the ``LiteCli`` instance so its
+    ``query_history`` can be inspected.
+    """
+    lc = LiteCli(liteclirc=default_config_file, warn=False)
+    lc.connect(str(db_path))
+
+    # The completion refresher would otherwise spawn a background thread that
+    # races on the freshly created database and is irrelevant to these tests.
+    monkeypatch.setattr(lc, "refresh_completions", lambda *args, **kwargs: None)
+
+    Size = namedtuple("Size", "rows columns")
+
+    class FakePromptSession:
+        def __init__(self, *args, **kwargs):
+            self._inputs = iter(commands)
+            self.app = SimpleNamespace(invalidate=lambda: None)
+            self.output = SimpleNamespace(get_size=lambda: Size(rows=24, columns=80))
+
+        def prompt(self, *args, **kwargs):
+            try:
+                return next(self._inputs)
+            except StopIteration:
+                raise EOFError
+
+    monkeypatch.setattr("litecli.main.PromptSession", FakePromptSession)
+
+    lc.run_cli()
+    return lc
+
+
+@dbtest
+def test_read_command_records_failure_for_partial_multistatement_file(monkeypatch, tmp_path):
+    """Regression: ``.read`` of a file whose later statement fails must be
+    recorded as unsuccessful in the interactive history, even though earlier
+    statements succeeded. The success flag used to be set before the lazily
+    executed statements actually ran."""
+    sql_file = tmp_path / "multi.sql"
+    sql_file.write_text("CREATE TABLE read_ok (a);\nSELECT * FROM read_missing_table;\n")
+
+    lc = _run_commands_in_cli(monkeypatch, tmp_path / "reg.db", [".read {}".format(sql_file)])
+
+    read_queries = [q for q in lc.query_history if q.query.strip().startswith(".read")]
+    assert len(read_queries) == 1
+    assert read_queries[0].successful is False
+
+
+@dbtest
+def test_read_command_records_success_for_valid_multistatement_file(monkeypatch, tmp_path):
+    """A ``.read`` of a multi-statement file where every statement succeeds is
+    still recorded as successful (guards the fix from over-correcting)."""
+    sql_file = tmp_path / "multi_ok.sql"
+    sql_file.write_text("CREATE TABLE read_ok (a);\nINSERT INTO read_ok VALUES (1);\n")
+
+    lc = _run_commands_in_cli(monkeypatch, tmp_path / "reg_ok.db", [".read {}".format(sql_file)])
+
+    read_queries = [q for q in lc.query_history if q.query.strip().startswith(".read")]
+    assert len(read_queries) == 1
+    assert read_queries[0].successful is True
