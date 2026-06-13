@@ -28,6 +28,7 @@ document.addEventListener("DOMContentLoaded", function () {
     const getModalEndDateEl = document.querySelector("#event-end-date");
     const getModalAddBtnEl = document.querySelector(".btn-add-event");
     const getModalUpdateBtnEl = document.querySelector(".btn-update-event");
+    const getModalDeleteBtnEl = document.querySelector(".btn-delete-event");
     const calendarsEvents = {
       Danger: "danger",
       Success: "success",
@@ -115,6 +116,49 @@ document.addEventListener("DOMContentLoaded", function () {
     ];
 
     /*=====================*/
+    // Local Persistence (localStorage)
+    /*=====================*/
+    const STORAGE_KEY = "tailadmin-calendar-events";
+
+    // Read previously saved events; returns null when none/invalid so we can
+    // fall back to the default example events.
+    const loadStoredEvents = () => {
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed)) {
+            return parsed;
+          }
+        }
+      } catch (error) {
+        console.warn("Unable to read stored calendar events:", error);
+      }
+      return null;
+    };
+
+    // Persist the current calendar state so events survive a page refresh.
+    const saveEvents = () => {
+      try {
+        const data = calendar.getEvents().map((event) => ({
+          id: event.id,
+          groupId: event.groupId || undefined,
+          title: event.title,
+          start: event.startStr,
+          end: event.endStr || undefined,
+          allDay: event.allDay,
+          extendedProps: { calendar: event.extendedProps.calendar },
+        }));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch (error) {
+        console.warn("Unable to save calendar events:", error);
+      }
+    };
+
+    // Use persisted events when available, otherwise seed with the defaults.
+    const initialEvents = loadStoredEvents() || calendarEventsList;
+
+    /*=====================*/
     // Modal Functions
     /*=====================*/
     const openModal = () => {
@@ -142,6 +186,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       getModalAddBtnEl.style.display = "flex";
       getModalUpdateBtnEl.style.display = "none";
+      getModalDeleteBtnEl.style.display = "none";
       openModal();
       getModalStartDateEl.value = info.startStr;
       getModalEndDateEl.value = info.endStr || info.startStr;
@@ -160,6 +205,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
       getModalAddBtnEl.style.display = "flex";
       getModalUpdateBtnEl.style.display = "none";
+      getModalDeleteBtnEl.style.display = "none";
       openModal();
       getModalStartDateEl.value = combineDate;
     };
@@ -189,8 +235,10 @@ document.addEventListener("DOMContentLoaded", function () {
           getModalCheckedRadioBtnEl.checked = true;
         }
         getModalUpdateBtnEl.dataset.fcEventPublicId = getModalEventId;
+        getModalDeleteBtnEl.dataset.fcEventPublicId = getModalEventId;
         getModalAddBtnEl.style.display = "none";
         getModalUpdateBtnEl.style.display = "block";
+        getModalDeleteBtnEl.style.display = "block";
         openModal();
       }
     };
@@ -204,7 +252,7 @@ document.addEventListener("DOMContentLoaded", function () {
       initialView: "dayGridMonth",
       initialDate: `${newDate.getFullYear()}-${getDynamicMonth()}-07`,
       headerToolbar: calendarHeaderToolbar,
-      events: calendarEventsList,
+      events: initialEvents,
       select: calendarSelect,
       eventClick: calendarEventClick,
       dateClick: calendarAddEvent,
@@ -242,6 +290,7 @@ document.addEventListener("DOMContentLoaded", function () {
       getEvent.setProp("title", getTitleUpdatedValue);
       getEvent.setDates(setModalStartDateValue, setModalEndDateValue);
       getEvent.setExtendedProp("calendar", getModalUpdatedCheckedRadioBtnValue);
+      saveEvents();
       closeModal();
     });
 
@@ -268,6 +317,21 @@ document.addEventListener("DOMContentLoaded", function () {
         allDay: true,
         extendedProps: { calendar: getModalCheckedRadioBtnValue },
       });
+      saveEvents();
+      closeModal();
+    });
+
+    /*=====================*/
+    // Delete Calender Event
+    /*=====================*/
+    getModalDeleteBtnEl.addEventListener("click", () => {
+      const getPublicID = getModalDeleteBtnEl.dataset.fcEventPublicId;
+      const getEvent = calendar.getEventById(getPublicID);
+
+      if (getEvent) {
+        getEvent.remove();
+        saveEvents();
+      }
       closeModal();
     });
 
