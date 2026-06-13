@@ -104,6 +104,8 @@ Index of Options
 
 - :option:`flake8 --bug-report`
 
+- :option:`flake8 --explain-per-file-ignores`
+
 - :option:`flake8 --max-complexity`
 
 
@@ -1064,6 +1066,27 @@ Options and their Descriptions
           ],
           "version": "3.1.0.dev0"
         }
+
+    This **can not** be specified in config files.
+
+
+.. option:: --explain-per-file-ignores=<filename>
+
+    :ref:`Go back to index <top>`
+
+    Explain which :option:`--per-file-ignores` rules match ``<filename>`` and
+    which ignore codes are ultimately applied to it, then exit without running
+    any checks.
+
+    Because a file may match several patterns but |Flake8| applies only the
+    codes from the single longest-matching pattern, this is useful for
+    understanding why a file ends up with the ignore codes it does.
+
+    Command-line usage:
+
+    .. prompt:: bash
+
+        flake8 --explain-per-file-ignores src/api/views.py
 
     This **can not** be specified in config files.
 

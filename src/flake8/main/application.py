@@ -169,6 +169,15 @@ class Application:
             print(json.dumps(info, indent=2, sort_keys=True))
             raise SystemExit(0)
 
+        if self.options.explain_per_file_ignores is not None:
+            print(
+                debug.explain_per_file_ignores(
+                    self.options.explain_per_file_ignores,
+                    self.options.per_file_ignores,
+                ),
+            )
+            raise SystemExit(0)
+
         self.make_formatter()
         self.make_guide()
         self.make_file_checker_manager(argv)

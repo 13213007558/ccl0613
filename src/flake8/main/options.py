@@ -135,6 +135,7 @@ def register_default_options(option_manager: OptionManager) -> None:
     - ``--tee``
     - ``--benchmark``
     - ``--bug-report``
+    - ``--explain-per-file-ignores``
     """
     add_option = option_manager.add_option
 
@@ -393,4 +394,13 @@ def register_default_options(option_manager: OptionManager) -> None:
         "--bug-report",
         action="store_true",
         help="Print information necessary when preparing a bug report",
+    )
+
+    add_option(
+        "--explain-per-file-ignores",
+        metavar="FILENAME",
+        default=None,
+        help="Explain which `per-file-ignores` rules match the given FILENAME "
+        "and which ignore codes are ultimately applied to it, then exit. "
+        "Does not run any checks.",
     )

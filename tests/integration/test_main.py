@@ -204,6 +204,27 @@ def test_bug_report_successful(capsys):
     assert err == ""
 
 
+def test_explain_per_file_ignores_successful(capsys):
+    """--explain-per-file-ignores prints the resolved rules and exits 0."""
+    with pytest.raises(SystemExit) as excinfo:
+        cli.main(
+            [
+                "--isolated",
+                "--per-file-ignores",
+                "src/*:F401 src/api/*:E501,F401",
+                "--explain-per-file-ignores",
+                "src/api/views.py",
+            ],
+        )
+    assert excinfo.value.args[0] == 0
+    out, err = capsys.readouterr()
+    assert "per-file-ignores for: src/api/views.py" in out
+    # the longest matching pattern wins and is the one marked/applied
+    assert "  * src/api/*:" in out
+    assert "Final extended ignore codes: E501, F401" in out
+    assert err == ""
+
+
 def test_benchmark_successful(tmp_path, capsys):
     """Test that --benchmark does not crash."""
     fname = tmp_path.joinpath("t.py")

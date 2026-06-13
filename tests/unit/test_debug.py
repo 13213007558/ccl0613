@@ -48,3 +48,36 @@ def test_debug_information():
             "system": mock.ANY,
         },
     }
+
+
+def test_explain_per_file_ignores_not_configured():
+    out = debug.explain_per_file_ignores("foo.py", "")
+    assert "No `per-file-ignores` rules are configured." in out
+
+
+def test_explain_per_file_ignores_no_match():
+    out = debug.explain_per_file_ignores("foo.py", "tests/*:E501")
+    assert "No configured `per-file-ignores` rules match this file." in out
+    assert "Final extended ignore codes: (none)" in out
+
+
+def test_explain_per_file_ignores_single_match():
+    out = debug.explain_per_file_ignores("foo.py", "*.py:E501,F401")
+    assert "* *.py:" in out
+    assert "Final extended ignore codes: E501, F401" in out
+
+
+def test_explain_per_file_ignores_longest_pattern_wins():
+    # both patterns match foo.py, but only the longest one's codes apply
+    out = debug.explain_per_file_ignores(
+        "foo.py", "*.py:F401 foo.py:E501,W503",
+    )
+    lines = out.splitlines()
+
+    winner = next(line for line in lines if "foo.py:" in line)
+    assert winner.startswith("  * ")
+
+    shadowed = next(line for line in lines if "*.py:" in line)
+    assert shadowed.startswith("    ")
+
+    assert "Final extended ignore codes: E501, W503" in out
