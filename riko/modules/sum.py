@@ -31,6 +31,24 @@ DEFAULTS = {"sum_key": "content", "group_key": None}
 logger = gogo.Gogo(__name__, monolog=True).logger
 
 
+def _gen_nums(group, key):
+    """Yields the Decimal value of `key` for each item in `group`, skipping
+    null-ish values so that real-world CSV/JSON data doesn't break the sum.
+
+    A value is treated as null (and skipped) when the key is missing, the
+    value is None, or the value is an empty/whitespace-only string. Other
+    values are coerced with Decimal, preserving its precision and surfacing
+    genuinely invalid (non-empty, non-numeric) data as before.
+    """
+    for item in group:
+        value = item.get(key)
+
+        if value is None or (isinstance(value, str) and not value.strip()):
+            continue
+
+        yield Decimal(value)
+
+
 def parser(stream, objconf, tuples, **kwargs):
     """Parses the pipe content
 
@@ -75,7 +93,7 @@ def parser(stream, objconf, tuples, **kwargs):
         >>> next(summed) == {'two': Decimal('2')}
         True
     """
-    _sum = lambda group: sum(Decimal(g[objconf.sum_key]) for g in group)
+    _sum = lambda group: sum(_gen_nums(group, objconf.sum_key), Decimal(0))
 
     if objconf.group_key:
         keyfunc = itemgetter(objconf.group_key)
@@ -172,6 +190,26 @@ def pipe(*args, **kwargs):
         >>> next(summed) == {'one': Decimal('3')}
         True
         >>> next(summed) == {'two': Decimal('2')}
+        True
+        >>> # mixed valid numbers and null-ish values (empty, None, missing)
+        >>> stream = [
+        ...     {'content': 2},
+        ...     {'content': ''},
+        ...     {'content': None},
+        ...     {'foo': 'bar'},
+        ...     {'content': '3'}]
+        >>> next(pipe(stream)) == {'sum': Decimal('5')}
+        True
+        >>> stream = [
+        ...     {'amount': 2, 'x': 'one'},
+        ...     {'amount': '', 'x': 'one'},
+        ...     {'amount': None, 'x': 'two'},
+        ...     {'x': 'two'},
+        ...     {'amount': '4', 'x': 'two'}]
+        >>> summed = pipe(stream, conf={'sum_key': 'amount', 'group_key': 'x'})
+        >>> next(summed) == {'one': Decimal('2')}
+        True
+        >>> next(summed) == {'two': Decimal('4')}
         True
     """
     return parser(*args, **kwargs)
