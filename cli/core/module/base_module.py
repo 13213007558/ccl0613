@@ -123,9 +123,17 @@ class Module(ABC):
     def list(
         self,
         raw: Annotated[bool, Option("--raw", help="Output raw list format instead of rich table")] = False,
+        tag: Annotated[
+            list[str] | None,
+            Option("--tag", help="Filter templates by metadata tag (repeatable)"),
+        ] = None,
+        library: Annotated[
+            list[str] | None,
+            Option("--library", help="Filter templates by library name (repeatable)"),
+        ] = None,
     ) -> list:
         """List all templates."""
-        return list_templates(self, raw)
+        return list_templates(self, raw, tag=tag or None, library=library or None)
 
     def search(
         self,

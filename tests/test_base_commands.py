@@ -235,3 +235,138 @@ def test_validate_all_templates_keeps_basic_validation_by_default(monkeypatch) -
     _validate_all_templates(module_instance, ValidationConfig(verbose=False))
 
     assert any("All templates are valid" in line for line in display.lines)
+
+
+# ---------------------------------------------------------------------------
+# List filtering tests
+# ---------------------------------------------------------------------------
+
+
+def _make_template(id: str, name: str, tags: list[str], library: str, library_type: str = "git") -> SimpleNamespace:
+    """Build a lightweight template stub for list-filter tests."""
+    return SimpleNamespace(
+        id=id,
+        metadata=SimpleNamespace(
+            name=name,
+            tags=tags,
+            version=SimpleNamespace(name="1.0.0"),
+            library=library,
+            library_type=library_type,
+        ),
+    )
+
+
+class _TableDisplayCapture(_DisplayCapture):
+    """Display capture that records data_table rows for table-mode assertions."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.table_rows: list = []
+
+    def data_table(self, columns, rows, row_formatter=None) -> None:
+        del columns
+        self.table_rows = list(rows)
+
+    def info(self, value: str = "", *args, **kwargs) -> None:
+        del args, kwargs
+        self.lines.append(value)
+
+
+def test_list_templates_no_filter_returns_all() -> None:
+    """Without filters, list_templates returns every template."""
+    t1 = _make_template("nginx", "Nginx", ["web", "docker"], "default")
+    t2 = _make_template("whoami", "Whoami", ["docker"], "custom")
+    display = _TableDisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1, t2])
+
+    result = list_templates(module_instance)
+
+    assert result == [t1, t2]
+
+
+def test_list_templates_tag_filter() -> None:
+    """--tag should keep only templates whose metadata tags contain a match."""
+    t1 = _make_template("nginx", "Nginx", ["web", "docker"], "default")
+    t2 = _make_template("vault", "Vault", ["security"], "default")
+    t3 = _make_template("whoami", "Whoami", ["docker"], "custom")
+    display = _TableDisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1, t2, t3])
+
+    result = list_templates(module_instance, tag=["docker"])
+
+    assert result == [t1, t3]
+
+
+def test_list_templates_library_filter() -> None:
+    """--library should keep only templates from the matching library."""
+    t1 = _make_template("nginx", "Nginx", ["web"], "default")
+    t2 = _make_template("vault", "Vault", ["security"], "custom")
+    t3 = _make_template("whoami", "Whoami", ["docker"], "custom")
+    display = _TableDisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1, t2, t3])
+
+    result = list_templates(module_instance, library=["custom"])
+
+    assert result == [t2, t3]
+
+
+def test_list_templates_tag_and_library_filter() -> None:
+    """--tag and --library together should combine with AND logic."""
+    t1 = _make_template("nginx", "Nginx", ["web", "docker"], "default")
+    t2 = _make_template("vault", "Vault", ["security"], "custom")
+    t3 = _make_template("whoami", "Whoami", ["docker"], "custom")
+    display = _TableDisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1, t2, t3])
+
+    result = list_templates(module_instance, tag=["docker"], library=["custom"])
+
+    assert result == [t3]
+
+
+def test_list_templates_tag_filter_raw_output() -> None:
+    """Raw output should respect the --tag filter."""
+    t1 = _make_template("nginx", "Nginx", ["web", "docker"], "default")
+    t2 = _make_template("vault", "Vault", ["security"], "default")
+    display = _DisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1, t2])
+
+    result = list_templates(module_instance, raw=True, tag=["web"])
+
+    assert result == [t1]
+    assert display.lines == ["nginx\tNginx\tweb,docker\t1.0.0\tdefault"]
+
+
+def test_list_templates_library_filter_raw_output() -> None:
+    """Raw output should respect the --library filter."""
+    t1 = _make_template("nginx", "Nginx", ["web"], "default")
+    t2 = _make_template("vault", "Vault", ["security"], "custom")
+    display = _DisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1, t2])
+
+    result = list_templates(module_instance, raw=True, library=["custom"])
+
+    assert result == [t2]
+    assert display.lines == ["vault\tVault\tsecurity\t1.0.0\tcustom"]
+
+
+def test_list_templates_tag_filter_no_match() -> None:
+    """When no templates match the filter, info message is shown."""
+    t1 = _make_template("nginx", "Nginx", ["web"], "default")
+    display = _TableDisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1])
+
+    result = list_templates(module_instance, tag=["nonexistent"])
+
+    assert result == []
+    assert any("No templates found" in line for line in display.lines)
+
+
+def test_list_templates_tag_filter_case_insensitive() -> None:
+    """Tag matching should be case-insensitive."""
+    t1 = _make_template("nginx", "Nginx", ["Docker", "Web"], "default")
+    display = _TableDisplayCapture()
+    module_instance = SimpleNamespace(name="compose", display=display, _load_all_templates=lambda: [t1])
+
+    result = list_templates(module_instance, tag=["docker"])
+
+    assert result == [t1]

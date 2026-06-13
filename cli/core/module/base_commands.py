@@ -71,12 +71,31 @@ class ValidationConfig:
     quiet_success: bool = False
 
 
-def list_templates(module_instance, raw: bool = False) -> list:
-    """List all templates."""
+def list_templates(
+    module_instance,
+    raw: bool = False,
+    tag: list[str] | None = None,
+    library: list[str] | None = None,
+) -> list:
+    """List all templates with optional tag and library filtering."""
     logger.debug(f"Listing templates for module '{module_instance.name}'")
 
-    # Load all templates using centralized helper
+    # Load all templates using centralized helper (preserves sorting and deduplication)
     filtered_templates = module_instance._load_all_templates()
+
+    # Apply post-load filters (tag=OR match, library=OR match, both=AND)
+    if tag:
+        tag_set = {t.lower() for t in tag}
+        filtered_templates = [
+            t for t in filtered_templates
+            if any(mt.lower() in tag_set for mt in (t.metadata.tags or []))
+        ]
+    if library:
+        lib_set = {lib.lower() for lib in library}
+        filtered_templates = [
+            t for t in filtered_templates
+            if (t.metadata.library or "").lower() in lib_set
+        ]
 
     if filtered_templates:
         if raw:
