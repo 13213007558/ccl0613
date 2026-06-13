@@ -220,6 +220,9 @@ class ObserveClient:
         self.path = re.findall(r"//[0-9:.]*(.*)$", url)[0]
         print("-----------------------------", self.host)
         self.error = 0
+        self.last_error_msg = ""
+        self.last_notify_time = 0
+        self.notify_count = 0
 
     def is_timeout(self):
         return int(time.time()) - self.startTime > self.timeout
@@ -267,6 +270,8 @@ class ObserveClient:
         conn.request("NOTIFY", self.path, data, headers)
         conn.close()
         self.seq = self.seq + 1
+        self.last_notify_time = int(time.time())
+        self.notify_count += 1
 
 
 class DataType(Enum):
@@ -504,6 +509,28 @@ class DLNAProtocol(Protocol):
             return 200
         return 412
 
+    def get_subscribe_status(self):
+        """Return health status of all active event subscribers.
+
+        Returns a list of dicts, each describing one subscriber.
+        """
+        now = int(time.time())
+        result = []
+        for sid, client in self.event_subscribes.items():
+            result.append({
+                "sid": sid,
+                "service": client.service,
+                "url": client.url,
+                "timeout": client.timeout,
+                "alive_seconds": now - client.startTime,
+                "seq": client.seq,
+                "error_count": client.error,
+                "last_error_msg": client.last_error_msg,
+                "notify_count": client.notify_count,
+                "last_notify_time": client.last_notify_time,
+            })
+        return result
+
     def send_states_to_clients(self, state_change_list):
         """Sending the states in the stateChangeList to the clients which subscribe to them.
         :param state_change_list:
@@ -540,6 +567,7 @@ class DLNAProtocol(Protocol):
 
             except Exception as e:
                 logger.error("send event error: " + str(e))
+                client.last_error_msg = str(e)
                 client.error = client.error + 1
                 if client.error > 10:
                     logger.debug("remove " + client.sid)
@@ -902,6 +930,7 @@ class Handler:
             res = {
                 'api?query=log': 'get logs of macast',
                 'api?query=settings': 'get settings of macast',
+                'api?query=subscribe-status': 'get DLNA event subscription health status',
             }
             if query == 'log':
                 log_path = os.path.join(SETTING_DIR, 'macast.log')
@@ -921,6 +950,12 @@ class Handler:
                     'version': Setting.version,
                     'plugins': info
                 }
+            elif query == 'subscribe-status':
+                protocol = cherrypy_publish('get_protocol', None)
+                if protocol is not None:
+                    res = {"subscribers": protocol.get_subscribe_status()}
+                else:
+                    res = {"subscribers": [], "error": "protocol not available"}
             return json.dumps(res, indent=4).encode()
         if param is not None:
             raise cherrypy.HTTPRedirect('/')
