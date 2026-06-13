@@ -1310,3 +1310,47 @@ def test_output_results_covers_remaining_watch_select_and_warning_branches(monke
         start=0.0,
     )
     assert cli.output_calls
+
+
+def test_one_iteration_redirect_with_quoted_filename(monkeypatch: pytest.MonkeyPatch) -> None:
+    """End-to-end: get_redirect_components parses a quoted filename, and set_redirect receives the unquoted path."""
+    patch_repl_runtime_defaults(monkeypatch)
+
+    class FakeSQLExecute:
+        def __init__(self) -> None:
+            self.dbname = 'db'
+            self.connection_id = 0
+
+        def connect(self) -> None:
+            return None
+
+        def run(self, text: str) -> Iterator[SQLResult]:
+            return iter([SQLResult(status='1 row')])
+
+    sqlexecute = FakeSQLExecute()
+    cli = make_repl_cli(sqlexecute)
+    cli.logfile = False
+    cli.destructive_warning = False
+
+    # Use real get_redirect_components (clear cache to avoid stale results)
+    from mycli.packages.hybrid_redirection import get_redirect_components
+
+    get_redirect_components.cache_clear()
+    monkeypatch.setattr(repl_mode, 'is_redirect_command', lambda text: bool(get_redirect_components(text)[0]))
+    monkeypatch.setattr(repl_mode, 'get_redirect_components', get_redirect_components)
+
+    redirects: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(repl_mode.special, 'set_redirect', lambda *args: redirects.append(args))
+
+    repl_mode._one_iteration(cli, repl_mode.ReplState(), 'select 1 $> "reports/month end.csv"')
+    assert redirects == [(None, '>', 'reports/month end.csv')]
+
+    get_redirect_components.cache_clear()
+    redirects.clear()
+    repl_mode._one_iteration(cli, repl_mode.ReplState(), 'select 1 $>> "reports/month end.csv"')
+    assert redirects == [(None, '>>', 'reports/month end.csv')]
+
+    get_redirect_components.cache_clear()
+    redirects.clear()
+    repl_mode._one_iteration(cli, repl_mode.ReplState(), 'select 1 $| cat $> "month end.csv"')
+    assert redirects == [('cat', '>', 'month end.csv')]

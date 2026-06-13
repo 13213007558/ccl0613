@@ -596,6 +596,41 @@ def test_set_redirect_routes_to_pipe_once_and_once(monkeypatch) -> None:
     assert once_calls == ['-o other.txt', 'append.txt']
 
 
+def test_set_redirect_with_spaces_in_filename(monkeypatch) -> None:
+    """Filenames with spaces (after quote stripping) are passed through correctly."""
+    once_calls: list[str] = []
+    pipe_calls: list[str] = []
+
+    def fake_set_once(arg: str) -> list[tuple[str]]:
+        once_calls.append(arg)
+        return [('once',)]
+
+    def fake_set_pipe_once(arg: str) -> list[tuple[str]]:
+        pipe_calls.append(arg)
+        return [('pipe',)]
+
+    monkeypatch.setattr(iocommands, 'set_once', fake_set_once)
+    monkeypatch.setattr(iocommands, 'set_pipe_once', fake_set_pipe_once)
+
+    # Overwrite redirect to file with spaces
+    iocommands.PIPE_ONCE['stdout_file'] = None
+    iocommands.PIPE_ONCE['stdout_mode'] = None
+    iocommands.set_redirect(None, '>', 'reports/month end.csv')
+    assert once_calls == ['-o reports/month end.csv']
+
+    # Append redirect to file with spaces
+    iocommands.set_redirect(None, '>>', 'reports/month end.csv')
+    assert once_calls == ['-o reports/month end.csv', 'reports/month end.csv']
+
+    # Pipe redirect with stdout captured to file with spaces
+    iocommands.PIPE_ONCE['stdout_file'] = None
+    iocommands.PIPE_ONCE['stdout_mode'] = None
+    iocommands.set_redirect('cat', '>', 'month end.csv')
+    assert pipe_calls == ['cat']
+    assert iocommands.PIPE_ONCE['stdout_file'] == 'month end.csv'
+    assert iocommands.PIPE_ONCE['stdout_mode'] == 'w'
+
+
 def test_execute_favorite_query_list_missing_and_bad_args(monkeypatch) -> None:
     favorite_queries = FakeFavoriteQueries({'demo': 'select $1'})
     monkeypatch.setattr(iocommands.FavoriteQueries, 'instance', favorite_queries, raising=False)

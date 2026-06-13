@@ -109,18 +109,33 @@ def assemble_tokens(tokens: list[sqlglot.Token]) -> str:
     return assembled_string.strip().removesuffix(delimiter_command.current).rstrip()
 
 
+def _strip_quotes(s: str) -> str:
+    """Strip one layer of surrounding double or single quotes."""
+    if len(s) >= 2 and (
+        (s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")
+    ):
+        return s[1:-1]
+    return s
+
+
 def invalid_shell_part(
     file_part: str | None,
     command_part: str | None,
 ) -> bool:
-    if file_part and ' ' in file_part:
-        return True
-
-    if file_part and '>' in file_part:
-        return True
-
     if not file_part and not command_part:
         return True
+
+    if file_part:
+        # Allow spaces inside properly quoted filenames, e.g. "reports/month end.csv"
+        is_quoted = len(file_part) >= 2 and (
+            (file_part[0] == '"' and file_part[-1] == '"')
+            or (file_part[0] == "'" and file_part[-1] == "'")
+        )
+        if not is_quoted and ' ' in file_part:
+            return True
+        # Always reject '>' in the filename to prevent redirect injection
+        if '>' in file_part:
+            return True
 
     return False
 
@@ -185,6 +200,10 @@ def get_redirect_components(command: str) -> tuple[str | None, str | None, str |
 
     if invalid_shell_part(file_part, command_part):
         return None, None, None, None
+
+    # Strip surrounding quotes so downstream open() gets the real path
+    if file_part:
+        file_part = _strip_quotes(file_part)
 
     logger.debug('redirect parse sql_part: "{}"'.format(sql_part))
     logger.debug('redirect parse command_part: "{}"'.format(command_part))

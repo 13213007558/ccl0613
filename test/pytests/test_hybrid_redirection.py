@@ -82,6 +82,10 @@ def test_assemble_tokens_quotes_identifier_and_string() -> None:
         (None, None, True),
         ('out.txt', None, False),
         (None, 'cat', False),
+        ('"two words.txt"', None, False),
+        ("'two words.txt'", None, False),
+        ('"file > bad.txt"', None, True),
+        ("'file > bad.txt'", None, True),
     ],
 )
 def test_invalid_shell_part(file_part: str | None, command_part: str | None, expected: bool) -> None:
@@ -116,7 +120,8 @@ def test_get_redirect_components_rejects_invalid_forms() -> None:
     assert hybrid_redirection.get_redirect_components('select 1 $> out.txt $> other.txt') == (None, None, None, None)
     assert hybrid_redirection.get_redirect_components('select 1 $> out.txt $| cat') == (None, None, None, None)
     assert hybrid_redirection.get_redirect_components('select from $> out.txt') == (None, None, None, None)
-    assert hybrid_redirection.get_redirect_components('select 1 $> "two words.txt"') == (None, None, None, None)
+    assert hybrid_redirection.get_redirect_components('select 1 $> two words.txt') == (None, None, None, None)
+    assert hybrid_redirection.get_redirect_components('select 1 $> "file > bad.txt"') == (None, None, None, None)
 
 
 def test_get_redirect_components_rejects_multiple_pipes_on_windows(monkeypatch) -> None:
@@ -133,3 +138,48 @@ def test_get_redirect_components_rejects_multiple_pipes_on_windows(monkeypatch) 
 def test_is_redirect_command_reflects_component_parsing() -> None:
     assert hybrid_redirection.is_redirect_command('select 1 $| cat') is True
     assert hybrid_redirection.is_redirect_command('select 1') is False
+
+
+@pytest.mark.parametrize(
+    ('input_str', 'expected'),
+    [
+        ('"hello world"', 'hello world'),
+        ("'hello world'", 'hello world'),
+        ('noquotes', 'noquotes'),
+        ('"mismatched\'', '"mismatched\''),
+        ('""', ''),
+        ('"', '"'),
+        ('', ''),
+    ],
+)
+def test_strip_quotes(input_str: str, expected: str) -> None:
+    assert hybrid_redirection._strip_quotes(input_str) == expected
+
+
+@pytest.mark.parametrize(
+    ('command', 'expected'),
+    [
+        (
+            'select 1 $> "reports/month end.csv"',
+            ('select 1', None, '>', 'reports/month end.csv'),
+        ),
+        (
+            "select 1 $> 'reports/month end.csv'",
+            ('select 1', None, '>', 'reports/month end.csv'),
+        ),
+        (
+            'select 1 $>> "reports/month end.csv"',
+            ('select 1', None, '>>', 'reports/month end.csv'),
+        ),
+        (
+            'select 1 $| cat $> "month end.csv"',
+            ('select 1', 'cat', '>', 'month end.csv'),
+        ),
+        (
+            'select 1 $| cat $>> "month end.csv"',
+            ('select 1', 'cat', '>>', 'month end.csv'),
+        ),
+    ],
+)
+def test_get_redirect_components_quoted_filenames(command: str, expected: tuple) -> None:
+    assert hybrid_redirection.get_redirect_components(command) == expected
