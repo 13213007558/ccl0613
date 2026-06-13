@@ -9,6 +9,11 @@ from basicsr.models import lr_scheduler as lr_scheduler
 from basicsr.utils import get_root_logger
 from basicsr.utils.dist_util import master_only
 
+# Wrapper keys used by BasicSR checkpoints, in auto-match priority order.
+# 'params_ema' is preferred over 'params' because EMA weights are the usual
+# choice for super-resolution inference.
+KNOWN_PARAM_KEYS = ('params_ema', 'params')
+
 
 class BaseModel():
     """Base model."""
@@ -286,26 +291,115 @@ class BaseModel():
                                    f'{crt_net[k].shape}; load_net: {load_net[k].shape}')
                     load_net[k + '.ignore'] = load_net.pop(k)
 
+    @staticmethod
+    def _param_key_error_msg(load_net, param_key, load_path):
+        """Build a clear, actionable message when no state_dict can be resolved."""
+        if isinstance(load_net, dict):
+            available = sorted(load_net.keys())
+            dict_like = [k for k in available if isinstance(load_net[k], dict)]
+            details = f'Available top-level keys: {available}.'
+            if dict_like:
+                details += f' Keys that look like state dicts: {dict_like}.'
+        else:
+            details = f'The checkpoint is not a dict (got {type(load_net).__name__}).'
+        return (f'Could not resolve a state_dict from checkpoint: {load_path}\n'
+                f'  Requested param_key: [{param_key}].\n'
+                f'  {details}\n'
+                f"  Fix: set 'param_key_g'/'param_key_d' to one of the available keys, "
+                f"to 'auto' for automatic matching, or to null (~) for a bare state_dict.")
+
+    @staticmethod
+    def _resolve_state_dict(load_net, param_key, load_path):
+        """Resolve the actual state_dict from a loaded checkpoint object.
+
+        Handles the common BasicSR checkpoint shapes: wrapped under 'params',
+        wrapped under 'params_ema', or a bare state_dict with no wrapper key.
+
+        Args:
+            load_net (dict): The object returned by ``torch.load``.
+            param_key (str | None): Requested key. ``'auto'`` probes
+                ``KNOWN_PARAM_KEYS`` and then falls back to a bare state_dict;
+                ``None`` uses ``load_net`` directly as a bare state_dict; any
+                other value selects that key, with a soft fallback to another
+                known key (or a bare state_dict) when it is absent.
+            load_path (str): Source path, used only for messages.
+
+        Returns:
+            tuple(dict, str): The resolved state_dict and a human-readable label
+            describing which key was used.
+
+        Raises:
+            KeyError: If no usable state_dict can be found. The message lists the
+                available top-level keys and how to fix the config.
+        """
+        logger = get_root_logger()
+
+        def _is_bare_state_dict(obj):
+            return isinstance(obj, dict) and len(obj) > 0 and all(isinstance(v, torch.Tensor) for v in obj.values())
+
+        def _present_known_keys(obj):
+            return [k for k in KNOWN_PARAM_KEYS if isinstance(obj, dict) and k in obj]
+
+        # None: use the loaded object directly as a bare state_dict.
+        if param_key is None:
+            return load_net, 'bare state_dict (param_key=None)'
+
+        # auto: probe known keys in priority order, then fall back to bare.
+        if param_key == 'auto':
+            present = _present_known_keys(load_net)
+            if present:
+                key = present[0]
+                logger.info(f'Auto-detected param key: [{key}].')
+                return load_net[key], key
+            if _is_bare_state_dict(load_net):
+                logger.info('Auto-detected a bare state_dict (no wrapper key).')
+                return load_net, 'bare state_dict (auto)'
+            raise KeyError(BaseModel._param_key_error_msg(load_net, param_key, load_path))
+
+        # Explicit key requested and present.
+        if isinstance(load_net, dict) and param_key in load_net:
+            return load_net[param_key], param_key
+
+        # Soft fallback: requested key missing but another known key exists.
+        present = _present_known_keys(load_net)
+        if present:
+            key = present[0]
+            logger.warning(f'Requested param key [{param_key}] not found in {load_path}; '
+                           f'falling back to [{key}]. Available top-level keys: {sorted(load_net.keys())}.')
+            return load_net[key], key
+
+        # Requested key missing and the file is a bare state_dict.
+        if _is_bare_state_dict(load_net):
+            logger.warning(f'Requested param key [{param_key}] not found in {load_path}; '
+                           f'the file is a bare state_dict, using it directly.')
+            return load_net, 'bare state_dict'
+
+        raise KeyError(BaseModel._param_key_error_msg(load_net, param_key, load_path))
+
     def load_network(self, net, load_path, strict=True, param_key='params'):
         """Load network.
 
         Args:
-            load_path (str): The path of networks to be loaded.
             net (nn.Module): Network.
+            load_path (str): The path of networks to be loaded.
             strict (bool): Whether strictly loaded.
-            param_key (str): The parameter key of loaded network. If set to
-                None, use the root 'path'.
+            param_key (str | None): The parameter key of the loaded network.
+                Common BasicSR checkpoints wrap weights under 'params' or
+                'params_ema', while some are a bare state_dict. Options:
+                  - 'params' / 'params_ema' / any key: select that key. If it is
+                    missing but another known key exists, fall back to it (with a
+                    warning); if the file is a bare state_dict, use it directly.
+                  - 'auto': auto-match, probing 'params_ema' then 'params', then
+                    falling back to a bare state_dict.
+                  - None: use the loaded object directly as a bare state_dict.
+                When nothing can be resolved, a clear summary is raised.
                 Default: 'params'.
         """
         logger = get_root_logger()
         net = self.get_bare_model(net)
         load_net = torch.load(load_path, map_location=lambda storage, loc: storage)
-        if param_key is not None:
-            if param_key not in load_net and 'params' in load_net:
-                param_key = 'params'
-                logger.info('Loading: params_ema does not exist, use params.')
-            load_net = load_net[param_key]
-        logger.info(f'Loading {net.__class__.__name__} model from {load_path}, with param key: [{param_key}].')
+        load_net, resolved_key = self._resolve_state_dict(load_net, param_key, load_path)
+        logger.info(f'Loading {net.__class__.__name__} model from {load_path}, with param key: [{resolved_key}].')
         # remove unnecessary 'module.'
         for k, v in deepcopy(load_net).items():
             if k.startswith('module.'):
