@@ -18,6 +18,10 @@
 
 Nagios Plugin to check for the existence of a Jenkins job via the Rest API
 
+Supports exact job name matching via --job or regex matching against job
+fullnames via --regex (useful for folder/multibranch jobs such as
+'team/service/release-2026').
+
 This is a subset of the checks done in check_jenkins_job.py
 
 The --password switch accepts either a password or an API token
@@ -33,6 +37,7 @@ from __future__ import unicode_literals
 
 import logging
 import os
+import re
 import sys
 import time
 import traceback
@@ -54,7 +59,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.1'
+__version__ = '0.2'
 
 
 class CheckJenkinsJobExists(RestNagiosPlugin):
@@ -68,11 +73,13 @@ class CheckJenkinsJobExists(RestNagiosPlugin):
         self.default_port = 8080
         self.msg = self.name + ' job '
         self.job = None
+        self.regex = None
         self.list_jobs = False
 
     def add_options(self):
         super(CheckJenkinsJobExists, self).add_options()
         self.add_opt('-j', '--job', help='Job name to check')
+        self.add_opt('-r', '--regex', help='Regex pattern to match against job fullnames')
         self.add_opt('-l', '--list', action='store_true', help='List jobs and exit')
 
     # can inherently accept AUTH token for password, see:
@@ -82,10 +89,23 @@ class CheckJenkinsJobExists(RestNagiosPlugin):
     def process_options(self):
         super(CheckJenkinsJobExists, self).process_options()
         self.job = self.get_opt('job')
+        self.regex = self.get_opt('regex')
         self.list_jobs = self.get_opt('list')
         if not self.list_jobs:
-            validate_chars(self.job, 'job', r'A-Za-z0-9\s\._-')
-            self.msg += "'{job}' ".format(job=self.job)
+            if self.job and self.regex:
+                raise CriticalError('--job and --regex are mutually exclusive')
+            if self.job:
+                validate_chars(self.job, 'job', r'A-Za-z0-9\s\._-')
+                self.msg += "'{job}' ".format(job=self.job)
+            elif self.regex:
+                try:
+                    re.compile(self.regex)
+                except re.error as e:
+                    raise CriticalError('invalid regex pattern: {0}'.format(e))
+                self.msg += "matching '{pattern}' ".format(pattern=self.regex)
+            else:
+                validate_chars(self.job, 'job', r'A-Za-z0-9\s\._-')
+                self.msg += "'{job}' ".format(job=self.job)
 
     def run(self):
         server_url = '{proto}://{host}:{port}'.format(proto=self.protocol, host=self.host, port=self.port)
@@ -135,7 +155,19 @@ class CheckJenkinsJobExists(RestNagiosPlugin):
                 sys.exit(ERRORS['UNKNOWN'])
 
             log.debug('checking job exists')
-            if server.job_exists(self.job):
+            if self.regex:
+                log.debug('matching jobs against regex pattern: %s', self.regex)
+                jobs = server.get_all_jobs()
+                pattern = re.compile(self.regex)
+                matched = [job['fullname'] for job in jobs if pattern.search(job['fullname'])]
+                if matched:
+                    self.msg += '{0} matched'.format(len(matched))
+                    if len(matched) <= 10:
+                        self.msg += ': ' + ', '.join(matched)
+                else:
+                    self.critical()
+                    self.msg += 'no jobs matched!'
+            elif server.job_exists(self.job):
                 self.msg += 'exists'
             else:
                 self.critical()
