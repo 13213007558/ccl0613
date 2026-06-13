@@ -282,3 +282,41 @@ async def test_httpx_client_base_url_isolation() -> None:
     assert str(postgrest.base_url).rstrip("/").endswith("/rest/v1"), (
         "PostgREST base_url was mutated after accessing functions"
     )
+
+
+async def test_custom_httpx_client_header_isolation() -> None:
+    """A shared custom httpx client must not be mutated with Supabase auth headers,
+    while every httpx-based sub-client still carries apiKey/Authorization on the
+    headers it sends per-request. Guards the header merge boundary for the four
+    sub-clients (postgrest, storage, functions, auth).
+    """
+    url = os.environ["SUPABASE_TEST_URL"]
+    key = os.environ["SUPABASE_TEST_KEY"]
+
+    async with AsyncHttpxClient(
+        headers={"x-user-agent": "my-app/0.0.1"}
+    ) as http_client:
+        options = AsyncClientOptions(httpx_client=http_client)
+        client = await create_async_client(url, key, options)
+
+        # The same shared client instance backs every sub-client.
+        assert client.postgrest.session is http_client
+        assert client.storage.session is http_client
+        assert client.functions._client is http_client
+        assert client.auth._http_client is http_client
+
+        # Each sub-client owns the merged auth headers it sends per-request.
+        for headers in (
+            client.postgrest.headers,
+            client.storage._headers,
+            client.functions.headers,
+            client.auth._headers,
+        ):
+            assert headers.get("apiKey") == key
+            assert headers.get("Authorization") == f"Bearer {key}"
+
+        # The user's client keeps its own headers and is NOT polluted with
+        # Supabase's apiKey/Authorization.
+        assert http_client.headers.get("x-user-agent") == "my-app/0.0.1"
+        assert http_client.headers.get("apiKey") is None
+        assert http_client.headers.get("Authorization") is None
