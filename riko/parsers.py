@@ -200,7 +200,14 @@ def any2dict(f, ext="xml", html5=False, path=None):
         tree = next(xpath(root, replaced)) if replaced else root
         content = etree2dict(tree)
     elif ext == "json":
-        content = next(items(f, path))
+        # `items` yields every value matching `path`. When `path` selects a
+        # single container (e.g. 'value.items', or a root object), we return
+        # that one value as before. When it selects multiple values -- as with
+        # the `item` token against a root-level JSON array -- we return them all
+        # so each becomes a separate item downstream (rather than just the
+        # first, which is what `next` used to do).
+        matches = list(items(f, path))
+        content = matches[0] if len(matches) == 1 else matches
     else:
         raise TypeError("Invalid file type: '%s'" % ext)
 

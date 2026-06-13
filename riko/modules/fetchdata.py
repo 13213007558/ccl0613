@@ -23,6 +23,7 @@ Attributes:
     DEFAULTS (dict): The default parser options
 """
 from os import path as p
+from urllib.parse import urlsplit
 
 import pygogo as gogo
 
@@ -75,7 +76,9 @@ def async_parser(_, objconf, skip=False, **kwargs):
         stream = kwargs["stream"]
     else:
         url = get_abspath(objconf.url)
-        ext = p.splitext(url)[1].lstrip(".")
+        # split off any query string/fragment (e.g. `data.json?download=1`)
+        # before deriving the extension, otherwise it ends up as part of `ext`
+        ext = p.splitext(urlsplit(url).path)[1].lstrip(".")
         f = yield io.async_url_open(url)
         stream = any2dict(f, ext, objconf.html5, path=objconf.path)
         f.close()
@@ -112,7 +115,9 @@ def parser(_, objconf, skip=False, **kwargs):
         stream = kwargs["stream"]
     else:
         url = get_abspath(objconf.url)
-        ext = p.splitext(url)[1].lstrip(".")
+        # split off any query string/fragment (e.g. `data.json?download=1`)
+        # before deriving the extension, otherwise it ends up as part of `ext`
+        ext = p.splitext(urlsplit(url).path)[1].lstrip(".")
 
         with fetch(**objconf) as f:
             ext = ext or f.ext
@@ -202,6 +207,19 @@ def pipe(*args, **kwargs):
         '15'
         >>> conf = {'url': get_path('schools.xml'), 'path': 'data.row'}
         >>> next(pipe(conf=conf))['district_name'] == 'Turkana'
+        True
+        >>> # a root-level JSON array: its items are addressed with the ijson
+        >>> # `item` token, and every element must be returned (not just the
+        >>> # first)
+        >>> conf = {'url': get_path('jobs.json'), 'path': 'item'}
+        >>> stream = list(pipe(conf=conf))
+        >>> len(stream) == 2
+        True
+        >>> stream[0]['title'] == 'Web Developer'
+        True
+        >>> # a query string in the url must not corrupt extension detection
+        >>> url = get_path('jobs.json') + '?download=1'
+        >>> len(list(pipe(conf={'url': url, 'path': 'item'}))) == 2
         True
 
     """
