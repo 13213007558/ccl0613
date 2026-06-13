@@ -17,11 +17,16 @@
 
 """
 
-Nagios Plugin to check a Logstash pipeline is online via the Logstash Rest API
+Nagios Plugin to check one or more Logstash pipelines are online via the Logstash Rest API
+
+For Logstash 6+ you can check several pipelines at once by passing a comma separated list to --pipeline
+(eg. --pipeline main,ingest,audit) - if any of the given pipelines is missing this raises CRITICAL.
+
+Logstash 5.x only has the single 'main' pipeline so multiple pipelines are not supported on Logstash 5.
 
 API is only available in Logstash 5.x onwards, will get connection refused on older versions
 
-Optional thresholds apply to the number of pipeline workers
+Optional thresholds apply to the number of pipeline workers (checked per pipeline)
 
 Ensure Logstash options:
   --http.host should be set to 0.0.0.0 if querying remotely
@@ -53,7 +58,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.6'
+__version__ = '0.7'
 
 
 class CheckLogstashPipeline(RestNagiosPlugin):
@@ -72,11 +77,13 @@ class CheckLogstashPipeline(RestNagiosPlugin):
         self.auth = False
         self.json = True
         self.msg = 'Logstash pipeline msg not defined yet'
-        self.pipeline = None
+        self.pipelines = None
 
     def add_options(self):
         super(CheckLogstashPipeline, self).add_options()
-        self.add_opt('-i', '--pipeline', default='main', help='Pipeline to expect is configured (default: main)')
+        self.add_opt('-i', '--pipeline', default='main',
+                     help='Pipeline(s) to expect are configured, comma separated for multiple' +
+                     ' (multiple pipelines only supported on Logstash 6+) (default: main)')
         self.add_opt('-d', '--dead-letter-queue-enabled', action='store_true',
                      help='Check dead letter queue is enabled on pipeline (optional, only applies to Logstash 6+)')
         self.add_opt('-5', '--logstash-5', action='store_true',
@@ -86,12 +93,17 @@ class CheckLogstashPipeline(RestNagiosPlugin):
 
     def process_options(self):
         super(CheckLogstashPipeline, self).process_options()
-        self.pipeline = self.get_opt('pipeline')
-        validate_chars(self.pipeline, 'pipeline', 'A-Za-z0-9_-')
+        # multiple pipelines may be given comma separated (Logstash 6+), validate each name individually
+        # as the validation charset does not allow commas
+        self.pipelines = [pipeline for pipeline in self.get_opt('pipeline').split(',') if pipeline]
+        if not self.pipelines:
+            self.usage('--pipeline cannot be blank')
+        for pipeline in self.pipelines:
+            validate_chars(pipeline, 'pipeline', 'A-Za-z0-9_-')
         # slightly more efficient to not return the potential list of other pipelines but the error is less informative
-        #self.path += '/{}'.format(self.pipeline)
+        #self.path += '/{}'.format(self.pipelines[0])
         if self.get_opt('logstash_5'):
-            if self.pipeline != 'main':
+            if self.pipelines != ['main']:
                 self.usage("--pipeline can only be 'main' for --logstash-5")
             if self.get_opt('list'):
                 self.usage('can only --list pipelines for Logstash 6+')
