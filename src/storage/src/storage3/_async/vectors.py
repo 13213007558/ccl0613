@@ -164,8 +164,23 @@ class AsyncVectorIndexScope:
         return QueryVectorsResponse.model_validate_json(data.content)
 
     async def delete(self, keys: List[str]) -> None:
-        if len(keys) < 1 or len(keys) > 500:
+        if not isinstance(keys, list):
+            raise VectorBucketException("Keys must be a list.")
+        if len(keys) < 1:
             raise VectorBucketException("Keys batch size must be between 1 and 500.")
+        if len(keys) > 500:
+            raise VectorBucketException("Keys batch size must be between 1 and 500.")
+        for i, key in enumerate(keys):
+            if not isinstance(key, str):
+                raise VectorBucketException(
+                    f"All keys must be strings. Key at index {i} is of type {type(key).__name__}."
+                )
+            if key == "":
+                raise VectorBucketException(
+                    f"Key at index {i} is an empty string."
+                )
+        if len(set(keys)) != len(keys):
+            raise VectorBucketException("Keys must not contain duplicates.")
         body = self.with_metadata(keys=keys)
         await self._request.send(http_method="POST", path=["DeleteVectors"], body=body)
 
