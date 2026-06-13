@@ -8,7 +8,7 @@ from flake8.plugins import finder
 
 
 def test_debug_information():
-    def _plugin(pkg, version, ep_name):
+    def _plugin(pkg, version, ep_name, parameters=None):
         return finder.LoadedPlugin(
             finder.Plugin(
                 pkg,
@@ -18,15 +18,18 @@ def test_debug_information():
                 ),
             ),
             None,
-            {},
+            parameters if parameters is not None else {},
         )
 
     plugins = finder.Plugins(
         checkers=finder.Checkers(
             tree=[
-                _plugin("pkg1", "1.2.3", "X1"),
-                _plugin("pkg1", "1.2.3", "X2"),
-                _plugin("pkg2", "4.5.6", "X3"),
+                _plugin("pkg1", "1.2.3", "X1", {"tree": True}),
+                _plugin(
+                    "pkg1", "1.2.3", "X2",
+                    {"tree": True, "filename": False},
+                ),
+                _plugin("pkg2", "4.5.6", "X3", {"tree": True}),
             ],
             logical_line=[],
             physical_line=[],
@@ -39,8 +42,27 @@ def test_debug_information():
     assert info == {
         "version": "9001",
         "plugins": [
-            {"plugin": "pkg1", "version": "1.2.3"},
-            {"plugin": "pkg2", "version": "4.5.6"},
+            {
+                "plugin": "pkg1",
+                "version": "1.2.3",
+                "entry_point": "X1",
+                "parameters": {"tree": {"required": True}},
+            },
+            {
+                "plugin": "pkg1",
+                "version": "1.2.3",
+                "entry_point": "X2",
+                "parameters": {
+                    "filename": {"required": False},
+                    "tree": {"required": True},
+                },
+            },
+            {
+                "plugin": "pkg2",
+                "version": "4.5.6",
+                "entry_point": "X3",
+                "parameters": {"tree": {"required": True}},
+            },
         ],
         "platform": {
             "python_implementation": mock.ANY,
