@@ -10,8 +10,19 @@
           Using the most basic table CoreUI, here&#39;s how <code>cTable</code>-based
           tables look in CoreUI.
         </p>
+        <div class="d-flex align-items-center gap-2 mb-3">
+          <span class="text-body-secondary small">Density:</span>
+          <c-button-group aria-label="Table density toggle" role="group" size="sm">
+            <button (click)="compact.set(false)" [active]="!compact()" cButton color="primary" type="button" variant="outline">
+              Normal
+            </button>
+            <button (click)="compact.set(true)" [active]="compact()" cButton color="primary" type="button" variant="outline">
+              Compact
+            </button>
+          </c-button-group>
+        </div>
         <app-docs-example href="components/table">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>

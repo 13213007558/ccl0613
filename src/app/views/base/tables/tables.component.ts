@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import {
   AlignDirective,
   BorderDirective,
+  ButtonDirective,
+  ButtonGroupComponent,
   CardBodyComponent,
   CardComponent,
   CardHeaderComponent,
@@ -16,6 +18,9 @@ import { DocsComponentsComponent, DocsExampleComponent } from '@docs-components/
 @Component({
   selector: 'app-tables',
   templateUrl: './tables.component.html',
-  imports: [RowComponent, ColComponent, CardComponent, CardHeaderComponent, CardBodyComponent, DocsExampleComponent, TableDirective, TableColorDirective, TableActiveDirective, BorderDirective, AlignDirective, DocsComponentsComponent]
+  imports: [RowComponent, ColComponent, CardComponent, CardHeaderComponent, CardBodyComponent, DocsExampleComponent, TableDirective, TableColorDirective, TableActiveDirective, BorderDirective, AlignDirective, ButtonGroupComponent, ButtonDirective, DocsComponentsComponent]
 })
-export class TablesComponent {}
+export class TablesComponent {
+  /** Density of the main (basic) table example. `true` renders a compact table. */
+  readonly compact = signal(false);
+}
