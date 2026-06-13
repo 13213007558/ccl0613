@@ -31,7 +31,99 @@
     class="flex flex-col overflow-y-auto duration-300 ease-linear no-scrollbar"
   >
     <!-- Sidebar Menu -->
-    <nav x-data="{selected: $persist('Dashboard')}">
+    <nav
+      x-data="{
+        selected: $persist('Dashboard'),
+        favorites: $persist([]).as('favoritePages'),
+        isFavorite(id) { return this.favorites.some((f) => f.id === id) },
+        toggleFavorite(item) {
+          this.favorites = this.isFavorite(item.id)
+            ? this.favorites.filter((f) => f.id !== item.id)
+            : [...this.favorites, item]
+        },
+      }"
+    >
+      <!-- Favorites Group -->
+      <div x-show="favorites.length > 0">
+        <h3 class="mb-4 text-xs uppercase leading-[20px] text-gray-400">
+          <span
+            class="menu-group-title"
+            :class="sidebarToggle ? 'lg:hidden' : ''"
+          >
+            Favorites
+          </span>
+
+          <svg
+            :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
+            class="mx-auto fill-current menu-group-icon"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              fill-rule="evenodd"
+              clip-rule="evenodd"
+              d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C19.7491 12.9716 18.9656 13.7551 17.9991 13.7551C17.0326 13.7551 16.2491 12.9716 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
+              fill=""
+            />
+          </svg>
+        </h3>
+
+        <ul class="flex flex-col gap-4 mb-6">
+          <template x-for="fav in favorites" :key="fav.id">
+            <li class="relative">
+              <a
+                :href="fav.href"
+                class="menu-item group"
+                :class="page === fav.id ? 'menu-item-active' : 'menu-item-inactive'"
+              >
+                <svg
+                  :class="page === fav.id ? 'menu-item-icon-active' : 'menu-item-icon-inactive'"
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    fill-rule="evenodd"
+                    clip-rule="evenodd"
+                    d="M6.75 4.5C5.50736 4.5 4.5 5.50736 4.5 6.75V19.4054C4.5 20.2228 5.42385 20.6986 6.08896 20.224L11.5648 16.3173C11.8255 16.1313 12.1745 16.1313 12.4352 16.3173L17.911 20.224C18.5761 20.6986 19.5 20.2228 19.5 19.4054V6.75C19.5 5.50736 18.4926 4.5 17.25 4.5H6.75ZM6 6.75C6 6.33579 6.33579 6 6.75 6H17.25C17.6642 6 18 6.33579 18 6.75V18.4467L13.3066 15.0973C12.5244 14.539 11.4756 14.539 10.6934 15.0973L6 18.4467V6.75Z"
+                    fill=""
+                  />
+                </svg>
+
+                <span
+                  class="menu-item-text"
+                  :class="sidebarToggle ? 'lg:hidden' : ''"
+                  x-text="fav.title"
+                ></span>
+              </a>
+
+              <button
+                type="button"
+                @click.prevent.stop="toggleFavorite(fav)"
+                class="absolute top-1/2 right-2.5 -translate-y-1/2 text-brand-500 hover:text-error-500 dark:text-brand-400 dark:hover:text-error-500"
+                :class="sidebarToggle ? 'lg:hidden' : ''"
+                title="Remove from favorites"
+              >
+                <svg
+                  class="h-4 w-4 fill-current stroke-none"
+                  viewBox="0 0 20 20"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                  />
+                </svg>
+              </button>
+            </li>
+          </template>
+        </ul>
+      </div>
+
       <!-- Menu Group -->
       <div>
         <h3 class="mb-4 text-xs uppercase leading-[20px] text-gray-400">
@@ -120,7 +212,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="index.html"
                     class="menu-dropdown-item group"
@@ -128,6 +220,26 @@
                   >
                     eCommerce
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'ecommerce', title: 'eCommerce', href: 'index.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('ecommerce') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('ecommerce') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -136,7 +248,7 @@
           <!-- Menu Item Dashboard -->
 
           <!-- Menu Item Calendar -->
-          <li>
+          <li class="relative">
             <a
               href="calendar.html"
               @click="selected = (selected === 'Calendar' ? '':'Calendar')"
@@ -166,11 +278,33 @@
                 Calendar
               </span>
             </a>
+
+            <button
+              type="button"
+              @click.prevent.stop="toggleFavorite({ id: 'calendar', title: 'Calendar', href: 'calendar.html' })"
+              class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+              :class="sidebarToggle ? 'lg:hidden' : ''"
+              :title="isFavorite('calendar') ? 'Remove from favorites' : 'Add to favorites'"
+            >
+              <svg
+                class="h-4 w-4"
+                :class="isFavorite('calendar') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                viewBox="0 0 20 20"
+                stroke-width="1.5"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                />
+              </svg>
+            </button>
           </li>
           <!-- Menu Item Calendar -->
 
           <!-- Menu Item Profile -->
-          <li>
+          <li class="relative">
             <a
               href="profile.html"
               @click="selected = (selected === 'Profile' ? '':'Profile')"
@@ -200,6 +334,28 @@
                 User Profile
               </span>
             </a>
+
+            <button
+              type="button"
+              @click.prevent.stop="toggleFavorite({ id: 'profile', title: 'User Profile', href: 'profile.html' })"
+              class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+              :class="sidebarToggle ? 'lg:hidden' : ''"
+              :title="isFavorite('profile') ? 'Remove from favorites' : 'Add to favorites'"
+            >
+              <svg
+                class="h-4 w-4"
+                :class="isFavorite('profile') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                viewBox="0 0 20 20"
+                stroke-width="1.5"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                />
+              </svg>
+            </button>
           </li>
           <!-- Menu Item Profile -->
 
@@ -262,7 +418,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="form-elements.html"
                     class="menu-dropdown-item group"
@@ -270,6 +426,26 @@
                   >
                     Form Elements
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'formElements', title: 'Form Elements', href: 'form-elements.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('formElements') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('formElements') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -336,7 +512,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="basic-tables.html"
                     class="menu-dropdown-item group"
@@ -344,6 +520,26 @@
                   >
                     Basic Tables
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'basicTables', title: 'Basic Tables', href: 'basic-tables.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('basicTables') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('basicTables') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -410,7 +606,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="blank.html"
                     class="menu-dropdown-item group"
@@ -418,8 +614,28 @@
                   >
                     Blank Page
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'blank', title: 'Blank Page', href: 'blank.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('blank') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('blank') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="404.html"
                     class="menu-dropdown-item group"
@@ -427,6 +643,26 @@
                   >
                     404 Error
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'page404', title: '404 Error', href: '404.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('page404') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('page404') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -524,7 +760,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="line-chart.html"
                     class="menu-dropdown-item group"
@@ -532,8 +768,28 @@
                   >
                     Line Chart
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'lineChart', title: 'Line Chart', href: 'line-chart.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('lineChart') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('lineChart') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="bar-chart.html"
                     class="menu-dropdown-item group"
@@ -541,6 +797,26 @@
                   >
                     Bar Chart
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'barChart', title: 'Bar Chart', href: 'bar-chart.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('barChart') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('barChart') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -607,7 +883,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="alerts.html"
                     class="menu-dropdown-item group"
@@ -615,8 +891,28 @@
                   >
                     Alerts
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'alerts', title: 'Alerts', href: 'alerts.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('alerts') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('alerts') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="avatars.html"
                     class="menu-dropdown-item group"
@@ -624,8 +920,28 @@
                   >
                     Avatars
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'avatars', title: 'Avatars', href: 'avatars.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('avatars') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('avatars') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="badge.html"
                     class="menu-dropdown-item group"
@@ -633,8 +949,28 @@
                   >
                     Badges
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'badge', title: 'Badges', href: 'badge.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('badge') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('badge') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="buttons.html"
                     class="menu-dropdown-item group"
@@ -642,8 +978,28 @@
                   >
                     Buttons
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'buttons', title: 'Buttons', href: 'buttons.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('buttons') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('buttons') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="images.html"
                     class="menu-dropdown-item group"
@@ -651,8 +1007,28 @@
                   >
                     Images
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'images', title: 'Images', href: 'images.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('images') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('images') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="videos.html"
                     class="menu-dropdown-item group"
@@ -660,6 +1036,26 @@
                   >
                     Videos
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'videos', title: 'Videos', href: 'videos.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('videos') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('videos') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
@@ -726,7 +1122,7 @@
                 :class="sidebarToggle ? 'lg:hidden' : 'flex'"
                 class="flex flex-col gap-1 mt-2 menu-dropdown pl-9"
               >
-                <li>
+                <li class="relative">
                   <a
                     href="signin.html"
                     class="menu-dropdown-item group"
@@ -734,8 +1130,28 @@
                   >
                     Sign In
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'signin', title: 'Sign In', href: 'signin.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('signin') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('signin') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
-                <li>
+                <li class="relative">
                   <a
                     href="signup.html"
                     class="menu-dropdown-item group"
@@ -743,6 +1159,26 @@
                   >
                     Sign Up
                   </a>
+                  <button
+                    type="button"
+                    @click.prevent.stop="toggleFavorite({ id: 'signup', title: 'Sign Up', href: 'signup.html' })"
+                    class="absolute top-1/2 right-2.5 -translate-y-1/2 text-gray-400 hover:text-brand-500 dark:hover:text-brand-400"
+                    :title="isFavorite('signup') ? 'Remove from favorites' : 'Add to favorites'"
+                  >
+                    <svg
+                      class="h-4 w-4"
+                      :class="isFavorite('signup') ? 'fill-brand-500 stroke-none dark:fill-brand-400' : 'fill-none stroke-current'"
+                      viewBox="0 0 20 20"
+                      stroke-width="1.5"
+                      xmlns="http://www.w3.org/2000/svg"
+                    >
+                      <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        d="M10 2.5l2.317 4.695 5.183.753-3.75 3.655.885 5.162L10 14.93l-4.635 2.435.885-5.162-3.75-3.655 5.183-.753z"
+                      />
+                    </svg>
+                  </button>
                 </li>
               </ul>
             </div>
