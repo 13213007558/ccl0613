@@ -51,6 +51,7 @@
               mkdocs-material
               netaddr
               pexpect
+              pyyaml
               rich
             ]))
           ];

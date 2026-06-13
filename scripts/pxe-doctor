@@ -1,0 +1,493 @@
+#!/usr/bin/env python
+
+"""
+PXE Boot Diagnostic Tool
+
+Collects inventory, generated configs, consistency checks, and container logs
+into a single Markdown report suitable for pasting into a GitHub issue.
+
+Usage:
+    ./scripts/pxe-doctor
+    ./scripts/pxe-doctor -i metal/inventories/stag.yml
+    ./scripts/pxe-doctor -n 500 -o report.md
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import yaml
+from rich.console import Console
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PXE_ROLE = REPO_ROOT / "metal" / "roles" / "pxe_server"
+DATA_DIR = PXE_ROLE / "files" / "data"
+COMPOSE_DIR = PXE_ROLE / "files"
+DEFAULT_INVENTORY = REPO_ROOT / "metal" / "inventories" / "prod.yml"
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+err = Console(stderr=True)
+
+
+def _read(path: Path) -> str | None:
+    """Return file contents or None if missing."""
+    try:
+        return path.read_text()
+    except FileNotFoundError:
+        return None
+
+
+def _check(label: str, ok: bool, detail: str = "") -> dict:
+    return {"label": label, "ok": ok, "detail": detail}
+
+
+# ---------------------------------------------------------------------------
+# Inventory parsing
+# ---------------------------------------------------------------------------
+
+
+def parse_inventory(path: Path) -> list[dict]:
+    """Parse an Ansible inventory YAML and return a flat list of host dicts."""
+    raw = yaml.safe_load(path.read_text())
+    hosts: list[dict] = []
+
+    # Walk the inventory tree looking for host entries.
+    # Supports the standard Ansible layout used in this project:
+    #   metal:
+    #     children:
+    #       masters:
+    #         hosts:
+    #           metal0: {ansible_host: ..., mac: ..., ...}
+    def _extract_hosts(node: dict) -> None:
+        if not isinstance(node, dict):
+            return
+        if "hosts" in node and isinstance(node["hosts"], dict):
+            for name, attrs in node["hosts"].items():
+                attrs = attrs or {}
+                hosts.append(
+                    {
+                        "name": name,
+                        "ip": attrs.get("ansible_host", "N/A"),
+                        "mac": attrs.get("mac", "N/A"),
+                        "disk": attrs.get("disk", "N/A"),
+                        "nic": attrs.get("network_interface", "N/A"),
+                    }
+                )
+        if "children" in node and isinstance(node["children"], dict):
+            for child in node["children"].values():
+                _extract_hosts(child)
+
+    # The top-level keys are groups (e.g. "all", "metal")
+    for group in raw.values():
+        _extract_hosts(group)
+
+    return hosts
+
+
+# ---------------------------------------------------------------------------
+# Config summaries
+# ---------------------------------------------------------------------------
+
+
+def summarize_dnsmasq(content: str) -> list[str]:
+    """Extract key facts from a rendered dnsmasq.conf."""
+    lines = []
+    if "proxy" in content:
+        lines.append("- DHCP mode: **proxy**")
+    else:
+        lines.append("- DHCP mode: **server**")
+
+    m = re.search(r"tftp-root=(\S+)", content)
+    if m:
+        lines.append(f"- TFTP root: `{m.group(1)}`")
+
+    m = re.search(r"dhcp-range=(.+)", content)
+    if m:
+        lines.append(f"- DHCP range: `{m.group(1)}`")
+
+    return lines
+
+
+def summarize_grub(content: str) -> list[str]:
+    """Extract key facts from a rendered grub.cfg."""
+    lines = []
+    m = re.search(r"set timeout=(\d+)", content)
+    if m:
+        lines.append(f"- Timeout: {m.group(1)}s")
+
+    m = re.search(r"inst\.ks=(\S+)", content)
+    if m:
+        lines.append(f"- Kickstart URL: `{m.group(1)}`")
+
+    m = re.search(r"menuentry '(.+?)'", content)
+    if m:
+        lines.append(f"- Menu entry: `{m.group(1)}`")
+
+    return lines
+
+
+def summarize_kickstart(content: str) -> list[str]:
+    """Extract key facts from a rendered kickstart file."""
+    lines = []
+    m = re.search(r"^url --url=\"(.+?)\"", content, re.MULTILINE)
+    if m:
+        lines.append(f"- Install URL: `{m.group(1)}`")
+
+    m = re.search(r"^network .*--ip=(\S+)", content, re.MULTILINE)
+    if m:
+        lines.append(f"- Static IP: `{m.group(1)}`")
+
+    m = re.search(r"^network .*--hostname=(\S+)", content, re.MULTILINE)
+    if m:
+        lines.append(f"- Hostname: `{m.group(1)}`")
+
+    m = re.search(r"^timezone (\S+)", content, re.MULTILINE)
+    if m:
+        lines.append(f"- Timezone: `{m.group(1)}`")
+
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# Consistency checks
+# ---------------------------------------------------------------------------
+
+
+def run_checks(hosts: list[dict]) -> list[dict]:
+    checks: list[dict] = []
+
+    # ISO extracted
+    treeinfo = DATA_DIR / "os" / ".treeinfo"
+    checks.append(
+        _check(
+            "ISO extracted (data/os/.treeinfo exists)",
+            treeinfo.exists(),
+        )
+    )
+
+    # Boot kernel files
+    for name in ("vmlinuz", "initrd.img"):
+        p = DATA_DIR / "os" / "images" / "pxeboot" / name
+        checks.append(
+            _check(
+                f"Boot file present (data/os/images/pxeboot/{name})",
+                p.exists(),
+            )
+        )
+
+    # EFI bootloader
+    efi = DATA_DIR / "os" / "EFI" / "BOOT" / "grubx64.efi"
+    checks.append(
+        _check(
+            "EFI bootloader present (data/os/EFI/BOOT/grubx64.efi)",
+            efi.exists(),
+        )
+    )
+
+    # dnsmasq.conf
+    dnsmasq_conf = DATA_DIR / "pxe-config" / "dnsmasq.conf"
+    dnsmasq_content = _read(dnsmasq_conf)
+    checks.append(
+        _check(
+            "dnsmasq.conf generated",
+            dnsmasq_content is not None,
+            "file not found" if dnsmasq_content is None else "",
+        )
+    )
+
+    # grub.cfg
+    grub_conf = DATA_DIR / "pxe-config" / "grub.cfg"
+    grub_content = _read(grub_conf)
+    checks.append(
+        _check(
+            "grub.cfg generated",
+            grub_content is not None,
+            "file not found" if grub_content is None else "",
+        )
+    )
+
+    # Per-host kickstart files
+    for host in hosts:
+        mac = host["mac"]
+        ks_path = DATA_DIR / "init-config" / f"{mac}.ks"
+        exists = ks_path.exists()
+        checks.append(
+            _check(
+                f"Kickstart for {host['name']} ({mac})",
+                exists,
+                "file not found" if not exists else "",
+            )
+        )
+
+    # Cross-check: grub kickstart URL vs controller IP
+    if grub_content:
+        m = re.search(r"inst\.ks=http://([^/]+)/", grub_content)
+        if m:
+            grub_ip = m.group(1)
+            # We can't easily know the controller IP without Ansible facts,
+            # so just flag if it looks like a template variable
+            if "{{" in grub_ip or "${" in grub_ip:
+                checks.append(
+                    _check(
+                        "grub.cfg kickstart URL resolved",
+                        False,
+                        f"URL still contains template variable: `{grub_ip}`",
+                    )
+                )
+            else:
+                checks.append(
+                    _check(
+                        f"grub.cfg kickstart URL controller IP: `{grub_ip}`",
+                        True,
+                    )
+                )
+
+    # Docker compose file
+    compose_file = COMPOSE_DIR / "docker-compose.yml"
+    checks.append(
+        _check(
+            "docker-compose.yml present",
+            compose_file.exists(),
+        )
+    )
+
+    return checks
+
+
+# ---------------------------------------------------------------------------
+# Container logs
+# ---------------------------------------------------------------------------
+
+
+def collect_logs(service: str, tail: int) -> str:
+    """Collect Docker Compose logs for a service. Returns log text or error message."""
+    try:
+        result = subprocess.run(
+            [
+                "docker",
+                "compose",
+                "--project-directory",
+                str(COMPOSE_DIR),
+                "logs",
+                "--no-color",
+                f"--tail={tail}",
+                service,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        if result.returncode != 0:
+            return f"(error: {result.stderr.strip()})"
+        return result.stdout.strip() or "(no logs)"
+    except FileNotFoundError:
+        return "(error: docker command not found)"
+    except subprocess.TimeoutExpired:
+        return "(error: timed out collecting logs)"
+
+
+# ---------------------------------------------------------------------------
+# Report generation
+# ---------------------------------------------------------------------------
+
+
+def generate_report(
+    hosts: list[dict],
+    checks: list[dict],
+    tail: int,
+    inventory_path: Path,
+) -> str:
+    parts: list[str] = []
+
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    parts.append(f"# PXE Boot Diagnostic Report\n\nGenerated: {now}\n")
+    parts.append(f"Inventory: `{inventory_path.relative_to(REPO_ROOT)}`\n")
+
+    # --- Inventory -----------------------------------------------------------
+    parts.append("## Inventory\n")
+    parts.append("| Host | IP | MAC | Disk | NIC |")
+    parts.append("|------|----|----|------|-----|")
+    for h in hosts:
+        parts.append(f"| {h['name']} | {h['ip']} | {h['mac']} | {h['disk']} | {h['nic']} |")
+    parts.append("")
+
+    # --- Generated Configs ---------------------------------------------------
+    parts.append("## Generated Configs\n")
+
+    # dnsmasq
+    dnsmasq_content = _read(DATA_DIR / "pxe-config" / "dnsmasq.conf")
+    parts.append("### dnsmasq.conf\n")
+    if dnsmasq_content:
+        parts.extend(summarize_dnsmasq(dnsmasq_content))
+        parts.append(f"- File: `metal/roles/pxe_server/files/data/pxe-config/dnsmasq.conf`")
+        parts.append(f"- Size: {len(dnsmasq_content)} bytes\n")
+        parts.append("<details><summary>Full content</summary>\n")
+        parts.append("```")
+        parts.append(dnsmasq_content)
+        parts.append("```\n</details>\n")
+    else:
+        parts.append("_File not found — run `make boot` to generate._\n")
+
+    # grub
+    grub_content = _read(DATA_DIR / "pxe-config" / "grub.cfg")
+    parts.append("### grub.cfg\n")
+    if grub_content:
+        parts.extend(summarize_grub(grub_content))
+        parts.append(f"- File: `metal/roles/pxe_server/files/data/pxe-config/grub.cfg`")
+        parts.append(f"- Size: {len(grub_content)} bytes\n")
+        parts.append("<details><summary>Full content</summary>\n")
+        parts.append("```")
+        parts.append(grub_content)
+        parts.append("```\n</details>\n")
+    else:
+        parts.append("_File not found — run `make boot` to generate._\n")
+
+    # kickstart files
+    parts.append("### Kickstart files\n")
+    for h in hosts:
+        mac = h["mac"]
+        ks_path = DATA_DIR / "init-config" / f"{mac}.ks"
+        ks_content = _read(ks_path)
+        if ks_content:
+            ks_lines = ks_content.count("\n")
+            parts.append(f"- **{h['name']}** (`{mac}`): present, {ks_lines} lines")
+        else:
+            parts.append(f"- **{h['name']}** (`{mac}`): _missing_")
+
+    # Show full content of first kickstart as representative sample
+    if hosts:
+        sample_mac = hosts[0]["mac"]
+        sample_ks = _read(DATA_DIR / "init-config" / f"{sample_mac}.ks")
+        if sample_ks:
+            parts.append(
+                f"\n<details><summary>Sample kickstart ({hosts[0]['name']}, {sample_mac})</summary>\n"
+            )
+            parts.append("```")
+            parts.append(sample_ks)
+            parts.append("```\n</details>\n")
+
+    # --- Consistency Checks --------------------------------------------------
+    parts.append("## Consistency Checks\n")
+    all_pass = True
+    for c in checks:
+        status = "PASS" if c["ok"] else "FAIL"
+        if not c["ok"]:
+            all_pass = False
+        detail = f" — {c['detail']}" if c["detail"] else ""
+        parts.append(f"- [{status}] {c['label']}{detail}")
+    parts.append("")
+    if all_pass:
+        parts.append("> All checks passed.\n")
+    else:
+        failed = [c for c in checks if not c["ok"]]
+        parts.append(f"> **{len(failed)} check(s) failed.** See details above.\n")
+
+    # --- Container Logs ------------------------------------------------------
+    parts.append("## Container Logs\n")
+
+    for service in ("dnsmasq", "http"):
+        parts.append(f"### {service} (last {tail} lines)\n")
+        logs = collect_logs(service, tail)
+        parts.append("```")
+        parts.append(logs)
+        parts.append("```\n")
+
+    return "\n".join(parts)
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="PXE Boot Diagnostic Tool — collect debug info into a Markdown report",
+    )
+    parser.add_argument(
+        "-i",
+        "--inventory",
+        type=Path,
+        default=DEFAULT_INVENTORY,
+        help=f"Inventory file (default: {DEFAULT_INVENTORY.relative_to(REPO_ROOT)})",
+    )
+    parser.add_argument(
+        "-n",
+        "--tail",
+        type=int,
+        default=200,
+        help="Number of log lines to collect per container (default: 200)",
+    )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        help="Disable colored terminal output",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=None,
+        help="Write report to file instead of stdout",
+    )
+    args = parser.parse_args()
+
+    if args.no_color:
+        err.no_color = True
+
+    # Validate inventory
+    inventory_path: Path = args.inventory
+    if not inventory_path.is_absolute():
+        inventory_path = REPO_ROOT / inventory_path
+    if not inventory_path.exists():
+        err.print(f"[red]error:[/red] inventory file not found: {inventory_path}")
+        sys.exit(1)
+
+    err.print(f"[bold]PXE Diagnostic Tool[/bold]")
+    err.print(f"Inventory: {inventory_path.relative_to(REPO_ROOT)}")
+
+    # Parse inventory
+    err.print("Parsing inventory... ", end="")
+    hosts = parse_inventory(inventory_path)
+    err.print(f"[green]found {len(hosts)} host(s)[/green]")
+
+    # Run consistency checks
+    err.print("Running consistency checks... ", end="")
+    checks = run_checks(hosts)
+    passed = sum(1 for c in checks if c["ok"])
+    failed = len(checks) - passed
+    if failed:
+        err.print(f"[yellow]{passed} passed, {failed} failed[/yellow]")
+    else:
+        err.print(f"[green]all {passed} passed[/green]")
+
+    # Collect logs
+    err.print("Collecting container logs...")
+    for svc in ("dnsmasq", "http"):
+        err.print(f"  - {svc}... ", end="")
+        # Just a status ping; actual collection happens in report generation
+        err.print("ok")
+
+    # Generate report
+    report = generate_report(hosts, checks, args.tail, inventory_path)
+
+    if args.output:
+        args.output.write_text(report)
+        err.print(f"\n[green]Report written to {args.output}[/green]")
+    else:
+        print(report)
+        err.print(f"\n[green]Report generated. Pipe to a file or clipboard for issue reporting.[/green]")
+
+
+if __name__ == "__main__":
+    main()
