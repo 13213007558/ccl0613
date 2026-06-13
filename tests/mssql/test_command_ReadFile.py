@@ -72,7 +72,6 @@ def mssql_db(docker_ip, docker_services) -> Tuple[str, int]:
     return dwh_db
 
 
-@pytest.mark.dependency()
 @pytest.fixture
 def names_table(mssql_db) -> Iterator[str]:
     """
@@ -110,7 +109,7 @@ def test_read_file(names_table):
     with dbs.cursor_context('dwh') as cur:
         try:
             result = cur.execute(f'SELECT COUNT(*) FROM "{names_table}";')
-            assert 10, result.fetchone()[0]
+            assert 10 == result.fetchone()[0]
 
         finally:
             cur.execute(f'DELETE FROM "{names_table}";')
@@ -131,7 +130,7 @@ def test_read_file_old_parameters(names_table):
     with dbs.cursor_context('dwh') as cur:
         try:
             result = cur.execute(f'SELECT COUNT(*) FROM "{names_table}";')
-            assert 10, result.fetchone()[0]
+            assert 10 == result.fetchone()[0]
 
         finally:
             cur.execute(f'DELETE FROM "{names_table}";')
