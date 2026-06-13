@@ -490,15 +490,23 @@ def objects_from_files(
 ) -> list[APIObject]:
     """Create APIObjects from Kubernetes resource files.
 
+    ``path`` may be a single YAML/JSON file, a directory (optionally scanned
+    recursively), or an ``http://`` / ``https://`` URL serving YAML/JSON.
+
     Args:
-        path: A path to a Kubernetes resource file or directory of resource files.
+        path: A path to a Kubernetes resource file, a directory of resource
+            files, or an HTTP(S) URL.
         api: An optional API instance to use.
-        recursive: Whether to recursively search for resource files in subdirectories.
+        recursive: Whether to recursively search for resource files in
+            subdirectories.  Ignored when *path* is a URL or a single file.
 
     Returns:
         A list of APIObject subclass instances.
 
     Raises:
+        FileNotFoundError: If *path* does not exist on disk or the URL
+            returns a 404 response.
+        yaml.YAMLError: If a file or URL body cannot be parsed as YAML.
         ValueError: If the resource kind or API version is not supported.
     """
     return cast(
