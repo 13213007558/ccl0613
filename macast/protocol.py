@@ -21,6 +21,75 @@ from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR
 logger = logging.getLogger("Protocol")
 logger.setLevel(logging.INFO)
 
+# DIDL-Lite metadata namespaces (used by SetAVTransportURI CurrentURIMetaData)
+NS_DC = 'http://purl.org/dc/elements/1.1/'
+NS_UPNP = 'urn:schemas-upnp-org:metadata-1-0/upnp/'
+
+
+def empty_media_metadata(title='', uri=''):
+    """Default media metadata structure with all fields present."""
+    return {
+        'title': title,
+        'type': '',
+        'upnp_class': '',
+        'album_art_uri': '',
+        'artist': '',
+        'album': '',
+        'uri': uri,
+    }
+
+
+def friendly_media_type(upnp_class):
+    """Map a DIDL-Lite upnp:class to a short, human friendly media type."""
+    c = (upnp_class or '').lower()
+    if 'videoitem' in c:
+        return 'video'
+    if 'audioitem' in c:
+        return 'audio'
+    if 'imageitem' in c:
+        return 'image'
+    if 'textitem' in c:
+        return 'text'
+    if c.startswith('object.container'):
+        return 'container'
+    return 'other' if c else ''
+
+
+def parse_didl_lite_metadata(metadata_xml, default_title='', uri=''):
+    """Extract common fields from a DIDL-Lite CurrentURIMetaData blob.
+
+    Every field is individually guarded and the whole function never raises,
+    so a missing or malformed blob can never break the casting flow.
+    """
+    info = empty_media_metadata(title=default_title, uri=uri)
+    if not metadata_xml:
+        return info
+    try:
+        meta = etree.fromstring(metadata_xml.encode())
+    except Exception:
+        return info
+
+    def first_text(path):
+        try:
+            el = meta.find(path)
+            if el is not None and el.text:
+                return el.text.strip()
+        except Exception:
+            pass
+        return ''
+
+    title = first_text('.//{%s}title' % NS_DC)
+    if title:
+        info['title'] = title
+    info['upnp_class'] = first_text('.//{%s}class' % NS_UPNP)
+    info['album_art_uri'] = first_text('.//{%s}albumArtURI' % NS_UPNP)
+    info['artist'] = first_text('.//{%s}artist' % NS_UPNP) or \
+        first_text('.//{%s}creator' % NS_DC)
+    info['album'] = first_text('.//{%s}album' % NS_UPNP)
+    info['type'] = friendly_media_type(info['upnp_class'])
+    return info
+
+
 SERVICE_STATE_OBSERVED = {
     "AVTransport": ['TransportState',
                     'TransportStatus',
@@ -207,6 +276,12 @@ class Protocol:
     def get_state_display_subtitle(self) -> bool:
         return True
 
+    def get_media_metadata(self) -> dict:
+        """
+        :return: dict of parsed media metadata for the current/last cast item
+        """
+        return empty_media_metadata()
+
 
 class ObserveClient:
     def __init__(self, service, url, timeout=1800):
@@ -361,6 +436,7 @@ class DLNAProtocol(Protocol):
         self.state_queue = Queue()  # states needed be send to subscribe devices
         self.removed_device_queue = Queue()  # devices needed be removed
         self.append_device_queue = Queue()  # devices needed be added
+        self.media_metadata = empty_media_metadata()  # parsed metadata of current media
         self.init_services()  # create services handle function from xml file
         self.init_state()  # set default value
 
@@ -705,6 +781,16 @@ class DLNAProtocol(Protocol):
         self.set_state('AbsoluteTimePosition', '00:00:00')
         self.set_state('TransportState', 'PAUSED_PLAYBACK')
         self.set_state('TransportStatus', 'OK')
+        # Parse richer media metadata for display. Isolated so a missing or
+        # malformed metadata blob can never affect the playback flow above.
+        try:
+            meta_arg = data.get('CurrentURIMetaData')
+            meta_value = meta_arg.value if meta_arg is not None else ''
+            self.media_metadata = parse_didl_lite_metadata(
+                meta_value, default_title=title, uri=uri)
+        except Exception as e:
+            logger.error('parse media metadata error: ' + str(e))
+            self.media_metadata = empty_media_metadata(title=title, uri=uri)
         return {}
 
     def AVTransport_Play(self, data):
@@ -863,6 +949,16 @@ class DLNAProtocol(Protocol):
     def get_state_display_subtitle(self) -> bool:
         return bool(self.get_state('DisplayCurrentSubtitle'))
 
+    def get_media_metadata(self) -> dict:
+        """Parsed metadata of the current/last cast item, merged with the
+        live transport state so the settings page can reflect real-time status.
+        """
+        info = dict(self.media_metadata)
+        info['transport_state'] = self.get_state_transport_state()
+        info['duration'] = self.get_state_duration()
+        info['position'] = self.get_state_position()
+        return info
+
 
 @cherrypy.expose
 class Handler:
@@ -921,6 +1017,8 @@ class Handler:
                     'version': Setting.version,
                     'plugins': info
                 }
+            elif query == 'media-info':
+                res = self.protocol.get_media_metadata()
             return json.dumps(res, indent=4).encode()
         if param is not None:
             raise cherrypy.HTTPRedirect('/')

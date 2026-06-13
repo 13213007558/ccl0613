@@ -16,6 +16,51 @@
 
 <div id="app">
     <el-tabs v-model="activeIndex" @tab-click="handleSelect">
+        <el-tab-pane label="Now Playing" name="5">
+            <div class="macast-now-playing">
+                <div v-if="media_info.uri">
+                    <div class="macast-media">
+                        <el-image v-if="media_info.album_art_uri"
+                                  class="macast-media-cover"
+                                  :src="media_info.album_art_uri"
+                                  fit="cover">
+                            <div slot="error" class="macast-media-cover-error">
+                                <i class="el-icon-picture-outline"></i>
+                            </div>
+                        </el-image>
+                        <div v-else class="macast-media-cover-error">
+                            <i class="el-icon-picture-outline"></i>
+                        </div>
+                        <div class="macast-media-info">
+                            <p class="macast-media-title">{{ media_info.title || 'Unknown title' }}</p>
+                            <p class="macast-media-tags">
+                                <el-tag size="small" v-if="media_info.type">{{ media_info.type }}</el-tag>
+                                <el-tag size="small" type="info" v-if="media_info.transport_state">
+                                    {{ media_info.transport_state }}
+                                </el-tag>
+                            </p>
+                            <p v-if="media_info.artist"><b>Artist:</b> {{ media_info.artist }}</p>
+                            <p v-if="media_info.album"><b>Album:</b> {{ media_info.album }}</p>
+                            <p v-if="media_info.duration && media_info.duration !== '00:00:00'">
+                                <b>Time:</b> {{ media_info.position }} / {{ media_info.duration }}
+                            </p>
+                            <p v-if="media_info.upnp_class" class="macast-media-class">
+                                <b>Class:</b> {{ media_info.upnp_class }}
+                            </p>
+                        </div>
+                    </div>
+                    <div class="macast-media-field" v-if="media_info.album_art_uri">
+                        <b>Cover address</b>
+                        <el-input size="small" readonly :value="media_info.album_art_uri"></el-input>
+                    </div>
+                    <div class="macast-media-field">
+                        <b>Source URL</b>
+                        <el-input size="small" readonly :value="media_info.uri"></el-input>
+                    </div>
+                </div>
+                <div v-else class="macast-empty">No media is being cast yet.</div>
+            </div>
+        </el-tab-pane>
         <el-tab-pane label="Plugin" name="1">
             <div class="macast-plugins">
                 <macast-plugin v-for="item in plugins" :key="item.renderer"
@@ -287,7 +332,7 @@
         data: {
             currentRoute: window.location.pathname,
             backend_url: '/api',
-            activeIndex: '1',
+            activeIndex: '5',
 
             //plugin
             loading: true,
@@ -307,6 +352,14 @@
 
             DLNA_FriendlyName: "",
 
+            //now playing
+            media_info: {
+                title: '', type: '', upnp_class: '', album_art_uri: '',
+                artist: '', album: '', uri: '', transport_state: '',
+                duration: '', position: ''
+            },
+            media_info_interval_id: 0,
+
             //log
             macast_log: ''
 
@@ -321,7 +374,7 @@
             });
             let page = this.getQueryString('page');
             console.log(page);
-            this.switch_page(page);
+            this.switch_page(page || this.activeIndex);
             this.load_local_plugin();
             this.load_repo_plugin();
             this.get_log();
@@ -355,12 +408,41 @@
                     this.$message.error('Error connecting to Macast');
                 });
             },
+            async get_media_info() {
+                let url = '/api?query=media-info';
+                return this.$http.get(url).then(res => {
+                    this.media_info = res.data;
+                    return true;
+                }).catch(err => {
+                    // stay silent while polling so we don't spam error toasts
+                    console.log(err);
+                    return false;
+                });
+            },
+            start_media_polling() {
+                if (this.media_info_interval_id) return;
+                this.media_info_interval_id = setInterval(() => {
+                    this.get_media_info();
+                }, 3000);
+            },
+            stop_media_polling() {
+                if (this.media_info_interval_id) {
+                    clearInterval(this.media_info_interval_id);
+                    this.media_info_interval_id = 0;
+                }
+            },
             async handleSelect(tab, event) {
                 this.switch_page(tab.name)
             },
             async switch_page(page_name) {
                 console.log('switch page:', page_name)
+                this.stop_media_polling();
                 switch (page_name) {
+                    case '5':
+                        this.set_history(page_name);
+                        this.get_media_info();
+                        this.start_media_polling();
+                        break;
                     case '1':
                         this.load_local_plugin();
                         this.load_repo_plugin();
@@ -652,6 +734,79 @@
         width: 320px;
         margin: 10px;
     }
+
+    /*now playing style*/
+    .macast-now-playing {
+        max-width: 640px;
+    }
+
+    .macast-media {
+        display: flex;
+        align-items: flex-start;
+    }
+
+    .macast-media-cover {
+        width: 160px;
+        height: 160px;
+        border-radius: 8px;
+        flex-shrink: 0;
+        background-color: #f5f7fa;
+    }
+
+    .macast-media-cover-error {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 160px;
+        height: 160px;
+        color: #c0c4cc;
+        font-size: 40px;
+        border-radius: 8px;
+        flex-shrink: 0;
+        background-color: #f5f7fa;
+    }
+
+    .macast-media-info {
+        margin-left: 20px;
+        min-width: 0;
+    }
+
+    .macast-media-title {
+        font-size: x-large;
+        font-weight: bolder;
+        margin: 0 0 10px 0;
+        word-break: break-word;
+    }
+
+    .macast-media-info p {
+        margin: 6px 0;
+    }
+
+    .macast-media-tags .el-tag {
+        margin-right: 8px;
+    }
+
+    .macast-media-class {
+        color: #909399;
+        word-break: break-all;
+    }
+
+    .macast-media-field {
+        margin-top: 16px;
+    }
+
+    .macast-media-field b {
+        display: block;
+        margin-bottom: 6px;
+    }
+
+    .macast-empty {
+        color: #909399;
+        padding: 40px 0;
+        text-align: center;
+    }
+
+    /*now playing style end*/
 
     /*plugin style end*/
 
