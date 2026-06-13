@@ -20,6 +20,7 @@ from mycli.constants import (
     EMPTY_PASSWORD_FLAG_SENTINEL,
     ER_MUST_CHANGE_PASSWORD_LOGIN,
 )
+from mycli.packages.cli_utils import redact_secrets
 from mycli.packages.filepaths import guess_socket_location
 from mycli.sqlexecute import SQLExecute
 
@@ -288,11 +289,12 @@ class ClientConnectionMixin:
                 except pymysql.OperationalError as e:
                     # These are "Can't open socket" and 2x "Can't connect"
                     if [code for code in (2001, 2002, 2003) if code == e.args[0]]:
-                        self.logger.debug("Database connection failed: %r.", e)
-                        self.logger.error("traceback: %r", traceback.format_exc())
+                        secrets = (connection_info["password"], connection_info["ssh_password"])
+                        self.logger.debug("Database connection failed: %s.", redact_secrets(repr(e), secrets))
+                        self.logger.error("traceback: %s", redact_secrets(traceback.format_exc(), secrets))
                         self.logger.debug("Retrying over TCP/IP")
                         self.echo(f"Failed to connect to local MySQL server through socket '{socket}':")
-                        self.echo(str(e), err=True)
+                        self.echo(redact_secrets(str(e), secrets), err=True)
                         self.echo("Retrying over TCP/IP", err=True)
 
                         # Else fall back to TCP/IP localhost
@@ -326,9 +328,10 @@ class ClientConnectionMixin:
                     fg='yellow',
                 )
         except Exception as e:  # Connecting to a database could fail.
-            self.logger.debug("Database connection failed: %r.", e)
-            self.logger.error("traceback: %r", traceback.format_exc())
-            self.echo(str(e), err=True, fg="red")
+            secrets = (connection_info["password"], connection_info["ssh_password"])
+            self.logger.debug("Database connection failed: %s.", redact_secrets(repr(e), secrets))
+            self.logger.error("traceback: %s", redact_secrets(traceback.format_exc(), secrets))
+            self.echo(redact_secrets(str(e), secrets), err=True, fg="red")
             sys.exit(1)
 
     def reconnect(self, database: str = "") -> bool:

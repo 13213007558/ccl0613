@@ -1,6 +1,10 @@
 Upcoming (TBD)
 ==============
 
+Bug Fixes
+---------
+* Redact the database and SSH passwords from connection error messages and tracebacks written to stderr and the debug log, while keeping host/port/database diagnostics.
+
 Internal
 --------
 * Improve test coverage for `completion_refresher.py`.

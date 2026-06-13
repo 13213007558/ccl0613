@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m venv .venv_test)",
+      "Bash(. .venv_test/bin/activate)",
+      "Bash(python -m pip install -q --upgrade pip)",
+      "Bash(python -m pip install -q -e .)",
+      "Bash(python -m pip install -q pytest)",
+      "Bash(python -m pytest test/pytests/test_cli_utils.py test/pytests/test_client_connection.py -p no:randomly -q)",
+      "Bash(python -m pytest test/pytests/test_cli_utils.py test/pytests/test_client_connection.py -o addopts=\"\" -q)",
+      "Bash(python -m pytest test/pytests/_scratch_leak_check.py -o addopts=\"\" -q)",
+      "Bash(python -m pytest test/pytests/test_cli_utils.py test/pytests/test_client.py test/pytests/test_client_connection.py \"test/pytests/test_main.py\" -o addopts=\"\" -q -k \"redact or scheme or filtered or init_ or close or run_cli or password or username or connect\")",
+      "Bash(python -m pip install -q ruff)",
+      "Bash(ruff --version)",
+      "Bash(ruff check:*)",
+      "Bash(ruff format:*)"
+    ]
+  }
+}
