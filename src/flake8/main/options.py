@@ -202,6 +202,17 @@ def register_default_options(option_manager: OptionManager) -> None:
         "(Default: %(default)s)",
     )
 
+    add_option(
+        "--paths-from-stdin",
+        action="store_true",
+        default=False,
+        help="Read a list of file paths from stdin (one per line) and check "
+        "those files instead of any paths given on the command line. "
+        "The paths still go through the normal exclude and filename "
+        "filtering. This option cannot be combined with ``-`` "
+        "(reading source code from stdin).",
+    )
+
     # TODO(sigmavirus24): Figure out --first/--repeat
 
     # NOTE(sigmavirus24): We can't use choices for this option since users can

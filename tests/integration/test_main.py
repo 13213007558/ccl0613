@@ -1,6 +1,7 @@
 """Integration tests for the main entrypoint of flake8."""
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
@@ -393,4 +394,130 @@ def test_format_option_help(capsys):
 
     out, err = capsys.readouterr()
     assert "(default, pylint, quiet-filename, quiet-nothing)" in out
+    assert err == ""
+
+
+def test_paths_from_stdin_basic(tmpdir, capsys):
+    """Test that --paths-from-stdin reads file paths from stdin."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\n")
+        tmpdir.join("b.py").write("import sys\n")
+
+        stdin_content = "a.py\nb.py\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin_content)):
+            assert cli.main(["--paths-from-stdin"]) == 1
+
+    out, err = capsys.readouterr()
+    assert "a.py:1:1: F401" in out
+    assert "b.py:1:1: F401" in out
+    assert err == ""
+
+
+def test_paths_from_stdin_results_are_sorted(tmpdir, capsys):
+    """Test that results from --paths-from-stdin are sorted by filename."""
+    with tmpdir.as_cwd():
+        for c in "edcba":
+            tmpdir.join(f"{c}.py").write("import os\n")
+
+        # pass paths in reverse order via stdin
+        stdin_content = "\n".join(f"{c}.py" for c in "edcba") + "\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin_content)):
+            assert cli.main(["--paths-from-stdin"]) == 1
+
+    out, err = capsys.readouterr()
+    lines = out.strip().splitlines()
+    # results should be sorted by filename
+    assert lines[0].startswith("a.py:")
+    assert lines[1].startswith("b.py:")
+    assert lines[2].startswith("c.py:")
+    assert lines[3].startswith("d.py:")
+    assert lines[4].startswith("e.py:")
+    assert err == ""
+
+
+def test_paths_from_stdin_respects_exclude(tmpdir, capsys):
+    """Test that --paths-from-stdin still honors --exclude."""
+    with tmpdir.as_cwd():
+        tmpdir.join("keep.py").write("import os\n")
+        tmpdir.join("skip.py").write("import os\n")
+
+        stdin_content = "keep.py\nskip.py\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin_content)):
+            assert cli.main([
+                "--paths-from-stdin", "--exclude=skip.py",
+            ]) == 1
+
+    out, err = capsys.readouterr()
+    assert "keep.py:1:1: F401" in out
+    assert "skip.py" not in out
+    assert err == ""
+
+
+def test_paths_from_stdin_with_extra_cli_paths(tmpdir, capsys):
+    """Test that --paths-from-stdin adds to CLI-supplied paths."""
+    with tmpdir.as_cwd():
+        tmpdir.join("cli.py").write("import os\n")
+        tmpdir.join("stdin.py").write("import sys\n")
+
+        stdin_content = "stdin.py\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin_content)):
+            assert cli.main([
+                "--paths-from-stdin", "cli.py",
+            ]) == 1
+
+    out, err = capsys.readouterr()
+    assert "cli.py:1:1: F401" in out
+    assert "stdin.py:1:1: F401" in out
+    assert err == ""
+
+
+def test_paths_from_stdin_cannot_combine_with_stdin_code(tmpdir, capsys):
+    """Test that --paths-from-stdin and `-` are mutually exclusive."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("import os\n")
+
+        with mock.patch.object(sys, "stdin", io.StringIO("t.py\n")):
+            assert cli.main(["--paths-from-stdin", "-"]) == 1
+
+    out, err = capsys.readouterr()
+    assert "--paths-from-stdin cannot be used together" in out
+
+
+def test_paths_from_stdin_empty_stdin(tmpdir, capsys):
+    """Test that --paths-from-stdin with empty stdin produces no output."""
+    with tmpdir.as_cwd():
+        with mock.patch.object(sys, "stdin", io.StringIO("")):
+            assert cli.main(["--paths-from-stdin"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == ""
+
+
+def test_paths_from_stdin_skips_blank_lines(tmpdir, capsys):
+    """Test that blank lines in stdin are ignored."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\n")
+
+        stdin_content = "\n\na.py\n\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin_content)):
+            assert cli.main(["--paths-from-stdin"]) == 1
+
+    out, err = capsys.readouterr()
+    assert "a.py:1:1: F401" in out
+    assert err == ""
+
+
+def test_paths_from_stdin_directory(tmpdir, capsys):
+    """Test that --paths-from-stdin handles directory paths."""
+    with tmpdir.as_cwd():
+        tmpdir.mkdir("subdir").join("t.py").write("import os\n")
+
+        stdin_content = "subdir\n"
+        with mock.patch.object(sys, "stdin", io.StringIO(stdin_content)):
+            assert cli.main(["--paths-from-stdin"]) == 1
+
+    out, err = capsys.readouterr()
+    expected_path = os.path.join("subdir", "t.py")
+    assert f"{expected_path}:1:1: F401" in out
     assert err == ""

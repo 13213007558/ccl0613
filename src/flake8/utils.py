@@ -200,6 +200,19 @@ def stdin_get_lines() -> list[str]:
     return list(io.StringIO(stdin_get_value()))
 
 
+def stdin_get_paths() -> list[str]:
+    """Read file paths from stdin, one per line.
+
+    :returns:
+        A list of non-empty paths read from stdin.
+    """
+    return [
+        line.strip()
+        for line in sys.stdin
+        if line.strip()
+    ]
+
+
 def is_using_stdin(paths: list[str]) -> bool:
     """Determine if we're going to read from stdin.
 

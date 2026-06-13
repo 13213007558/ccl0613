@@ -183,6 +183,34 @@ def test_fnmatch(filename, patterns, expected):
     assert utils.fnmatch(filename, patterns) is expected
 
 
+def test_stdin_get_paths_reads_lines():
+    """Verify that stdin_get_paths reads one path per line."""
+    stdin = io.StringIO("src/foo.py\nsrc/bar.py\nbaz.py\n")
+    with mock.patch.object(sys, "stdin", stdin):
+        assert utils.stdin_get_paths() == ["src/foo.py", "src/bar.py", "baz.py"]
+
+
+def test_stdin_get_paths_strips_whitespace():
+    """Verify that stdin_get_paths strips whitespace from each line."""
+    stdin = io.StringIO("  src/foo.py  \n  src/bar.py\n")
+    with mock.patch.object(sys, "stdin", stdin):
+        assert utils.stdin_get_paths() == ["src/foo.py", "src/bar.py"]
+
+
+def test_stdin_get_paths_skips_empty_lines():
+    """Verify that stdin_get_paths skips blank lines."""
+    stdin = io.StringIO("src/foo.py\n\n  \nsrc/bar.py\n")
+    with mock.patch.object(sys, "stdin", stdin):
+        assert utils.stdin_get_paths() == ["src/foo.py", "src/bar.py"]
+
+
+def test_stdin_get_paths_empty_stdin():
+    """Verify that stdin_get_paths returns an empty list for empty stdin."""
+    stdin = io.StringIO("")
+    with mock.patch.object(sys, "stdin", stdin):
+        assert utils.stdin_get_paths() == []
+
+
 def test_stdin_get_value_crlf():
     """Ensure that stdin is normalized from crlf to lf."""
     stdin = io.TextIOWrapper(io.BytesIO(b"1\r\n2\r\n"), "UTF-8")

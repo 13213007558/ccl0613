@@ -246,9 +246,20 @@ class Manager:
             :meth:`~Manager.make_checkers`.
         """
         LOG.info("Making checkers")
+        paths = list(self.options.filenames)
+
+        if getattr(self.options, "paths_from_stdin", False):
+            if "-" in paths:
+                raise exceptions.ExecutionError(
+                    "--paths-from-stdin cannot be used together with `-` "
+                    "(reading source code from stdin); both require stdin.",
+                )
+            stdin_paths = utils.stdin_get_paths()
+            paths.extend(stdin_paths)
+
         self.filenames = tuple(
             expand_paths(
-                paths=self.options.filenames,
+                paths=paths,
                 stdin_display_name=self.options.stdin_display_name,
                 filename_patterns=self.options.filename,
                 exclude=self.exclude,
