@@ -5,7 +5,7 @@ from os import path as osp
 from torch.nn import functional as F
 
 from basicsr.data.transforms import mod_crop
-from basicsr.utils import img2tensor, scandir
+from basicsr.utils import FileClient, img2tensor, imfrombytes, scandir
 
 
 def read_img_seq(path, require_mod_crop=False, scale=1, return_imgname=False):
@@ -231,6 +231,86 @@ def paired_paths_from_folder(folders, keys, filename_tmpl):
         gt_path = osp.join(gt_folder, gt_path)
         paths.append(dict([(f'{input_key}_path', input_path), (f'{gt_key}_path', gt_path)]))
     return paths
+
+
+def verify_paired_dataset(paths, io_backend_opt, scale):
+    """Verify all paired images in a dataset for integrity before training.
+
+    Checks every LQ/GT pair for:
+      1. **Missing** files -- path does not exist or backend key not found.
+      2. **Unreadable** images -- file exists but cannot be decoded by OpenCV.
+      3. **Size mismatch** -- ``gt_h != lq_h * scale`` or ``gt_w != lq_w * scale``.
+
+    All errors are collected in a single pass; a ``RuntimeError`` is raised at
+    the end with a formatted report so the user can locate every problematic
+    sample at once.
+
+    Args:
+        paths (list[dict]): Paired path dicts, each containing
+            ``'lq_path'`` and ``'gt_path'`` keys (as produced by the
+            ``paired_paths_from_*`` helpers).
+        io_backend_opt (dict): IO backend configuration.  Must be a **copy**
+            of the original config because verification consumes the
+            ``'type'`` key when creating its own :class:`FileClient`.
+        scale (int): Expected super-resolution scale factor.
+
+    Raises:
+        RuntimeError: If any missing, unreadable, or size-mismatched samples
+            are found.  The message lists every error with its sample index
+            and file path.
+    """
+    backend_type = io_backend_opt.pop('type')
+    file_client = FileClient(backend_type, **io_backend_opt)
+
+    errors = []
+    total = len(paths)
+
+    for idx, path_dict in enumerate(paths):
+        lq_path = path_dict['lq_path']
+        gt_path = path_dict['gt_path']
+
+        # --- read GT bytes ---
+        try:
+            gt_bytes = file_client.get(gt_path, 'gt')
+        except Exception:
+            errors.append(f'  [MISSING] Index {idx}: gt_path={gt_path}')
+            continue
+
+        # --- read LQ bytes ---
+        try:
+            lq_bytes = file_client.get(lq_path, 'lq')
+        except Exception:
+            errors.append(f'  [MISSING] Index {idx}: lq_path={lq_path}')
+            continue
+
+        # --- decode GT ---
+        img_gt = imfrombytes(gt_bytes, float32=False)
+        if img_gt is None:
+            errors.append(f'  [UNREADABLE] Index {idx}: gt_path={gt_path}')
+            continue
+
+        # --- decode LQ ---
+        img_lq = imfrombytes(lq_bytes, float32=False)
+        if img_lq is None:
+            errors.append(f'  [UNREADABLE] Index {idx}: lq_path={lq_path}')
+            continue
+
+        # --- dimension check ---
+        gt_h, gt_w = img_gt.shape[:2]
+        lq_h, lq_w = img_lq.shape[:2]
+        if gt_h != lq_h * scale or gt_w != lq_w * scale:
+            errors.append(
+                f'  [SIZE_MISMATCH] Index {idx}: '
+                f'gt=({gt_h},{gt_w}) lq=({lq_h},{lq_w}) scale={scale}  '
+                f'expected gt=({lq_h * scale},{lq_w * scale})  '
+                f'gt_path={gt_path}')
+
+    if errors:
+        report = '\n'.join(errors)
+        raise RuntimeError(
+            f'Dataset verification found {len(errors)} error(s) in {total} samples:\n\n'
+            f'{report}\n\n'
+            f'Fix these issues or remove the problematic samples before training.')
 
 
 def paths_from_folder(folder):

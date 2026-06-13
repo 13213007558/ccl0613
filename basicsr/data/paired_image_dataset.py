@@ -1,7 +1,10 @@
+from copy import deepcopy
+
 from torch.utils import data as data
 from torchvision.transforms.functional import normalize
 
-from basicsr.data.data_util import paired_paths_from_folder, paired_paths_from_lmdb, paired_paths_from_meta_info_file
+from basicsr.data.data_util import (paired_paths_from_folder, paired_paths_from_lmdb, paired_paths_from_meta_info_file,
+                                    verify_paired_dataset)
 from basicsr.data.transforms import augment, paired_random_crop
 from basicsr.utils import FileClient, bgr2ycbcr, imfrombytes, img2tensor
 from basicsr.utils.registry import DATASET_REGISTRY
@@ -59,6 +62,10 @@ class PairedImageDataset(data.Dataset):
                                                           self.opt['meta_info_file'], self.filename_tmpl)
         else:
             self.paths = paired_paths_from_folder([self.lq_folder, self.gt_folder], ['lq', 'gt'], self.filename_tmpl)
+
+        # optional dataset verification — runs once before training starts
+        if self.opt.get('verify', False):
+            verify_paired_dataset(self.paths, deepcopy(self.io_backend_opt), self.opt['scale'])
 
     def __getitem__(self, index):
         if self.file_client is None:
