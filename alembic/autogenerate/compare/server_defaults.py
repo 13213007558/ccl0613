@@ -48,14 +48,60 @@ def _render_server_default_for_compare(
         return None
 
 
-def _normalize_computed_default(sqltext: str) -> str:
-    """we want to warn if a computed sql expression has changed.  however
-    we don't want false positives and the warning is not that critical.
-    so filter out most forms of variability from the SQL text.
+def _parens_enclose_expression(sqltext: str) -> bool:
+    """return True if a single pair of parentheses encloses the whole
+    expression, i.e. the first ``(`` is matched by the final character.
 
     """
 
-    return re.sub(r"[ \(\)'\"`\[\]\t\r\n]", "", sqltext).lower()
+    depth = 0
+    for index, char in enumerate(sqltext):
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return index == len(sqltext) - 1
+    return False
+
+
+def _normalize_computed_default(sqltext: str) -> str:
+    """normalize a computed SQL expression for comparison.
+
+    we want to warn if a computed sql expression has changed, however we
+    don't want false positives from purely syntactical differences that
+    backends introduce when reflecting the expression.  so we lower-case the
+    text, drop whitespace and identifier-quoting characters, and remove
+    redundant parentheses (a pair enclosing the whole expression as well as
+    parentheses wrapping a single token, such as the ``(5)`` emitted by some
+    backends around literals).
+
+    parentheses that affect evaluation order are intentionally preserved so
+    that genuine expression changes (e.g. ``(a + b) * c`` versus
+    ``a + (b * c)``) are still detected.
+
+    """
+
+    text = re.sub(r"[ '\"`\[\]\t\r\n]", "", sqltext).lower()
+
+    # iteratively strip redundant parentheses until the text is stable
+    while True:
+        # parentheses around a single identifier or literal, e.g. "(5)" -> "5"
+        new_text = re.sub(r"\(([\w.]+)\)", r"\1", text)
+
+        # a single pair of parentheses enclosing the whole expression,
+        # e.g. "(bar * 5)" -> "bar * 5"
+        if (
+            len(new_text) >= 2
+            and new_text[0] == "("
+            and new_text[-1] == ")"
+            and _parens_enclose_expression(new_text)
+        ):
+            new_text = new_text[1:-1]
+
+        if new_text == text:
+            return new_text
+        text = new_text
 
 
 def _compare_computed_default(

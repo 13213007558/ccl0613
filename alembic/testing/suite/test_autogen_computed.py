@@ -125,6 +125,12 @@ class AutogenerateComputedTest(AutogenFixtureTest, TestBase):
         lambda: (sa.Computed("5"), sa.Computed("5")),
         lambda: (sa.Computed("bar*5"), sa.Computed("bar*5")),
         lambda: (sa.Computed("bar*5"), sa.Computed("bar * \r\n\t5")),
+        # only an enclosing pair of parentheses differs
+        lambda: (sa.Computed("bar*5"), sa.Computed("(bar * 5)")),
+        # redundant nested parentheses
+        lambda: (sa.Computed("bar*5"), sa.Computed("((bar*5))")),
+        # only case differs
+        lambda: (sa.Computed("bar*5"), sa.Computed("(BAR*5)")),
     )
     def test_computed_unchanged(self, test_case):
         arg_before, arg_after = testing.resolve_lambda(test_case, **locals())
@@ -153,5 +159,44 @@ class AutogenerateComputedTest(AutogenFixtureTest, TestBase):
         with mock.patch("alembic.util.warn") as mock_warn, self._fixture_ctx():
             diffs = self._fixture(m1, m2)
         eq_(mock_warn.mock_calls, [])
+
+        eq_(list(diffs), [])
+
+    def test_computed_meaningful_paren_change_warning(self):
+        """parenthesization that changes evaluation order is a real change
+        and must still be detected, even though redundant parentheses,
+        whitespace and case are ignored.
+
+        """
+        m1 = MetaData()
+        m2 = MetaData()
+
+        Table(
+            "user",
+            m1,
+            Column("id", Integer, primary_key=True),
+            Column("a", Integer),
+            Column("b", Integer),
+            Column("c", Integer),
+            Column("foo", Integer, sa.Computed("(a + b) * c")),
+        )
+
+        Table(
+            "user",
+            m2,
+            Column("id", Integer, primary_key=True),
+            Column("a", Integer),
+            Column("b", Integer),
+            Column("c", Integer),
+            Column("foo", Integer, sa.Computed("a + (b * c)")),
+        )
+
+        with mock.patch("alembic.util.warn") as mock_warn, self._fixture_ctx():
+            diffs = self._fixture(m1, m2)
+
+        eq_(
+            mock_warn.mock_calls,
+            [mock.call("Computed default on user.foo cannot be modified")],
+        )
 
         eq_(list(diffs), [])
