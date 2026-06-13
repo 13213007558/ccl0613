@@ -18,6 +18,15 @@ DEFAULT_VAD: str = "subs_then_webrtc"
 DEFAULT_MAX_OFFSET_SECONDS: int = 60
 DEFAULT_APPLY_OFFSET_SECONDS: int = 0
 
+# Configurable non-dialogue hints. Users can supply extra regex patterns and
+# Unicode symbols via CLI (--non-dialogue-pattern / --non-dialogue-symbols) so
+# that language-specific cues (e.g. ``（字幕）`` or ``-- translator --``) are
+# excluded from the alignment signal without touching the output subtitles.
+# Both defaults are intentionally empty: the built-in detector in
+# ``speech_transformers._is_metadata`` already covers common cases.
+DEFAULT_NON_DIALOGUE_PATTERNS: Tuple[str, ...] = ()
+DEFAULT_NON_DIALOGUE_SYMBOLS_EXTRA: str = ""
+
 # Quality gating (--skip-sync-on-low-quality). The score's sign is meaningful even
 # though its magnitude is not, so 0.0 rejects only anti-correlated alignments. The
 # framerate-deviation default clears every real correction (discrete ratios reach

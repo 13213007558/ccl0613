@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import argparse
+import re
 from datetime import timedelta
 
 import numpy as np
@@ -6,6 +8,7 @@ import pytest
 import srt
 
 from ffsubsync.constants import SAMPLE_RATE
+from ffsubsync.ffsubsync import make_parser
 from ffsubsync.generic_subtitles import GenericSubtitle
 from ffsubsync.speech_transformers import SubtitleSpeechTransformer, _is_metadata
 

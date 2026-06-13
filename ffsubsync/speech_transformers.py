@@ -61,6 +61,8 @@ def make_subtitle_speech_pipeline(
     start_seconds: int = DEFAULT_START_SECONDS,
     scale_factor: float = DEFAULT_SCALE_FACTOR,
     parser=None,
+    non_dialogue_patterns: Optional[List[str]] = None,
+    non_dialogue_symbols: str = "",
     **kwargs,
 ) -> Union[Pipeline, Callable[[float], Pipeline]]:
     if parser is None:
@@ -87,6 +89,8 @@ def make_subtitle_speech_pipeline(
                         sample_rate=SAMPLE_RATE,
                         start_seconds=start_seconds,
                         framerate_ratio=framerate_ratio,
+                        non_dialogue_patterns=non_dialogue_patterns,
+                        non_dialogue_symbols=non_dialogue_symbols,
                     ),
                 ),
             ]
@@ -786,8 +790,37 @@ _MARKUP_TAG: "re.Pattern[str]" = re.compile(r"<[^>]+>")
 _NON_DIALOGUE_SYMBOLS: frozenset = frozenset("♪♫♬♩🎵🎶")
 
 
-# TODO: need way better metadata detector
-def _is_metadata(content: str, is_beginning_or_end: bool) -> bool:
+def _is_metadata(
+    content: str,
+    is_beginning_or_end: bool,
+    extra_non_dialogue_patterns: Optional[List["re.Pattern[str]"]] = None,
+    extra_non_dialogue_symbols: Optional[frozenset] = None,
+) -> bool:
+    """Return True when *content* looks like a non-dialogue cue.
+
+    This controls whether a subtitle line contributes to the alignment signal
+    (``SubtitleSpeechTransformer.fit``). Lines flagged as metadata produce a
+    zero-valued speech sample but are **never** removed from the output --
+    the subtitle text is always preserved.
+
+    Parameters
+    ----------
+    content:
+        Raw subtitle text (may contain markup tags).
+    is_beginning_or_end:
+        True for the first or last subtitle in the file, where credit-style
+        heuristics apply.
+    extra_non_dialogue_patterns:
+        Optional compiled regexes supplied by the user. If any pattern matches
+        the stripped content the line is treated as non-dialogue. Patterns are
+        applied with ``re.search`` (partial match); use ``^…$`` anchors for
+        full-line matching. Invalid regex raises at compile time in
+        ``SubtitleSpeechTransformer.__init__``, not here.
+    extra_non_dialogue_symbols:
+        Optional extra Unicode characters that, like the built-in music-note
+        set, denote a non-speech cue when they are the only non-whitespace
+        content on the line.
+    """
     content = _MARKUP_TAG.sub("", content).strip()
     if len(content) == 0:
         return True
@@ -797,8 +830,18 @@ def _is_metadata(content: str, is_beginning_or_end: bool) -> bool:
     ):
         return True
     # lines consisting only of music notes / sound symbols are cues, not speech
-    if all(ch.isspace() or ch in _NON_DIALOGUE_SYMBOLS for ch in content):
+    all_symbols = _NON_DIALOGUE_SYMBOLS
+    if extra_non_dialogue_symbols:
+        all_symbols = all_symbols | extra_non_dialogue_symbols
+    if all(ch.isspace() or ch in all_symbols for ch in content):
         return True
+    # User-supplied patterns are additive: they can only extend the detector,
+    # never replace it. Applied after the built-in checks so that cheap tests
+    # (empty, brackets, symbols) short-circuit first.
+    if extra_non_dialogue_patterns:
+        for pattern in extra_non_dialogue_patterns:
+            if pattern.search(content):
+                return True
     if is_beginning_or_end:
         if "english" in content.lower():
             return True
@@ -809,7 +852,12 @@ def _is_metadata(content: str, is_beginning_or_end: bool) -> bool:
 
 class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
     def __init__(
-        self, sample_rate: int, start_seconds: int = 0, framerate_ratio: float = 1.0
+        self,
+        sample_rate: int,
+        start_seconds: int = 0,
+        framerate_ratio: float = 1.0,
+        non_dialogue_patterns: Optional[List[str]] = None,
+        non_dialogue_symbols: str = "",
     ) -> None:
         super(SubtitleSpeechTransformer, self).__init__()
         self.sample_rate: int = sample_rate
@@ -817,6 +865,13 @@ class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMi
         self.framerate_ratio: float = framerate_ratio
         self.subtitle_speech_results_: Optional[np.ndarray] = None
         self.max_time_: Optional[int] = None
+        # Compile user patterns once; bad regex surfaces immediately.
+        self._extra_patterns: Optional[List["re.Pattern[str]"]] = None
+        if non_dialogue_patterns:
+            self._extra_patterns = [re.compile(p) for p in non_dialogue_patterns]
+        self._extra_symbols: Optional[frozenset] = (
+            frozenset(non_dialogue_symbols) if non_dialogue_symbols else None
+        )
 
     def fit(self, subs: List[GenericSubtitle], *_) -> "SubtitleSpeechTransformer":
         max_time = 0
@@ -827,7 +882,12 @@ class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMi
         start_frame = float("inf")
         end_frame = 0
         for i, sub in enumerate(subs):
-            if _is_metadata(sub.content, i == 0 or i + 1 == len(subs)):
+            if _is_metadata(
+                sub.content,
+                i == 0 or i + 1 == len(subs),
+                extra_non_dialogue_patterns=self._extra_patterns,
+                extra_non_dialogue_symbols=self._extra_symbols,
+            ):
                 continue
             start = int(
                 round(

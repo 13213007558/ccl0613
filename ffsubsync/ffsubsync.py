@@ -17,6 +17,8 @@ from ffsubsync.constants import (
     DEFAULT_FRAME_RATE,
     DEFAULT_MAX_OFFSET_SECONDS,
     DEFAULT_MAX_SUBTITLE_SECONDS,
+    DEFAULT_NON_DIALOGUE_PATTERNS,
+    DEFAULT_NON_DIALOGUE_SYMBOLS_EXTRA,
     DEFAULT_NON_SPEECH_LABEL,
     DEFAULT_START_SECONDS,
     DEFAULT_VAD,
@@ -1021,6 +1023,33 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "--strict",
         action="store_true",
         help="If specified, refuse to parse srt files with formatting issues.",
+    )
+    parser.add_argument(
+        "--non-dialogue-pattern",
+        action="append",
+        default=None,
+        dest="non_dialogue_patterns",
+        metavar="REGEX",
+        help=(
+            "Extra regex pattern(s) for non-dialogue lines. Lines whose text "
+            "(after stripping markup tags) matches ANY pattern are excluded "
+            "from the alignment signal but always preserved in the output. "
+            "May be repeated. Use anchors (^…$) for full-line matching; "
+            "without anchors the pattern is treated as a substring search. "
+            "Example: --non-dialogue-pattern '^-- .+ --$' "
+            "--non-dialogue-pattern 'traducido por'."
+        ),
+    )
+    parser.add_argument(
+        "--non-dialogue-symbols",
+        default=DEFAULT_NON_DIALOGUE_SYMBOLS_EXTRA,
+        metavar="CHARS",
+        help=(
+            "Extra Unicode characters that, like music notes, denote a "
+            "non-speech cue when they are the only non-whitespace content "
+            "on a line. For example, '★☆' for Japanese star decorations. "
+            "(default: none beyond the built-in music-note set)."
+        ),
     )
     parser.add_argument("--vlc-mode", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--gui-mode", action="store_true", help=argparse.SUPPRESS)
