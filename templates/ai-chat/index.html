@@ -1167,6 +1167,16 @@
             </button>
           </li>
           <li>
+            <button type="button" class="group w-full flex items-center gap-1 py-1.5 px-2.5 text-sm text-sidebar-nav-foreground truncate rounded-lg hover:bg-sidebar-nav-hover/70 focus:outline-hidden focus:bg-sidebar-nav-focus/70" aria-haspopup="dialog" aria-expanded="false" aria-controls="hs-pro-prompts" data-hs-overlay="#hs-pro-prompts">
+              <span class="-ms-[5px] flex shrink-0 justify-center items-center size-6">
+                <svg class="shrink-0 size-4 group-hover:scale-115 group-focus:scale-115 transition-transform duration-300" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                </svg>
+              </span>
+              <span class="truncate hs-overlay-minified:opacity-0 transition-opacity duration-300">提示词收藏</span>
+            </button>
+          </li>
+          <li>
             <a class="group relative w-full flex items-center gap-1 py-1.5 px-2.5 relative text-sm rounded-lg before:absolute before:inset-y-0 before:-inset-s-2 before:rounded-e-full before:w-1 before:h-full  text-sidebar-nav-foreground hover:bg-sidebar-nav-hover/70 focus:bg-sidebar-nav-focus/70" href="#">
               <span class="-ms-[5px] flex shrink-0 justify-center items-center size-6">
                 <svg class="shrink-0 size-4 group-hover:rotate-180 group-focus:rotate-180 transition-transform duration-300" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1883,6 +1893,159 @@
   <!-- End Sidebar -->
   <!-- ========== END MAIN SIDEBAR ========== -->
 
+  <!-- ========== PROMPT LIBRARY OFFCANVAS ========== -->
+  <!-- Prompt Library -->
+  <div id="hs-pro-prompts" class="hs-overlay
+  hs-overlay-open:translate-x-0
+  translate-x-full transition-all duration-300 transform
+  w-full sm:w-96 max-w-full
+  hidden
+  fixed inset-y-0 end-0 z-80
+  bg-sidebar border-s border-sidebar-line
+  flex flex-col" role="dialog" tabindex="-1" aria-labelledby="hs-pro-prompts-label">
+    <!-- Header -->
+    <header class="py-3 px-4 flex justify-between items-center gap-x-2 border-b border-sidebar-line">
+      <h3 id="hs-pro-prompts-label" class="inline-flex items-center gap-x-2 text-sm font-semibold text-foreground">
+        <svg class="shrink-0 size-4 text-primary" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+        </svg>
+        提示词收藏
+      </h3>
+      <button type="button" class="flex justify-center items-center flex-none size-8 text-sm text-muted-foreground-1 rounded-lg hover:bg-muted-hover disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-muted-focus" data-hs-overlay="#hs-pro-prompts">
+        <span class="sr-only">关闭</span>
+        <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18" />
+          <path d="m6 6 12 12" />
+        </svg>
+      </button>
+    </header>
+    <!-- End Header -->
+
+    <!-- Search -->
+    <div class="p-4 border-b border-sidebar-line">
+      <div class="relative">
+        <div class="absolute inset-y-0 start-0 flex items-center ps-3 pointer-events-none">
+          <svg class="shrink-0 size-4 text-muted-foreground-1" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m21 21-4.34-4.34" />
+            <circle cx="11" cy="11" r="8" />
+          </svg>
+        </div>
+        <input type="text" class="py-2 ps-9 pe-3 block w-full bg-layer border border-line-3 rounded-lg text-sm text-foreground placeholder:text-muted-foreground-1 focus:outline-hidden focus:border-primary disabled:opacity-50 disabled:pointer-events-none" placeholder="搜索提示词...">
+      </div>
+    </div>
+    <!-- End Search -->
+
+    <!-- Category Tabs -->
+    <div class="px-2 pt-2 border-b border-sidebar-line">
+      <nav class="flex gap-x-1 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden" aria-label="提示词分类" role="tablist" aria-orientation="horizontal">
+        <button type="button" class="hs-tab-active:bg-sidebar-nav-active/70 hs-tab-active:text-primary active shrink-0 py-1.5 px-3 inline-flex items-center text-sm whitespace-nowrap text-sidebar-nav-foreground rounded-lg hover:bg-sidebar-nav-hover/70 focus:outline-hidden focus:bg-sidebar-nav-focus/70" id="hs-pro-prompts-tab-1" aria-selected="true" data-hs-tab="#hs-pro-prompts-panel-1" aria-controls="hs-pro-prompts-panel-1" role="tab">写作</button>
+        <button type="button" class="hs-tab-active:bg-sidebar-nav-active/70 hs-tab-active:text-primary shrink-0 py-1.5 px-3 inline-flex items-center text-sm whitespace-nowrap text-sidebar-nav-foreground rounded-lg hover:bg-sidebar-nav-hover/70 focus:outline-hidden focus:bg-sidebar-nav-focus/70" id="hs-pro-prompts-tab-2" aria-selected="false" data-hs-tab="#hs-pro-prompts-panel-2" aria-controls="hs-pro-prompts-panel-2" role="tab">编程</button>
+        <button type="button" class="hs-tab-active:bg-sidebar-nav-active/70 hs-tab-active:text-primary shrink-0 py-1.5 px-3 inline-flex items-center text-sm whitespace-nowrap text-sidebar-nav-foreground rounded-lg hover:bg-sidebar-nav-hover/70 focus:outline-hidden focus:bg-sidebar-nav-focus/70" id="hs-pro-prompts-tab-3" aria-selected="false" data-hs-tab="#hs-pro-prompts-panel-3" aria-controls="hs-pro-prompts-panel-3" role="tab">营销</button>
+        <button type="button" class="hs-tab-active:bg-sidebar-nav-active/70 hs-tab-active:text-primary shrink-0 py-1.5 px-3 inline-flex items-center text-sm whitespace-nowrap text-sidebar-nav-foreground rounded-lg hover:bg-sidebar-nav-hover/70 focus:outline-hidden focus:bg-sidebar-nav-focus/70" id="hs-pro-prompts-tab-4" aria-selected="false" data-hs-tab="#hs-pro-prompts-panel-4" aria-controls="hs-pro-prompts-panel-4" role="tab">学习</button>
+      </nav>
+    </div>
+    <!-- End Category Tabs -->
+
+    <!-- Body -->
+    <div class="p-3 flex-1 overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-none [&::-webkit-scrollbar-track]:bg-scrollbar-track [&::-webkit-scrollbar-thumb]:bg-scrollbar-thumb">
+      <!-- 写作 -->
+      <div id="hs-pro-prompts-panel-1" role="tabpanel" aria-labelledby="hs-pro-prompts-tab-1">
+        <ul class="flex flex-col gap-y-2">
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">润色这段文字</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">请帮我润色以下文字，使其更通顺、专业，并保持原意不变：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">扩写为文章</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">根据以下要点，扩写成一篇结构清晰、逻辑连贯的文章：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">总结要点</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">用简洁的项目符号总结下面内容的核心要点：</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <!-- 编程 -->
+      <div id="hs-pro-prompts-panel-2" class="hidden" role="tabpanel" aria-labelledby="hs-pro-prompts-tab-2">
+        <ul class="flex flex-col gap-y-2">
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">解释代码</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">逐行解释下面这段代码的作用，并指出潜在问题：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">重构优化</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">在不改变功能的前提下，重构以下代码以提升可读性与性能：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">编写单元测试</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">为下面的函数编写覆盖常见与边界情况的单元测试：</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <!-- 营销 -->
+      <div id="hs-pro-prompts-panel-3" class="hidden" role="tabpanel" aria-labelledby="hs-pro-prompts-tab-3">
+        <ul class="flex flex-col gap-y-2">
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">产品文案</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">为以下产品撰写一段吸引人的营销文案，突出核心卖点：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">社媒帖子</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">围绕下面主题，生成 3 条适合社交媒体发布的短帖：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">邮件主题</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">为这封营销邮件生成 5 个高打开率的主题行：</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+      <!-- 学习 -->
+      <div id="hs-pro-prompts-panel-4" class="hidden" role="tabpanel" aria-labelledby="hs-pro-prompts-tab-4">
+        <ul class="flex flex-col gap-y-2">
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">通俗讲解</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">用通俗易懂的方式，向初学者解释下面这个概念：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">制定学习计划</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">为下面的学习目标制定一份为期四周的循序渐进计划：</span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="group w-full text-start p-3 bg-layer border border-line-3 rounded-xl hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition-colors">
+              <span class="block text-sm font-medium text-foreground">出练习题</span>
+              <span class="mt-1 block text-xs text-muted-foreground-1 line-clamp-2">围绕以下知识点，出 5 道带答案解析的练习题：</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </div>
+    <!-- End Body -->
+  </div>
+  <!-- End Prompt Library -->
+  <!-- ========== END PROMPT LIBRARY OFFCANVAS ========== -->
+
   <!-- ========== MAIN CONTENT ========== -->
   <main class="md:ps-65 md:hs-overlay-minified:ps-13 transition-all duration-300 pb-4 h-screen flex flex-col">
     <!-- ========== HEADER ========== -->
@@ -2218,6 +2381,15 @@
                   <!-- End Tools Dropdown -->
                 </div>
                 <!-- End Tools Dropdown -->
+
+                <!-- Prompt Library -->
+                <button type="button" class="flex justify-center items-center gap-x-1.5 py-1.5 px-2 text-sm text-foreground hover:bg-muted-hover rounded-lg disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-muted-focus" aria-haspopup="dialog" aria-expanded="false" aria-controls="hs-pro-prompts" data-hs-overlay="#hs-pro-prompts">
+                  <svg class="shrink-0 size-4.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span class="sr-only sm:not-sr-only">提示词</span>
+                </button>
+                <!-- End Prompt Library -->
               </div>
               <!-- End Button Group -->
 
