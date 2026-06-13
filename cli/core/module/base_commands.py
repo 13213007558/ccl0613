@@ -55,6 +55,8 @@ class GenerationConfig:
     show_files: bool = False
     quiet: bool = False
     name: str | None = None
+    ssh_port: int | None = None
+    ssh_identity_file: str | None = None
 
 
 @dataclass
@@ -485,7 +487,10 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
     used_implicit_dry_run_destination = False
 
     try:
-        destination = resolve_cli_destination(config.output, config.remote, config.remote_path, slug)
+        destination = resolve_cli_destination(
+            config.output, config.remote, config.remote_path, slug,
+            ssh_port=config.ssh_port, ssh_identity_file=config.ssh_identity_file,
+        )
     except ValueError as e:
         display.error(str(e), context="template generation")
         raise Exit(code=1) from None
@@ -536,7 +541,10 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
                         display,
                     )
             else:
-                write_rendered_files_remote(remote_host, remote_path, rendered_files)
+                write_rendered_files_remote(
+                    remote_host, remote_path, rendered_files,
+                    ssh_port=destination.ssh_port, ssh_identity_file=destination.ssh_identity_file,
+                )
         else:
             output_dir = destination.local_output_dir or (Path.cwd() / slug)
             if config.dry_run:

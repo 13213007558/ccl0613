@@ -184,6 +184,20 @@ class Module(ABC):
                 help="Remote target directory (defaults to ~/<slug> when --remote is used)",
             ),
         ] = None,
+        ssh_port: Annotated[
+            int | None,
+            Option(
+                "--ssh-port",
+                help="SSH port for remote connections (default: 22)",
+            ),
+        ] = None,
+        ssh_identity_file: Annotated[
+            str | None,
+            Option(
+                "--ssh-identity-file",
+                help="Path to SSH private key file for remote connections",
+            ),
+        ] = None,
         interactive: Annotated[
             bool,
             Option(
@@ -248,6 +262,8 @@ class Module(ABC):
             dry_run=dry_run,
             show_files=show_files,
             quiet=quiet,
+            ssh_port=ssh_port,
+            ssh_identity_file=ssh_identity_file,
         )
         return generate_template(self, config)
 

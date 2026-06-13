@@ -19,10 +19,32 @@ class GenerationDestination:
     local_output_dir: Path | None = None
     remote_host: str | None = None
     remote_path: str | None = None
+    ssh_port: int | None = None
+    ssh_identity_file: str | None = None
 
     @property
     def is_remote(self) -> bool:
         return self.mode == "remote"
+
+
+def build_ssh_options(ssh_port: int | None = None, ssh_identity_file: str | None = None) -> list[str]:
+    """Build a list of SSH option flags for ssh/scp commands."""
+    options: list[str] = []
+    if ssh_port is not None:
+        options.extend(["-p", str(ssh_port)])
+    if ssh_identity_file:
+        options.extend(["-i", ssh_identity_file])
+    return options
+
+
+def build_scp_options(ssh_port: int | None = None, ssh_identity_file: str | None = None) -> list[str]:
+    """Build a list of SCP option flags for scp commands."""
+    options: list[str] = []
+    if ssh_port is not None:
+        options.extend(["-P", str(ssh_port)])
+    if ssh_identity_file:
+        options.extend(["-i", ssh_identity_file])
+    return options
 
 
 def normalize_output_path(path_value: str) -> Path:
@@ -38,6 +60,8 @@ def resolve_cli_destination(
     remote: str | None,
     remote_path: str | None,
     slug: str,
+    ssh_port: int | None = None,
+    ssh_identity_file: str | None = None,
 ) -> GenerationDestination | None:
     """Resolve generation destination from explicit CLI flags only."""
     if output and remote:
@@ -50,6 +74,8 @@ def resolve_cli_destination(
             mode="remote",
             remote_host=remote,
             remote_path=remote_path or f"~/{slug}",
+            ssh_port=ssh_port,
+            ssh_identity_file=ssh_identity_file,
         )
 
     if output:
@@ -74,7 +100,20 @@ def prompt_generation_destination(slug: str) -> GenerationDestination:
 
     remote_default = f"~/{slug}"
     remote_path = input_mgr.text("Remote target directory", default=remote_default).strip() or remote_default
-    return GenerationDestination(mode="remote", remote_host=remote_host, remote_path=remote_path)
+
+    ssh_port_raw = input_mgr.text("SSH port (leave empty for default 22)", default="").strip()
+    ssh_port = int(ssh_port_raw) if ssh_port_raw else None
+
+    ssh_identity_file_raw = input_mgr.text("SSH identity file (leave empty for default)", default="").strip()
+    ssh_identity_file = ssh_identity_file_raw or None
+
+    return GenerationDestination(
+        mode="remote",
+        remote_host=remote_host,
+        remote_path=remote_path,
+        ssh_port=ssh_port,
+        ssh_identity_file=ssh_identity_file,
+    )
 
 
 def format_remote_destination(host: str, remote_path: str) -> str:
@@ -107,10 +146,15 @@ def build_scp_remote_target(remote_host: str, remote_path: str, trailing_slash: 
     return f"{remote_host}:{quoted_path}"
 
 
-def resolve_remote_home_directory(remote_host: str) -> str:
+def resolve_remote_home_directory(
+    remote_host: str,
+    ssh_port: int | None = None,
+    ssh_identity_file: str | None = None,
+) -> str:
     """Resolve the remote user's home directory over SSH."""
+    ssh_options = build_ssh_options(ssh_port, ssh_identity_file)
     home_result = subprocess.run(
-        ["ssh", remote_host, "printf '%s' \"$HOME\""],
+        ["ssh", *ssh_options, remote_host, "printf '%s' \"$HOME\""],
         check=False,
         capture_output=True,
         text=True,
@@ -126,7 +170,13 @@ def resolve_remote_home_directory(remote_host: str) -> str:
     return remote_home
 
 
-def resolve_remote_absolute_path(remote_host: str, remote_path: str, trailing_slash: bool = False) -> str:
+def resolve_remote_absolute_path(
+    remote_host: str,
+    remote_path: str,
+    trailing_slash: bool = False,
+    ssh_port: int | None = None,
+    ssh_identity_file: str | None = None,
+) -> str:
     """Resolve ~-prefixed remote paths to absolute remote filesystem paths."""
     normalized = remote_path.rstrip("/")
     suffix = "/" if trailing_slash else ""
@@ -134,14 +184,23 @@ def resolve_remote_absolute_path(remote_host: str, remote_path: str, trailing_sl
     if normalized not in {"~", ""} and not normalized.startswith("~/"):
         return f"{normalized}{suffix}"
 
-    remote_home = resolve_remote_home_directory(remote_host)
+    remote_home = resolve_remote_home_directory(remote_host, ssh_port=ssh_port, ssh_identity_file=ssh_identity_file)
 
     return f"{remote_home}{suffix}" if normalized in {"~", ""} else f"{remote_home}/{normalized[2:]}{suffix}"
 
 
-def resolve_remote_upload_target(remote_host: str, remote_path: str, trailing_slash: bool = False) -> str:
+def resolve_remote_upload_target(
+    remote_host: str,
+    remote_path: str,
+    trailing_slash: bool = False,
+    ssh_port: int | None = None,
+    ssh_identity_file: str | None = None,
+) -> str:
     """Resolve remote paths to absolute scp targets."""
-    absolute_path = resolve_remote_absolute_path(remote_host, remote_path, trailing_slash=trailing_slash)
+    absolute_path = resolve_remote_absolute_path(
+        remote_host, remote_path, trailing_slash=trailing_slash,
+        ssh_port=ssh_port, ssh_identity_file=ssh_identity_file,
+    )
     return build_scp_remote_target(remote_host, absolute_path, trailing_slash=trailing_slash)
 
 
@@ -158,17 +217,25 @@ def write_rendered_files_remote(
     remote_host: str,
     remote_path: str,
     rendered_files: dict[str, str],
+    ssh_port: int | None = None,
+    ssh_identity_file: str | None = None,
 ) -> None:
     """Upload rendered files to a remote host over SSH."""
+    ssh_options = build_ssh_options(ssh_port, ssh_identity_file)
+    scp_options = build_scp_options(ssh_port, ssh_identity_file)
+
     with tempfile.TemporaryDirectory(prefix="boilerplates-remote-") as staging_root:
         staging_dir = Path(staging_root)
         _write_staging_files(staging_dir, rendered_files)
 
         remote_mkdir_path = build_remote_shell_path(remote_path)
-        remote_copy_target = resolve_remote_upload_target(remote_host, remote_path, trailing_slash=True)
+        remote_copy_target = resolve_remote_upload_target(
+            remote_host, remote_path, trailing_slash=True,
+            ssh_port=ssh_port, ssh_identity_file=ssh_identity_file,
+        )
 
         mkdir_result = subprocess.run(
-            ["ssh", remote_host, f"mkdir -p -- {remote_mkdir_path}"],
+            ["ssh", *ssh_options, remote_host, f"mkdir -p -- {remote_mkdir_path}"],
             check=False,
             capture_output=True,
             text=True,
@@ -178,7 +245,7 @@ def write_rendered_files_remote(
             raise RuntimeError(f"Failed to prepare remote directory '{remote_path}' on '{remote_host}': {error_output}")
 
         upload_result = subprocess.run(
-            ["scp", "-r", f"{staging_dir}/.", remote_copy_target],
+            ["scp", *scp_options, "-r", f"{staging_dir}/.", remote_copy_target],
             check=False,
             capture_output=True,
             text=True,
@@ -191,7 +258,9 @@ def write_rendered_files_remote(
 __all__ = [
     "GenerationDestination",
     "build_remote_shell_path",
+    "build_scp_options",
     "build_scp_remote_target",
+    "build_ssh_options",
     "format_remote_destination",
     "normalize_output_path",
     "prompt_generation_destination",
