@@ -48,6 +48,16 @@ def is_remote_url(path: Optional[str]) -> bool:
     return path.startswith(REMOTE_URL_PROTOCOLS)
 
 
+# Tuning for reading a remote subtitle reference over the network. Networks
+# jitter, so a bare urlopen can hang indefinitely or fail on a single blip; we
+# bound each attempt with a timeout and retry a few times on transient errors.
+DEFAULT_REMOTE_READ_TIMEOUT_SECONDS: float = 10.0
+# Number of *additional* attempts after the first, so total attempts = retries + 1.
+DEFAULT_REMOTE_READ_RETRIES: int = 2
+# Base seconds for exponential backoff between attempts (backoff * 2 ** attempt).
+DEFAULT_REMOTE_READ_BACKOFF_SECONDS: float = 0.5
+
+
 GITHUB_DEV_USER: str = "smacke"
 PROJECT_NAME: str = "FFsubsync"
 PROJECT_LICENSE: str = "MIT"
