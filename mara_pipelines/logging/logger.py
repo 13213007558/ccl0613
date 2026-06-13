@@ -61,14 +61,43 @@ def redirect_output(event_queue: multiprocessing.Queue, node_path: List[str]):
     _node_path = node_path
 
     class OutputRedirector():
+        """Buffers writes into complete lines before logging.
+
+        Python's ``print()`` and other I/O code may call ``write()`` multiple
+        times for what is logically a single line of output (e.g. one call for
+        the text and another for the trailing newline).  Without buffering each
+        fragment becomes a separate ``Output`` event, which makes multi-line
+        content hard to read in the UI and – worse – can split a sensitive
+        string across two events so that password masking misses it.
+
+        This class accumulates text in an internal buffer and only emits
+        complete, newline-terminated lines.  ``flush()`` forces any remaining
+        partial content to be emitted as well (better a slightly delayed line
+        than a swallowed secret).
+        """
+
         def __init__(self, is_error: bool) -> None:
             self.is_error = is_error
+            self._buffer: str = ''
 
         def write(self, message):
-            log(message=message, format=Format.VERBATIM, is_error=self.is_error)
+            if not message:
+                return 0
+            self._buffer += message
+            # Split on newlines and emit every complete line.  The last element
+            # is either '' (when the message ended with '\n') or the remaining
+            # partial line that stays in the buffer.
+            lines = self._buffer.split('\n')
+            self._buffer = lines[-1]
+            for line in lines[:-1]:
+                log(message=line, format=Format.VERBATIM, is_error=self.is_error)
+            return len(message)
 
         def flush(self):
-            pass
+            if self._buffer:
+                log(message=self._buffer, format=Format.VERBATIM,
+                    is_error=self.is_error)
+                self._buffer = ''
 
     sys.stdout = OutputRedirector(is_error=False)
     sys.stderr = OutputRedirector(is_error=True)
