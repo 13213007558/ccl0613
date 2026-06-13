@@ -135,6 +135,7 @@ class MPVRenderer(Renderer):
         :return:
         """
         self.send_command(['set_property', 'speed', data])
+        self.set_media_text(f'Speed: {data}x')
 
     def set_observe(self):
         """Set several property that needed observe
@@ -160,6 +161,13 @@ class MPVRenderer(Renderer):
              'sub-visibility'])
 
         self.set_media_volume(Setting.get(SettingProperty.PlayerDefaultVolume, 100))
+
+        # Apply saved playback speed
+        speed_index = Setting.get(SettingProperty.PlayerSpeed,
+                                  SettingProperty.PlayerSpeed_1.value)
+        speed_val = MPVRendererSetting.SPEED_MAP.get(speed_index, 1.0)
+        if speed_val != 1.0:
+            self.set_media_speed(speed_val)
 
     def update_state(self, res):
         """Update player state from mpv
@@ -505,12 +513,31 @@ class SettingProperty(Enum):
 
     PlayerDefaultVolume = 500
 
+    PlayerSpeed = 600
+    PlayerSpeed_0_5 = 0
+    PlayerSpeed_0_75 = 1
+    PlayerSpeed_1 = 2
+    PlayerSpeed_1_25 = 3
+    PlayerSpeed_1_5 = 4
+    PlayerSpeed_2 = 5
+
 
 class MPVRendererSetting(RendererSetting):
+    # Map PlayerSpeed enum indices to actual speed float values
+    SPEED_MAP = {
+        SettingProperty.PlayerSpeed_0_5.value: 0.5,
+        SettingProperty.PlayerSpeed_0_75.value: 0.75,
+        SettingProperty.PlayerSpeed_1.value: 1.0,
+        SettingProperty.PlayerSpeed_1_25.value: 1.25,
+        SettingProperty.PlayerSpeed_1_5.value: 1.5,
+        SettingProperty.PlayerSpeed_2.value: 2.0,
+    }
+
     def __init__(self):
         self.playerPositionItem = None
         self.playerSizeItem = None
         self.playerHWItem = None
+        self.playerSpeedItem = None
         Setting.load()
         self.setting_player_size = Setting.get(SettingProperty.PlayerSize,
                                                SettingProperty.PlayerSize_Normal.value)
@@ -520,6 +547,8 @@ class MPVRendererSetting(RendererSetting):
                                              SettingProperty.PlayerHW_Enable.value)
         self.setting_player_ontop = Setting.get(SettingProperty.PlayerOntop,
                                                 SettingProperty.PlayerOntop_True.value)
+        self.setting_player_speed = Setting.get(SettingProperty.PlayerSpeed,
+                                                SettingProperty.PlayerSpeed_1.value)
 
     def build_menu(self):
         self.playerPositionItem = MenuItem(_("Player Position"),
@@ -576,12 +605,25 @@ class MPVRendererSetting(RendererSetting):
         self.playerSizeItem.items()[self.setting_player_size].checked = True
         self.playerOntopItem.checked = True if self.setting_player_ontop == 1 else False
 
+        # Build speed menu
+        self.playerSpeedItem = MenuItem(_("Playback Speed"),
+                                        children=App.build_menu_item_group([
+                                            "0.5x",
+                                            "0.75x",
+                                            "1x",
+                                            "1.25x",
+                                            "1.5x",
+                                            "2x"
+                                        ], self.on_renderer_speed_clicked))
+        self.playerSpeedItem.items()[self.setting_player_speed].checked = True
+
         return [
             MenuItem(_("Player Settings"), enabled=False),
             self.playerPositionItem,
             self.playerSizeItem,
             self.playerHWItem,
             self.playerOntopItem,
+            self.playerSpeedItem,
         ]
 
     def reloadPlayer(self):
@@ -643,3 +685,14 @@ class MPVRendererSetting(RendererSetting):
             self.playerPositionItem.items()[4].checked = True
             Setting.set(SettingProperty.PlayerPosition, SettingProperty.PlayerPosition_Center.value)
         self.reloadPlayer()
+
+    def on_renderer_speed_clicked(self, item):
+        for i in self.playerSpeedItem.items():
+            i.checked = False
+        item.checked = True
+        Setting.set(SettingProperty.PlayerSpeed, item.data)
+        speed_val = self.SPEED_MAP.get(item.data, 1.0)
+        renderers = cherrypy.engine.publish('get_renderer')
+        if len(renderers) > 0:
+            renderer = renderers.pop()
+            renderer.set_media_speed(speed_val)

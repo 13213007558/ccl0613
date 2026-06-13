@@ -27,7 +27,8 @@ SERVICE_STATE_OBSERVED = {
                     'CurrentMediaDuration',
                     'CurrentTrackDuration',
                     'CurrentTrack',
-                    'NumberOfTracks'],
+                    'NumberOfTracks',
+                    'TransportPlaySpeed'],
     "RenderingControl": ['Volume', 'Mute'],
     "ConnectionManager": ['A_ARG_TYPE_Direction',
                           'SinkProtocolInfo',
@@ -708,6 +709,14 @@ class DLNAProtocol(Protocol):
         return {}
 
     def AVTransport_Play(self, data):
+        speed = data.get('Speed')
+        if speed and speed.value is not None and speed.value != '1':
+            try:
+                speed_val = float(speed.value)
+                if speed_val > 0:
+                    self.renderer.set_media_speed(speed_val)
+            except (ValueError, TypeError):
+                pass
         self.renderer.set_media_resume()
         self.set_state('TransportState', 'PLAYING')
         self.set_state('TransportStatus', 'OK')
@@ -728,6 +737,16 @@ class DLNAProtocol(Protocol):
     def AVTransport_Stop(self, data):
         self.renderer.set_media_stop()
         self.set_state('TransportState', 'STOPPED')
+        return {}
+
+    def AVTransport_SetSpeed(self, data):
+        new_speed = data['NewSpeed']
+        try:
+            speed_val = float(new_speed.value)
+        except (ValueError, TypeError):
+            return {}
+        self.renderer.set_media_speed(speed_val)
+        self.set_state('TransportPlaySpeed', new_speed.value)
         return {}
 
     # The following methods are usually used to update the states of
