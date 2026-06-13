@@ -5,24 +5,52 @@ from os import path as osp
 from basicsr.utils.download_util import download_file_from_google_drive
 
 
-def download_pretrained_models(method, file_ids):
+def download_pretrained_models(method, file_ids, overwrite=False, skip_existing=False, dry_run=False):
     save_path_root = f'./experiments/pretrained_models/{method}'
-    os.makedirs(save_path_root, exist_ok=True)
+    if dry_run:
+        print(f'[dry-run] Would ensure directory exists: {save_path_root}')
+    else:
+        os.makedirs(save_path_root, exist_ok=True)
+
+    prefix = '[dry-run] ' if dry_run else ''
 
     for file_name, file_id in file_ids.items():
         save_path = osp.abspath(osp.join(save_path_root, file_name))
-        if osp.exists(save_path):
+
+        if not osp.exists(save_path):
+            verb = 'Would download' if dry_run else 'Downloading'
+            print(f'{prefix}{verb} {file_name} to {save_path}')
+            if not dry_run:
+                download_file_from_google_drive(file_id, save_path)
+            continue
+
+        # The file already exists: decide whether to overwrite or skip it.
+        if overwrite:
+            should_overwrite = True
+        elif skip_existing:
+            should_overwrite = False
+        elif dry_run:
+            # dry-run is non-interactive: report that a prompt would be needed.
+            print(f'[dry-run] {file_name} already exists; would prompt to overwrite. '
+                  f'Use --overwrite or --skip-existing for a non-interactive decision.')
+            continue
+        else:
             user_response = input(f'{file_name} already exist. Do you want to cover it? Y/N\n')
             if user_response.lower() == 'y':
-                print(f'Covering {file_name} to {save_path}')
-                download_file_from_google_drive(file_id, save_path)
+                should_overwrite = True
             elif user_response.lower() == 'n':
-                print(f'Skipping {file_name}')
+                should_overwrite = False
             else:
                 raise ValueError('Wrong input. Only accepts Y/N.')
+
+        if should_overwrite:
+            verb = 'Would cover' if dry_run else 'Covering'
+            print(f'{prefix}{verb} {file_name} to {save_path}')
+            if not dry_run:
+                download_file_from_google_drive(file_id, save_path)
         else:
-            print(f'Downloading {file_name} to {save_path}')
-            download_file_from_google_drive(file_id, save_path)
+            verb = 'Would skip' if dry_run else 'Skipping'
+            print(f'{prefix}{verb} {file_name}')
 
 
 if __name__ == '__main__':
@@ -33,6 +61,20 @@ if __name__ == '__main__':
         type=str,
         help=("Options: 'ESRGAN', 'EDVR', 'StyleGAN', 'EDSR', 'DUF', 'DFDNet', 'dlib', 'TOF', 'flownet', 'BasicVSR'. "
               "Set to 'all' to download all the models."))
+
+    conflict_group = parser.add_mutually_exclusive_group()
+    conflict_group.add_argument(
+        '--overwrite',
+        action='store_true',
+        help='Non-interactive: overwrite files that already exist instead of prompting.')
+    conflict_group.add_argument(
+        '--skip-existing',
+        action='store_true',
+        help='Non-interactive: skip files that already exist instead of prompting.')
+    parser.add_argument(
+        '--dry-run',
+        action='store_true',
+        help='Print the actions that would be taken without downloading anything.')
     args = parser.parse_args()
 
     file_ids = {
@@ -105,8 +147,10 @@ if __name__ == '__main__':
         }
     }
 
+    options = dict(overwrite=args.overwrite, skip_existing=args.skip_existing, dry_run=args.dry_run)
+
     if args.method == 'all':
         for method in file_ids.keys():
-            download_pretrained_models(method, file_ids[method])
+            download_pretrained_models(method, file_ids[method], **options)
     else:
-        download_pretrained_models(args.method, file_ids[args.method])
+        download_pretrained_models(args.method, file_ids[args.method], **options)
