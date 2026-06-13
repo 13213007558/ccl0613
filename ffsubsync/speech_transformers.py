@@ -23,7 +23,13 @@ from ffsubsync.constants import (
     SAMPLE_RATE,
     is_remote_url,
 )
-from ffsubsync.ffmpeg_utils import ffmpeg_bin_path, subprocess_args
+from ffsubsync.ffmpeg_utils import (
+    ffmpeg_bin_path,
+    subprocess_args,
+    probe_file,
+    run_subprocess_call,
+    run_subprocess_popen,
+)
 from ffsubsync.generic_subtitles import GenericSubtitle
 from ffsubsync.sklearn_shim import TransformerMixin
 from ffsubsync.sklearn_shim import Pipeline
