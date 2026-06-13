@@ -706,3 +706,69 @@ def test_order_retry_400_doesnt_retry() -> None:
             query.execute()
 
         assert retry_count == 1
+
+
+def test_head_retry_503() -> None:
+    """A `head=True` (HEAD) request must retry on 503 just like a GET query.
+
+    Fully mocked: ``session.send`` is patched so no real network is used.
+    """
+    from unittest.mock import patch
+
+    from httpx import Request, Response
+
+    retry_count = 0
+    client = rest_client()
+
+    def fake_send(request: Request, **kwargs) -> Response:
+        nonlocal retry_count
+        assert request.method == "HEAD"
+        if retry_count > 0:
+            assert request.headers["X-Retry-Count"] == str(retry_count)
+        if retry_count < 2:
+            retry_count += 1
+            return Response(503, request=request)
+        return Response(200, headers={"Content-Range": "0-9/100"}, request=request)
+
+    with patch.object(client.session, "send", wraps=fake_send), patch(
+        "postgrest._sync.request_builder.get_retry_delay", return_value=0
+    ):
+        res = (
+            client.from_("orchestral_sections")
+            .select("name", count=CountMethod.exact, head=True)
+            .execute()
+        )
+
+        # The two 503s were retried before the request finally succeeded.
+        assert retry_count == 2
+        assert res.count == 100
+        assert res.data == []
+
+
+def test_head_retry_503_does_not_retry_when_disabled() -> None:
+    from unittest.mock import patch
+
+    import pytest
+    from httpx import Request, Response
+
+    from postgrest.exceptions import APIError
+
+    retry_count = 0
+    client = rest_client()
+
+    def fake_send(request: Request, **kwargs) -> Response:
+        nonlocal retry_count
+        assert request.method == "HEAD"
+        retry_count += 1
+        return Response(503, request=request)
+
+    with patch.object(client.session, "send", wraps=fake_send):
+        with pytest.raises(APIError):
+            (
+                client.from_("orchestral_sections")
+                .select("name", count=CountMethod.exact, head=True)
+                .retry(False)
+                .execute()
+            )
+
+        assert retry_count == 1
