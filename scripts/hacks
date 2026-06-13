@@ -3,8 +3,16 @@
 """
 Quick and dirty script for things that I can't/don't have time to do properly yet
 TODO: retire this script
+
+Usage:
+  python scripts/hacks                       # run all stages
+  python scripts/hacks --list                # list available stages
+  python scripts/hacks --only gitea_tokens kanidm_oauth  # run specific stages
+  python scripts/hacks --dry-run             # show what would run without doing anything
+  python scripts/hacks --dry-run --only gitea_tokens
 """
 
+import argparse
 import base64
 import json
 import json
@@ -208,49 +216,136 @@ def setup_kanidm_oauth_app(name: str, redirect_uri: str) -> None:
         }
     )
 
+def stage_gitea_tokens(console: Console) -> None:
+    """Setup Gitea access tokens (renovate)"""
+    gitea_access_tokens = [
+        {
+            'name': 'renovate',
+            'scopes': [
+                "write:repository",
+                "read:user",
+                "write:issue",
+                "read:organization",
+                "read:misc"
+            ]
+        }
+    ]
+    for token in gitea_access_tokens:
+        setup_gitea_access_token(token['name'], token['scopes'])
+
+def stage_gitea_oauth(console: Console) -> None:
+    """Setup Gitea OAuth applications (woodpecker)"""
+    gitea_oauth_apps = [
+        {'name': 'woodpecker', 'redirect_uri': f"https://{client.NetworkingV1Api().read_namespaced_ingress('woodpecker-server', 'woodpecker').spec.rules[0].host}/authorize"},
+    ]
+    for app in gitea_oauth_apps:
+        setup_gitea_oauth_app(app['name'], app['redirect_uri'])
+
+def stage_gitea_dex(console: Console) -> None:
+    """Setup Gitea authentication with Dex (OIDC)"""
+    setup_gitea_auth_with_dex()
+
+def stage_kanidm_login(console: Console) -> None:
+    """Login to Kanidm accounts (admin, idm_admin)"""
+    kanidm_login(["admin", "idm_admin"])
+
+def stage_kanidm_groups(console: Console) -> None:
+    """Create Kanidm groups (editor)"""
+    kanidm_groups = [
+        # TODO better group management
+        {'name': 'editor'},
+    ]
+    for group in kanidm_groups:
+        setup_kanidm_group(group['name'])
+
+def stage_kanidm_oauth(console: Console) -> None:
+    """Setup Kanidm OAuth applications (dex)"""
+    kanidm_oauth_apps = [
+        {'name': 'dex', 'redirect_uri': f"https://{client.NetworkingV1Api().read_namespaced_ingress('dex', 'dex').spec.rules[0].host}/callback"},
+    ]
+    for app in kanidm_oauth_apps:
+        setup_kanidm_oauth_app(app['name'], app['redirect_uri'])
+
+# Ordered list of all post-install stages.
+STAGES: list[tuple[str, callable]] = [
+    ('gitea_tokens',    stage_gitea_tokens),
+    ('gitea_oauth',     stage_gitea_oauth),
+    ('gitea_dex',       stage_gitea_dex),
+    ('kanidm_login',    stage_kanidm_login),
+    ('kanidm_groups',   stage_kanidm_groups),
+    ('kanidm_oauth',    stage_kanidm_oauth),
+]
+
 def main() -> None:
-    with Console().status("Completing the remaining sorcery"):
-        gitea_access_tokens = [
-            {
-                'name': 'renovate',
-                'scopes': [
-                    "write:repository",
-                    "read:user",
-                    "write:issue",
-                    "read:organization",
-                    "read:misc"
-                ]
-            }
-        ]
+    parser = argparse.ArgumentParser(
+        description="Post-install sorcery for the homelab cluster.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "examples:\n"
+            "  %(prog)s                                  run all stages\n"
+            "  %(prog)s --list                           list available stages\n"
+            "  %(prog)s --only gitea_tokens kanidm_oauth run specific stages\n"
+            "  %(prog)s --dry-run                        preview what would run\n"
+            "  %(prog)s --dry-run --only gitea_tokens\n"
+        ),
+    )
+    parser.add_argument(
+        '--list', '-l',
+        action='store_true',
+        dest='list_stages',
+        help='List available stages and exit.',
+    )
+    parser.add_argument(
+        '--only', '-o',
+        nargs='+',
+        metavar='STAGE',
+        help='Run only the named stages (space-separated). Use --list to see names.',
+    )
+    parser.add_argument(
+        '--dry-run', '-n',
+        action='store_true',
+        help='Show which stages would run without executing them.',
+    )
+    args = parser.parse_args()
 
-        gitea_oauth_apps = [
-            {'name': 'woodpecker', 'redirect_uri': f"https://{client.NetworkingV1Api().read_namespaced_ingress('woodpecker-server', 'woodpecker').spec.rules[0].host}/authorize"},
-        ]
+    console = Console()
 
-        kanidm_groups = [
-            # TODO better group management
-            {'name': 'editor'},
-        ]
+    # --list: print stage names with descriptions and exit.
+    if args.list_stages:
+        console.print("[bold]Available stages:[/bold]")
+        for name, fn in STAGES:
+            doc = (fn.__doc__ or '').strip()
+            console.print(f"  [cyan]{name:<20}[/cyan] {doc}")
+        return
 
-        kanidm_oauth_apps = [
-            {'name': 'dex', 'redirect_uri': f"https://{client.NetworkingV1Api().read_namespaced_ingress('dex', 'dex').spec.rules[0].host}/callback"},
-        ]
+    # Validate --only names early so typos fail fast.
+    if args.only:
+        valid = {name for name, _ in STAGES}
+        unknown = [n for n in args.only if n not in valid]
+        if unknown:
+            parser.error(f"Unknown stage(s): {', '.join(unknown)}. "
+                         f"Valid stages: {', '.join(sorted(valid))}")
 
-        for token in gitea_access_tokens:
-            setup_gitea_access_token(token['name'], token['scopes'])
+    stages_to_run = STAGES if args.only is None else [
+        (name, fn) for name, fn in STAGES if name in args.only
+    ]
 
-        for app in gitea_oauth_apps:
-            setup_gitea_oauth_app(app['name'], app['redirect_uri'])
+    # --dry-run: print plan and exit.
+    if args.dry_run:
+        console.print("[bold yellow]Dry run[/bold yellow] — the following stages would execute:")
+        for name, fn in stages_to_run:
+            doc = (fn.__doc__ or '').strip()
+            console.print(f"  [cyan]{name:<20}[/cyan] {doc}")
+        console.print(f"\n[dim]{len(stages_to_run)} stage(s) selected.[/dim]")
+        return
 
-        setup_gitea_auth_with_dex()
+    # Normal execution.
+    with console.status("Completing the remaining sorcery"):
+        for name, fn in stages_to_run:
+            console.print(f"[bold green]▸[/bold green] {name}")
+            fn(console)
 
-        kanidm_login(["admin", "idm_admin"])
-
-        for group in kanidm_groups:
-            setup_kanidm_group(group['name'])
-
-        for app in kanidm_oauth_apps:
-            setup_kanidm_oauth_app(app['name'], app['redirect_uri'])
+    console.print(f"\n[bold green]Done.[/bold green] {len(stages_to_run)} stage(s) completed.")
 
 if __name__ == '__main__':
     main()
