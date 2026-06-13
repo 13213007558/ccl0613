@@ -7,10 +7,13 @@
 Basic configure script for new users
 """
 
+import argparse
 import fileinput
+import json
 import subprocess
 import sys
 
+from rich.console import Console
 from rich.prompt import Confirm, Prompt
 
 upstream_config = {
@@ -21,93 +24,199 @@ upstream_config = {
     "loadbalancer_ip_range": "192.168.1.224/27",
 }
 
+# Single source of truth for the find-and-replace operations, shared by the
+# interactive flow and the preview so the two can never drift apart. Each "name"
+# maps to a value in `upstream_config`; "paths" are where that value is replaced.
+replacements = [
+    {
+        "name": "domain",
+        "prompt": "Enter your domain",
+        "paths": [".ci", "apps", "platform", "system", "external"],
+    },
+    {
+        "name": "seed_repo",
+        "prompt": "Enter seed repo",
+        "paths": ["system", "platform"],
+    },
+    {
+        "name": "timezone",
+        "prompt": "Enter time zone",
+        "paths": ["apps", "system", "metal"],
+    },
+    {
+        "name": "loadbalancer_ip_range",
+        "prompt": "Enter IP range for load balancer",
+        "paths": ["metal/inventories/prod.yml", "apps/tailscale/values.yaml"],
+    },
+]
+
+# Applied only when the user opts into managed services.
+managed_services_replacement = {
+    "name": "terraform_workspace",
+    "prompt": "Enter Terraform Workspace",
+    "paths": ["external/versions.tf"],
+}
+
+# Files the user edits by hand (no automatic replacement).
+manual_edits = [
+    {
+        "file": "metal/inventories/prod.yml",
+        "reason": "Update server list (opened in your editor)",
+    },
+]
+
 
 def check_python_version(required_version: str) -> None:
     if sys.version_info < tuple(map(int, required_version.split('.'))):
         raise Exception(f"Must be using Python >= {required_version}")
 
 
-def find_and_replace(pattern: str, replacement: str, paths: list[str]) -> None:
-    files_with_matches = subprocess.run(
+def files_with_matches(pattern: str, paths: list[str]) -> list[str]:
+    return subprocess.run(
         ["git", "grep", "--files-with-matches", pattern, "--"] + paths,
         capture_output=True,
         text=True
     ).stdout.splitlines()
 
-    for file_with_maches in files_with_matches:
+
+def find_and_replace(pattern: str, replacement: str, paths: list[str]) -> None:
+    for file_with_maches in files_with_matches(pattern, paths):
         with fileinput.FileInput(file_with_maches, inplace=True) as file:
             for line in file:
                 print(line.replace(pattern, replacement), end='')
 
 
+def build_preview() -> dict:
+    """Report which files the interactive run would change, without changing them."""
+    replacement_summaries = []
+    affected: set[str] = set()
+
+    for spec in replacements:
+        pattern = upstream_config[spec['name']]
+        files = files_with_matches(pattern, spec['paths'])
+        affected.update(files)
+        replacement_summaries.append({
+            "name": spec['name'],
+            "pattern": pattern,
+            "paths": spec['paths'],
+            "files": files,
+            "optional": False,
+        })
+
+    # Managed-services replacement is gated on a prompt, so it is reported but
+    # intentionally left out of the default `files_affected` total.
+    tf_pattern = upstream_config[managed_services_replacement['name']]
+    tf_files = files_with_matches(tf_pattern, managed_services_replacement['paths'])
+    replacement_summaries.append({
+        "name": managed_services_replacement['name'],
+        "pattern": tf_pattern,
+        "paths": managed_services_replacement['paths'],
+        "files": tf_files,
+        "optional": True,
+        "condition": "managed services",
+    })
+
+    return {
+        "preview": True,
+        "replacements": replacement_summaries,
+        "manual_edits": [{**edit, "optional": True} for edit in manual_edits],
+        "files_affected": sorted(affected),
+        "total_files_affected": len(affected),
+    }
+
+
+def render_text(summary: dict) -> None:
+    console = Console()
+    console.print(
+        "[bold]Preview[/bold]: files that `make configure` would change "
+        "[dim](no changes made)[/dim]\n"
+    )
+
+    for spec in summary['replacements']:
+        title = f"[bold cyan]{spec['name']}[/bold cyan]"
+        if spec['optional']:
+            condition = spec.get('condition', 'opt-in')
+            title += f" [dim](optional - only with {condition})[/dim]"
+        console.print(title)
+        console.print(f"  pattern: [yellow]{spec['pattern']}[/yellow]")
+        if spec['files']:
+            for path in spec['files']:
+                console.print(f"    - {path}")
+        else:
+            console.print("    [dim](no matching files)[/dim]")
+        console.print()
+
+    if summary['manual_edits']:
+        console.print("[bold]Manual edits[/bold] [dim](opened in your editor)[/dim]")
+        for edit in summary['manual_edits']:
+            console.print(f"    - {edit['file']} [dim]({edit['reason']})[/dim]")
+        console.print()
+
+    console.print(
+        f"[bold]{summary['total_files_affected']}[/bold] file(s) would be changed "
+        "automatically by a default run."
+    )
+
+
+def preview(output_format: str) -> None:
+    summary = build_preview()
+    if output_format == 'json':
+        print(json.dumps(summary, indent=2))
+    else:
+        render_text(summary)
+
+
 def main() -> None:
-    check_python_version(
-        required_version='3.10.0'
-    )
-
     editor = Prompt.ask("Select text editor", default='nvim')
-    domain = Prompt.ask("Enter your domain", default=upstream_config['domain'])
-    seed_repo = Prompt.ask("Enter seed repo", default=upstream_config['seed_repo'])
-    timezone = Prompt.ask("Enter time zone", default=upstream_config['timezone'])
-    loadbalancer_ip_range = Prompt.ask("Enter IP range for load balancer", default=upstream_config['loadbalancer_ip_range'])
 
-    find_and_replace(
-        pattern=upstream_config['domain'],
-        replacement=domain,
-        paths=[
-            ".ci",
-            "apps",
-            "platform",
-            "system",
-            "external"
-        ]
-    )
-
-    find_and_replace(
-        pattern=upstream_config['seed_repo'],
-        replacement=seed_repo,
-        paths=[
-            "system",
-            "platform"
-        ]
-    )
-
-    find_and_replace(
-        pattern=upstream_config['timezone'],
-        replacement=timezone,
-        paths=[
-            "apps",
-            "system",
-            "metal"
-        ]
-    )
-
-    find_and_replace(
-        pattern=upstream_config['loadbalancer_ip_range'],
-        replacement=loadbalancer_ip_range,
-        paths=[
-            "metal/inventories/prod.yml",
-            "apps/tailscale/values.yaml",
-        ]
-    )
+    for spec in replacements:
+        value = Prompt.ask(spec['prompt'], default=upstream_config[spec['name']])
+        find_and_replace(
+            pattern=upstream_config[spec['name']],
+            replacement=value,
+            paths=spec['paths'],
+        )
 
     if Confirm.ask("Update server list?", default=True):
         subprocess.run(
             [editor, 'metal/inventories/prod.yml']
         )
 
-
     if Confirm.ask("Do you want to use managed services?"):
-        terraform_workspace = Prompt.ask("Enter Terraform Workspace", default=upstream_config['terraform_workspace'])
+        terraform_workspace = Prompt.ask(
+            managed_services_replacement['prompt'],
+            default=upstream_config[managed_services_replacement['name']],
+        )
 
         find_and_replace(
-            pattern=upstream_config['terraform_workspace'],
+            pattern=upstream_config[managed_services_replacement['name']],
             replacement=terraform_workspace,
-            paths=[
-                "external/versions.tf"
-            ]
+            paths=managed_services_replacement['paths'],
         )
 
 
 if __name__ == '__main__':
-    main()
+    parser = argparse.ArgumentParser(
+        description="Configure the homelab for a new user"
+    )
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Show which files would change without modifying anything",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["text", "json"],
+        default="text",
+        help="Output format for --preview (default: text)",
+    )
+    args = parser.parse_args()
+
+    check_python_version(
+        required_version='3.10.0'
+    )
+
+    if args.preview:
+        preview(args.format)
+    else:
+        main()

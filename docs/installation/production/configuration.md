@@ -6,6 +6,21 @@ Open the [development shell](../../concepts/development-shell.md), which include
 nix develop
 ```
 
+!!! tip "Preview changes first (optional)"
+
+    To see exactly which files `make configure` will edit — without changing
+    anything — run a preview first:
+
+    ```sh
+    make configure-preview
+    ```
+
+    For a machine-readable summary:
+
+    ```sh
+    ./scripts/configure --preview --format json
+    ```
+
 Run the following script to configure the homelab:
 
 ```sh

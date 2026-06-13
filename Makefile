@@ -11,6 +11,9 @@ configure:
 	./scripts/configure
 	git status
 
+configure-preview:
+	./scripts/configure --preview
+
 metal:
 	make -C metal
 
