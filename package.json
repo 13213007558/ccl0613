@@ -54,5 +54,8 @@
     "fullcalendar": "^6.1.15",
     "jsvectormap": "^1.6.0",
     "swiper": "^11.1.14"
+  },
+  "optionalDependencies": {
+    "@tailwindcss/oxide-darwin-arm64": "^4.3.1"
   }
 }

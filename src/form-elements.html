@@ -1459,53 +1459,201 @@
                   <div
                     class="space-y-6 border-t border-gray-100 p-5 sm:p-6 dark:border-gray-800"
                   >
-                    <form
-                      class="dropzone hover:border-brand-500! dark:hover:border-brand-500! rounded-xl border border-dashed! border-gray-300! bg-gray-50 p-7 lg:p-10 dark:border-gray-700! dark:bg-gray-900"
-                      id="demo-upload"
-                      action="/upload"
-                    >
-                      <div class="dz-message m-0!">
-                        <div class="mb-[22px] flex justify-center">
+                    <!-- ====== Enhanced Dropzone ====== -->
+                    <div class="dropzone-wrapper">
+                      <form
+                        id="demo-upload"
+                        action="/upload"
+                        data-max-filesize="5"
+                        data-max-files="10"
+                        data-accepted-files=".png,.jpg,.jpeg,.webp,.svg"
+                        class="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-7 transition-colors hover:border-brand-500 lg:p-10 dark:border-gray-700 dark:bg-gray-900 dark:hover:border-brand-500"
+                      >
+                        <div class="dz-message m-0!">
+                          <div class="mb-[22px] flex justify-center">
+                            <div
+                              class="flex h-[68px] w-[68px] items-center justify-center rounded-full bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                            >
+                              <svg
+                                class="fill-current"
+                                width="29"
+                                height="28"
+                                viewBox="0 0 29 28"
+                                fill="none"
+                                xmlns="http://www.w3.org/2000/svg"
+                              >
+                                <path
+                                  fill-rule="evenodd"
+                                  clip-rule="evenodd"
+                                  d="M14.5019 3.91699C14.2852 3.91699 14.0899 4.00891 13.953 4.15589L8.57363 9.53186C8.28065 9.82466 8.2805 10.2995 8.5733 10.5925C8.8661 10.8855 9.34097 10.8857 9.63396 10.5929L13.7519 6.47752V18.667C13.7519 19.0812 14.0877 19.417 14.5019 19.417C14.9161 19.417 15.2519 19.0812 15.2519 18.667V6.48234L19.3653 10.5929C19.6583 10.8857 20.1332 10.8855 20.426 10.5925C20.7188 10.2995 20.7186 9.82463 20.4256 9.53184L15.0838 4.19378C14.9463 4.02488 14.7367 3.91699 14.5019 3.91699ZM5.91626 18.667C5.91626 18.2528 5.58047 17.917 5.16626 17.917C4.75205 17.917 4.41626 18.2528 4.41626 18.667V21.8337C4.41626 23.0763 5.42362 24.0837 6.66626 24.0837H22.3339C23.5766 24.0837 24.5839 23.0763 24.5839 21.8337V18.667C24.5839 18.2528 24.2482 17.917 23.8339 17.917C23.4197 17.917 23.0839 18.2528 23.0839 18.667V21.8337C23.0839 22.2479 22.7482 22.5837 22.3339 22.5837H6.66626C6.25205 22.5837 5.91626 22.2479 5.91626 21.8337V18.667Z"
+                                  fill=""
+                                />
+                              </svg>
+                            </div>
+                          </div>
+
+                          <h4
+                            class="text-theme-xl mb-3 font-semibold text-gray-800 dark:text-white/90"
+                          >
+                            Drop File Here
+                          </h4>
+                          <span
+                            class="mx-auto mb-2 block w-full max-w-[290px] text-sm text-gray-700 dark:text-gray-400"
+                          >
+                            Drag and drop your PNG, JPG, WebP, SVG images here or
+                            browse
+                          </span>
+                          <span
+                            class="mx-auto mb-5 block text-theme-xs text-gray-500 dark:text-gray-500"
+                          >
+                            Max file size: 5MB &middot; Up to 10 files
+                          </span>
+
+                          <span
+                            class="text-theme-sm text-brand-500 font-medium underline"
+                          >
+                            Browse File
+                          </span>
+                        </div>
+                      </form>
+
+                      <!-- Dropzone Preview Template -->
+                      <div
+                        id="dz-preview-template"
+                        class="hidden"
+                      >
+                        <div
+                          class="dz-preview dz-file-preview flex items-center gap-4 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800"
+                        >
                           <div
-                            class="flex h-[68px] w-[68px] items-center justify-center rounded-full bg-gray-200 text-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                            class="dz-image flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-700"
                           >
                             <svg
-                              class="fill-current"
-                              width="29"
-                              height="28"
-                              viewBox="0 0 29 28"
+                              class="dz-file-icon text-gray-400"
+                              width="24"
+                              height="24"
+                              viewBox="0 0 24 24"
                               fill="none"
                               xmlns="http://www.w3.org/2000/svg"
                             >
                               <path
-                                fill-rule="evenodd"
-                                clip-rule="evenodd"
-                                d="M14.5019 3.91699C14.2852 3.91699 14.0899 4.00891 13.953 4.15589L8.57363 9.53186C8.28065 9.82466 8.2805 10.2995 8.5733 10.5925C8.8661 10.8855 9.34097 10.8857 9.63396 10.5929L13.7519 6.47752V18.667C13.7519 19.0812 14.0877 19.417 14.5019 19.417C14.9161 19.417 15.2519 19.0812 15.2519 18.667V6.48234L19.3653 10.5929C19.6583 10.8857 20.1332 10.8855 20.426 10.5925C20.7188 10.2995 20.7186 9.82463 20.4256 9.53184L15.0838 4.19378C14.9463 4.02488 14.7367 3.91699 14.5019 3.91699ZM5.91626 18.667C5.91626 18.2528 5.58047 17.917 5.16626 17.917C4.75205 17.917 4.41626 18.2528 4.41626 18.667V21.8337C4.41626 23.0763 5.42362 24.0837 6.66626 24.0837H22.3339C23.5766 24.0837 24.5839 23.0763 24.5839 21.8337V18.667C24.5839 18.2528 24.2482 17.917 23.8339 17.917C23.4197 17.917 23.0839 18.2528 23.0839 18.667V21.8337C23.0839 22.2479 22.7482 22.5837 22.3339 22.5837H6.66626C6.25205 22.5837 5.91626 22.2479 5.91626 21.8337V18.667Z"
-                                fill=""
+                                d="M13 2H6C5.46957 2 4.96086 2.21071 4.58579 2.58579C4.21071 2.96086 4 3.46957 4 4V20C4 20.5304 4.21071 21.0391 4.58579 21.4142C4.96086 21.7893 5.46957 22 6 22H18C18.5304 22 19.0391 21.7893 19.4142 21.4142C19.7893 21.0391 20 20.5304 20 20V9L13 2Z"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                              />
+                              <path
+                                d="M13 2V9H20"
+                                stroke="currentColor"
+                                stroke-width="1.5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
                               />
                             </svg>
                           </div>
+                          <div class="dz-details min-w-0 flex-1">
+                            <div
+                              class="dz-filename text-theme-sm truncate font-medium text-gray-800 dark:text-white/90"
+                            >
+                              <span data-dz-name></span>
+                            </div>
+                            <div
+                              class="dz-size text-theme-xs mt-0.5 text-gray-500"
+                            >
+                              <span data-dz-size></span>
+                            </div>
+                            <div class="dz-progress mt-2">
+                              <div
+                                class="dz-upload h-1.5 rounded-full bg-brand-500 transition-all duration-300"
+                                data-dz-uploadprogress
+                              ></div>
+                            </div>
+                            <div
+                              class="dz-error-message text-theme-xs mt-1.5 text-error-500"
+                              data-dz-errormessage
+                            ></div>
+                          </div>
+                          <div class="dz-actions flex shrink-0 items-center gap-2">
+                            <span class="dz-success-mark hidden text-success-500">
+                              <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                xmlns="http://www.w3.org/2000/svg"
+                              >
+                                <path
+                                  d="M20 6L9 17L4 12"
+                                  stroke="currentColor"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                />
+                              </svg>
+                            </span>
+                            <span class="dz-error-mark hidden text-error-500">
+                              <svg
+                                width="20"
+                                height="20"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                xmlns="http://www.w3.org/2000/svg"
+                              >
+                                <circle
+                                  cx="12"
+                                  cy="12"
+                                  r="10"
+                                  stroke="currentColor"
+                                  stroke-width="1.5"
+                                />
+                                <path
+                                  d="M15 9L9 15M9 9L15 15"
+                                  stroke="currentColor"
+                                  stroke-width="1.5"
+                                  stroke-linecap="round"
+                                />
+                              </svg>
+                            </span>
+                            <button
+                              type="button"
+                              class="dz-remove-btn flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-error-50 hover:text-error-500 dark:hover:bg-error-500/10"
+                              data-dz-remove
+                            >
+                              <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                xmlns="http://www.w3.org/2000/svg"
+                              >
+                                <path
+                                  d="M3 6H5H21"
+                                  stroke="currentColor"
+                                  stroke-width="1.5"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                />
+                                <path
+                                  d="M8 6V4C8 3.46957 8.21071 2.96086 8.58579 2.58579C8.96086 2.21071 9.46957 2 10 2H14C14.5304 2 15.0391 2.21071 15.4142 2.58579C15.7893 2.96086 16 3.46957 16 4V6M19 6V20C19 20.5304 18.7893 21.0391 18.4142 21.4142C18.0391 21.7893 17.5304 22 17 22H7C6.46957 22 5.96086 21.7893 5.58579 21.4142C5.21071 21.0391 5 20.5304 5 20V6H19Z"
+                                  stroke="currentColor"
+                                  stroke-width="1.5"
+                                  stroke-linecap="round"
+                                  stroke-linejoin="round"
+                                />
+                              </svg>
+                            </button>
+                          </div>
                         </div>
-
-                        <h4
-                          class="text-theme-xl mb-3 font-semibold text-gray-800 dark:text-white/90"
-                        >
-                          Drop File Here
-                        </h4>
-                        <span
-                          class="mx-auto mb-5 block w-full max-w-[290px] text-sm text-gray-700 dark:text-gray-400"
-                        >
-                          Drag and drop your PNG, JPG, WebP, SVG images here or
-                          browse
-                        </span>
-
-                        <span
-                          class="text-theme-sm text-brand-500 font-medium underline"
-                        >
-                          Browse File
-                        </span>
                       </div>
-                    </form>
+
+                      <!-- Preview list container -->
+                      <div
+                        id="dz-preview-list"
+                        class="mt-4 hidden space-y-3"
+                      ></div>
+                    </div>
+                    <!-- ====== Enhanced Dropzone End ====== -->
                   </div>
                 </div>
               </div>

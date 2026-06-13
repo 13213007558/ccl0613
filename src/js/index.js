@@ -42,11 +42,89 @@ flatpickr(".datepicker", {
   },
 });
 
-// Init Dropzone
-const dropzoneArea = document.querySelectorAll("#demo-upload");
+// Disable Dropzone auto-discovery to prevent double-init
+Dropzone.autoDiscover = false;
 
-if (dropzoneArea.length) {
-  let myDropzone = new Dropzone("#demo-upload", { url: "/file/post" });
+// Init Dropzone
+const dropzoneEl = document.getElementById("demo-upload");
+
+if (dropzoneEl) {
+  // Read configuration from HTML data attributes
+  const maxFilesize = parseFloat(dropzoneEl.dataset.maxFilesize) || 5;
+  const maxFiles = parseInt(dropzoneEl.dataset.maxFiles, 10) || 10;
+  const acceptedFiles =
+    dropzoneEl.dataset.acceptedFiles || "image/*,.pdf,.doc,.docx";
+
+  // Grab DOM references
+  const previewTemplate = document.getElementById("dz-preview-template");
+  const previewList = document.getElementById("dz-preview-list");
+
+  const myDropzone = new Dropzone(dropzoneEl, {
+    url: "/file/post",
+    method: "post",
+    withCredentials: false,
+    parallelUploads: 2,
+    uploadMultiple: false,
+    maxFilesize: maxFilesize,
+    filesizeBase: 1024,
+    paramName: "file",
+    maxFiles: maxFiles,
+    addRemoveLinks: false,
+    previewTemplate: previewTemplate ? previewTemplate.innerHTML : undefined,
+    previewsContainer: "#dz-preview-list",
+    clickable: true,
+    acceptedFiles: acceptedFiles,
+    autoProcessQueue: false,
+    dictDefaultMessage: "Drop File Here",
+    dictMaxFilesExceeded: "You can only upload {{maxFiles}} files.",
+    dictFileTooBig:
+      "File is too big ({{filesize}}MB). Max file size: {{maxFilesize}}MB.",
+    dictInvalidFileType: "This file type is not allowed.",
+    dictResponseError: "Server error: {{statusCode}}",
+  });
+
+  // --- Event handlers ---
+
+  // Show / hide the preview list container based on queued files
+  myDropzone.on("addedfile", function () {
+    if (myDropzone.getQueuedFiles().length > 0 && previewList) {
+      previewList.classList.remove("hidden");
+    }
+  });
+
+  myDropzone.on("removedfile", function () {
+    if (myDropzone.getQueuedFiles().length === 0 && previewList) {
+      previewList.classList.add("hidden");
+    }
+  });
+
+  // Surface validation errors in each preview card
+  myDropzone.on("error", function (file, message) {
+    if (file.previewElement) {
+      file.previewElement.classList.add("dz-error");
+      const el = file.previewElement.querySelector("[data-dz-errormessage]");
+      if (el) {
+        el.textContent =
+          typeof message === "string" ? message : message.error || "Upload error";
+      }
+    }
+  });
+
+  // Delegate remove-button clicks inside preview cards
+  if (previewList) {
+    previewList.addEventListener("click", function (e) {
+      const btn = e.target.closest("[data-dz-remove]");
+      if (btn) {
+        const preview = btn.closest(".dz-preview");
+        const file = myDropzone.files.find(function (f) {
+          return f.previewElement === preview;
+        });
+        if (file) {
+          myDropzone.removeFile(file);
+        }
+      }
+    });
+  }
 }
 
 // Document Loaded
