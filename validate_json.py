@@ -58,7 +58,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.11.2'
+__version__ = '0.12.0'
 
 
 class JsonValidatorTool(CLI):
@@ -85,6 +85,8 @@ class JsonValidatorTool(CLI):
         self.msg = None
         self.failed = False
         self.exclude = None
+        self.summary = False
+        self.summary_data = {'passed': [], 'failed': [], 'excluded': []}
 
     def add_options(self):
         self.add_opt('-m', '--multi-record', action='store_true',
@@ -100,6 +102,11 @@ class JsonValidatorTool(CLI):
                      ' systems like MongoDB are ok with single quotes)')
         self.add_opt('-e', '--exclude', metavar='regex', default=os.getenv('EXCLUDE'),
                      help='Regex of file / directory paths to exclude from checking ($EXCLUDE)')
+        self.add_opt('-S', '--summary', action='store_true',
+                     help='Summary mode: process all files before reporting results, showing ' +
+                     'counts of passed/failed/excluded files. Exit code is still %s if any ' % ERRORS['CRITICAL'] +
+                     'file failed (CI-friendly). Default behaviour without this flag is to ' +
+                     'stop at the first failure')
 
     def process_options(self):
         self.exclude = self.get_opt('exclude')
@@ -135,7 +142,7 @@ class JsonValidatorTool(CLI):
             else:
                 log.debug('invalid multirecord json')
                 self.failed = True
-                if not self.passthru:
+                if not self.passthru and not self.summary:
                     die(self.invalid_json_msg)
                 return False
         if count == 0:
@@ -209,7 +216,7 @@ class JsonValidatorTool(CLI):
             if self.rewind_check_multirecord_json():
                 return True
             self.failed = True
-            if not self.passthru:
+            if not self.passthru and not self.summary:
                 die(self.invalid_json_msg_single_quotes)
         else:
             log.debug('not valid json')
@@ -222,7 +229,7 @@ class JsonValidatorTool(CLI):
             #     except Exception as _:
             #         print(_)
             self.failed = True
-            if not self.passthru:
+            if not self.passthru and not self.summary:
                 die(self.invalid_json_msg)
         return False
 
@@ -250,6 +257,7 @@ class JsonValidatorTool(CLI):
     def run(self):
         self.permit_single_quotes = self.get_opt('permit_single_quotes')
         self.passthru = self.get_opt('passthru')
+        self.summary = self.get_opt('summary')
         if not self.args:
             self.args.append('-')
         args = uniq_list_ordered(self.args)
@@ -267,7 +275,11 @@ class JsonValidatorTool(CLI):
                 die("path '%s' could not be determined as either a file or directory" % arg)
         for arg in args:
             self.check_path(arg)
-        if self.failed:
+        if self.summary:
+            self.print_summary()
+            if self.summary_data['failed']:
+                sys.exit(ERRORS['CRITICAL'])
+        elif self.failed:
             sys.exit(ERRORS['CRITICAL'])
 
     def check_path(self, path):
@@ -300,23 +312,34 @@ class JsonValidatorTool(CLI):
         single_quotes = '(found single quotes not double quotes)'
         self.valid_json_msg_single_quotes = '{0} {1}'.format(self.valid_json_msg, single_quotes)
         self.invalid_json_msg_single_quotes = '{0} {1}'.format(self.invalid_json_msg, single_quotes)
+        was_failed = self.failed
+        self.failed = False
         if filename == '<STDIN>':
             self.iostream = sys.stdin
             if self.get_opt('multi_record'):
                 if not self.check_multirecord_json():
                     self.failed = True
                     self.msg = self.invalid_json_msg
-                    if not self.passthru:
+                    if not self.passthru and not self.summary:
                         die(self.msg)
             else:
                 self.check_json(sys.stdin.read())
         else:
             self.check_file(filename)
-        if self.failed:
+        file_failed = self.failed
+        self.failed = was_failed or file_failed
+        if self.summary:
+            if file_failed:
+                self.summary_data['failed'].append(filename)
+            elif filename not in [f for f in self.summary_data['excluded']]:
+                self.summary_data['passed'].append(filename)
+        elif self.failed:
             sys.exit(2)
 
     def check_file(self, filename):
         if self.is_excluded(filename):
+            if self.summary:
+                self.summary_data['excluded'].append(filename)
             return
         mem_err = "file '%s', assuming Big Data multi-record json and re-trying validation line-by-line" % filename
         try:
@@ -342,6 +365,37 @@ class JsonValidatorTool(CLI):
                         self.check_multirecord_json()
         except IOError as _:
             die("ERROR: %s" % _)
+
+    def print_summary(self):
+        passed = self.summary_data['passed']
+        failed = self.summary_data['failed']
+        excluded = self.summary_data['excluded']
+        total = len(passed) + len(failed) + len(excluded)
+        print('\n' + '=' * 60, file=sys.stderr)
+        print('JSON Validation Summary', file=sys.stderr)
+        print('=' * 60, file=sys.stderr)
+        print('  Total files:   {0}'.format(total), file=sys.stderr)
+        print('  Passed:        {0}'.format(len(passed)), file=sys.stderr)
+        print('  Failed:        {0}'.format(len(failed)), file=sys.stderr)
+        print('  Excluded:      {0}'.format(len(excluded)), file=sys.stderr)
+        print('-' * 60, file=sys.stderr)
+        if failed:
+            print('FAILED files:', file=sys.stderr)
+            for f in sorted(failed):
+                print('  {0}'.format(f), file=sys.stderr)
+        if excluded:
+            print('EXCLUDED files:', file=sys.stderr)
+            for f in sorted(excluded):
+                print('  {0}'.format(f), file=sys.stderr)
+        if passed:
+            print('PASSED files:', file=sys.stderr)
+            for f in sorted(passed):
+                print('  {0}'.format(f), file=sys.stderr)
+        print('=' * 60, file=sys.stderr)
+        if failed:
+            print('RESULT: FAIL ({0} file(s) failed validation)'.format(len(failed)), file=sys.stderr)
+        else:
+            print('RESULT: OK', file=sys.stderr)
 
 
 if __name__ == '__main__':
