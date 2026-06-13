@@ -85,6 +85,19 @@ grafana_tests(){
     fi
     run ./check_grafana_health.py
 
+    # version range / security baseline checks - numeric comparison, robust to pinned or 'latest' containers
+    run ./check_grafana_health.py --expected-version-min 1.0
+
+    run ./check_grafana_health.py --expected-version-min 1.0 --expected-version-max 9999.0
+
+    # below the security baseline -> CRITICAL (exit 2)
+    run_fail 2 ./check_grafana_health.py --expected-version-min 9999.0
+
+    # above the tested ceiling -> WARNING (exit 1)
+    run_fail 1 ./check_grafana_health.py --expected-version-max 0.1
+
+    run_conn_refused ./check_grafana_health.py --expected-version-min 1.0
+
     run_conn_refused ./check_grafana_health.py
 
     run ./check_grafana_version.py -v -e "$expected_version"
