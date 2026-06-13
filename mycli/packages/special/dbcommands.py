@@ -158,8 +158,9 @@ def status(cur: Cursor, **_) -> list[SQLResult]:
     output.append(("Using delimiter:", iocommands.get_current_delimiter()))
     output.append(("Using outfile:", iocommands.tee_file.name if iocommands.tee_file else ''))
 
-    output.append(("Server version:", f'{global_variables["version"]} {global_variables["version_comment"]}'))
-    output.append(("Protocol version:", global_variables["protocol_version"]))
+    server_version = " ".join(part for part in (global_variables.get("version", ""), global_variables.get("version_comment", "")) if part)
+    output.append(("Server version:", server_version))
+    output.append(("Protocol version:", global_variables.get("protocol_version", "")))
     if cipher := get_ssl_cipher(cur):
         output.append(('SSL:', f'Cipher in use is {cipher}'))
     else:
@@ -188,7 +189,7 @@ def status(cur: Cursor, **_) -> list[SQLResult]:
         output.append((elt['name'], value))
 
     if getattr(cur.connection, 'unix_socket', None):
-        output.append(('UNIX socket:', global_variables['socket']))
+        output.append(('UNIX socket:', global_variables.get('socket', '')))
     else:
         output.append(('TCP port:', cur.connection.port))
 
@@ -204,14 +205,22 @@ def status(cur: Cursor, **_) -> list[SQLResult]:
         stats.append(f'Connections: {status["Threads_connected"]}')
         if "Queries" in status:
             stats.append(f'Queries: {status["Queries"]}')
-        stats.append(f'Slow queries: {status["Slow_queries"]}')
-        stats.append(f'Opens: {status["Opened_tables"]}')
+        if "Slow_queries" in status:
+            stats.append(f'Slow queries: {status["Slow_queries"]}')
+        if "Opened_tables" in status:
+            stats.append(f'Opens: {status["Opened_tables"]}')
         if "Flush_commands" in status:
             stats.append(f'Flush tables: {status["Flush_commands"]}')
-        stats.append(f'Open tables: {status["Open_tables"]}')
-        if "Queries" in status:
-            queries_per_second = int(status["Queries"]) / int(status["Uptime"])
-            stats.append(f'Queries per second avg: {queries_per_second:.3f}')
+        if "Open_tables" in status:
+            stats.append(f'Open tables: {status["Open_tables"]}')
+        if "Queries" in status and "Uptime" in status:
+            try:
+                uptime_seconds = int(status["Uptime"])
+                if uptime_seconds:
+                    queries_per_second = int(status["Queries"]) / uptime_seconds
+                    stats.append(f'Queries per second avg: {queries_per_second:.3f}')
+            except ValueError:
+                pass
         stats_str = "  ".join(stats)
         footer.append("\n" + stats_str)
 
