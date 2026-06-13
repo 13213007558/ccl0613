@@ -42,6 +42,15 @@ run_grep '^DEPENDENT,test 4 message,10,5,1007$' ./adapter_csv.py --result 4 'tes
 
 run_grep '^OK,test message,10,5,1008$' ./adapter_csv.py --shell "echo 'test message | perf1=10s;1;2 perf2=5%;80;90;0;100 perf3=1008'"
 
+# CSV quoting: a field containing the separator must be RFC-4180 quoted
+run_grep '^OK,"a,b",10$' ./adapter_csv.py --result 0 'a,b | x=10'
+
+# CSV quoting: embedded double quotes are doubled
+run_grep '^OK,"he said ""x""",5$' ./adapter_csv.py --result 0 'he said "x" | y=5'
+
+# alternate delimiter: a comma in the message is left unquoted when separator is ';'
+run_grep '^OK;a,b;10$' ./adapter_csv.py --result 0 --separator ';' 'a,b | x=10'
+
 # $perl defined in bash-tools/lib/perl.sh (imported by utils.sh)
 # shellcheck disable=SC2154
 run ./adapter_csv.py "$perl" -T ./check_disk_write.pl -d .

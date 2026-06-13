@@ -33,12 +33,17 @@ from __future__ import division
 from __future__ import print_function
 #from __future__ import unicode_literals
 
+import csv
 import logging
 import os
 import re
 import sys
 import subprocess
 import traceback
+try:
+    from StringIO import StringIO  # Python 2
+except ImportError:
+    from io import StringIO  # Python 3
 srcdir = os.path.abspath(os.path.dirname(__file__))
 libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
@@ -51,7 +56,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.6.3'
+__version__ = '0.7.0'
 
 
 class AdapterCSV(CLI):
@@ -87,6 +92,8 @@ class AdapterCSV(CLI):
         self.add_opt('-r', '--result', metavar='<exitcode>',
                      help='Specify exitcode and use args as Nagios Plugin data results ' \
                         + 'rather than nagios plugin command to execute')
+        self.add_opt('--separator', metavar='<char>',
+                     help="Field separator for CSV output (default: ','). Use '\\t' for a tab")
         # Don't provide this to subclasses AdapterGeneos
         if type(self).__name__ == 'AdapterCSV':
             self.add_opt('--no-header', action='store_true', help='Do not output CSV header')
@@ -95,6 +102,13 @@ class AdapterCSV(CLI):
         argstr = ' '.join(self.args)
         if not argstr:
             self.usage('missing required args for either nagios plugin command to execute or result data')
+        separator = self.get_opt('separator')
+        if separator is not None:
+            if separator == '\\t':
+                separator = '\t'
+            if len(separator) != 1:
+                self.usage('--separator must be a single character')
+            self.separator = separator
         result = self.get_opt('result')
         if result is not None:
             self.status = result
@@ -116,10 +130,10 @@ class AdapterCSV(CLI):
                 log.debug('stripping off my extended plugin description header up to usage: options line' +
                           'to make it more obvious that a usage error has occurred')
                 message = message[_.start():]
+        # Normalize line endings only. Embedded newlines, commas and quotes are
+        # preserved here and correctly escaped via CSV quoting in output().
+        message = re.sub(r'\r\n?', '\n', message)
         message = message.rstrip('\n')
-        message = re.sub(r'\r', '', message)
-        message = re.sub(r'\n', r' \\n ', message)
-        message = re.sub(r',\s*', '... ', message)
         self.message = message
 
     @property
@@ -212,13 +226,19 @@ class AdapterCSV(CLI):
                     log.warn("no key=value format detected in item '%s'", item)
         self.message = self.message.strip()
 
+    @staticmethod
+    def format_row(fields, separator=','):
+        buf = StringIO()
+        writer = csv.writer(buf, delimiter=separator, lineterminator='\n',
+                            quoting=csv.QUOTE_MINIMAL)
+        writer.writerow([('' if field is None else str(field)) for field in fields])
+        return buf.getvalue()
+
     def output(self):
-        output = "{status},{message}".format(status=self.status, message=self.message)
-        for val in self.perfdata:
-            output += self.separator + val
         if not self.get_opt('no_header'):
-            print(self.separator.join(self.headers))
-        print(output)
+            sys.stdout.write(self.format_row(self.headers, self.separator))
+        row = [self.status, self.message] + list(self.perfdata)
+        sys.stdout.write(self.format_row(row, self.separator))
 
 
 if __name__ == '__main__':
