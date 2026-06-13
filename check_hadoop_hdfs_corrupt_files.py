@@ -21,7 +21,11 @@ Nagios Plugin to check for corrupt HDFS files via NameNode JMX
 
 Outputs the number of corrupt files.
 
-Use double verbose mode -vv to output the file list
+Use --show-files N to include up to N sample corrupt file paths in the output
+(useful for on-call engineers to identify issues without logging into NameNode).
+When more corrupt files exist than N, the output notes how many were omitted.
+
+Use double verbose mode -vv to output the full file list via logging.
 
 Tested on HDP 2.6.1 and Apache Hadoop 2.3, 2.4, 2.5, 2.6, 2.7, 2.8
 
@@ -42,7 +46,7 @@ sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
     from harisekhon.utils import log, plural
-    from harisekhon.utils import UnknownError, support_msg_api
+    from harisekhon.utils import UnknownError, support_msg_api, validate_int
     from harisekhon import RestNagiosPlugin
 except ImportError:
     print(traceback.format_exc(), end='')
@@ -66,6 +70,17 @@ class CheckHadoopHDFSCorruptFiles(RestNagiosPlugin):
         self.json = True
         self.auth = False
         self.msg = 'Message Not Defined'
+        self.show_files = 0
+
+    def add_options(self):
+        super(CheckHadoopHDFSCorruptFiles, self).add_options()
+        self.add_opt('-F', '--show-files', metavar='<N>', default=0,
+                     help='Show up to N sample corrupt file paths in output (default: 0, paths omitted)')
+
+    def process_options(self):
+        super(CheckHadoopHDFSCorruptFiles, self).process_options()
+        self.show_files = self.get_opt('show_files')
+        validate_int(self.show_files, 'show-files', 0, None)
 
     def parse_json(self, json_data):
         log.info('parsing response')
@@ -79,6 +94,13 @@ class CheckHadoopHDFSCorruptFiles(RestNagiosPlugin):
             self.msg = 'HDFS has {0} corrupt file{1}'.format(num_corrupt_files, plural(num_corrupt_files))
             if num_corrupt_files > 0:
                 self.critical()
+            if self.show_files and num_corrupt_files > 0:
+                samples = corrupt_files_data[:self.show_files]
+                omitted = num_corrupt_files - len(samples)
+                self.msg += ' [' + ', '.join("'{0}'".format(f) for f in samples)
+                if omitted > 0:
+                    self.msg += ', ... ({0} more not shown)'.format(omitted)
+                self.msg += ']'
             self.msg += ' | hdfs_corrupt_files={0}'.format(num_corrupt_files)
         except KeyError as _:
             raise UnknownError("failed to parse json returned by NameNode at '{0}:{1}': {2}. {3}"\
