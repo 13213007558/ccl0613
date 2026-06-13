@@ -115,6 +115,25 @@ def _resolve_srtout(args: argparse.Namespace, srtin: Optional[str]) -> Optional[
     return args.srtout
 
 
+def _should_skip_existing_output(
+    args: argparse.Namespace, srtout: Optional[str]
+) -> bool:
+    """Decide whether to skip writing because the output file already exists.
+
+    Returns ``True`` when all of the following hold:
+    * ``srtout`` points at a real file on disk (not ``None`` / stdout)
+    * the user did **not** pass ``--overwrite-input`` (an explicit destructive choice)
+    * the user did **not** pass ``--force`` (an explicit opt-in to overwrite)
+    """
+    if srtout is None:
+        return False
+    if args.overwrite_input:
+        return False
+    if getattr(args, "force", False):
+        return False
+    return os.path.exists(srtout)
+
+
 def get_srt_pipe_maker(
     args: argparse.Namespace, srtin: Optional[str]
 ) -> Callable[[Optional[float]], Union[Pipeline, Callable[[float], Pipeline]]]:
@@ -192,6 +211,14 @@ def try_sync(
                 args.skip_infer_framerate_ratio or reference_pipe is None
             )
             srtout = _resolve_srtout(args, srtin)
+            if _should_skip_existing_output(args, srtout):
+                logger.warning(
+                    "output file %s already exists; skipping "
+                    "(use --force to overwrite or --overwrite-input to replace the input)",
+                    srtout,
+                )
+                sync_was_successful = False
+                continue
             srt_pipe_maker = get_srt_pipe_maker(args, srtin)
             framerate_ratios = get_framerate_ratios_to_try(args)
             srt_pipes = [srt_pipe_maker(1.0)] + [
@@ -809,6 +836,16 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         help=(
             "If specified, will overwrite the input srt "
             "instead of writing the output to a new file."
+        ),
+    )
+    parser.add_argument(
+        "--force",
+        "--overwrite-output",
+        action="store_true",
+        help=(
+            "If specified, overwrite existing output files without prompting. "
+            "By default, ffsubsync refuses to write when the output file already "
+            "exists (use this flag or --overwrite-input to override)."
         ),
     )
     parser.add_argument(
