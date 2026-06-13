@@ -90,6 +90,50 @@ class TestMongoConnector(unittest.TestCase):
             "mongodb://a:123,[::1]:321",
         )
 
+    def test_copy_uri_options_preserves_credentials(self):
+        """copy_uri_options must keep the username, password and authSource
+        so that clients created for individual shards can authenticate.
+        """
+        # Username, password and authSource are all carried over.
+        self.assertEqual(
+            Connector.copy_uri_options(
+                "a:1,b:2", "mongodb://user:pass@mongos:27017/admin?authSource=admin"
+            ),
+            "mongodb://user:pass@a:1,b:2/?authSource=admin",
+        )
+        # Credentials are preserved even when there are no query options.
+        self.assertEqual(
+            Connector.copy_uri_options(
+                "a:1,b:2", "mongodb://user:pass@mongos:27017/admin"
+            ),
+            "mongodb://user:pass@a:1,b:2",
+        )
+        # Credentials with options but no default auth database in the path.
+        self.assertEqual(
+            Connector.copy_uri_options(
+                "a:1", "mongodb://user:pass@mongos:27017/?authSource=admin&ssl=true"
+            ),
+            "mongodb://user:pass@a:1/?authSource=admin&ssl=true",
+        )
+        # Percent-encoded characters in the password are passed through
+        # untouched so they are neither corrupted nor double-encoded.
+        self.assertEqual(
+            Connector.copy_uri_options(
+                "a:1",
+                "mongodb://user:p%40ss%2Fword@mongos:27017/admin?authSource=admin",
+            ),
+            "mongodb://user:p%40ss%2Fword@a:1/?authSource=admin",
+        )
+        # An "@" that appears only in the options is not mistaken for
+        # credentials.
+        self.assertEqual(
+            Connector.copy_uri_options(
+                "a:1",
+                "mongodb://mongos:27017/?authMechanismProperties=SERVICE_NAME:a@b",
+            ),
+            "mongodb://a:1/?authMechanismProperties=SERVICE_NAME:a@b",
+        )
+
     def test_write_oplog_progress(self):
         """Test write_oplog_progress under several circumstances
         """

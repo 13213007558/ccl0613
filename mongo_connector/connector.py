@@ -315,13 +315,44 @@ class Connector(threading.Thread):
 
     @staticmethod
     def copy_uri_options(hosts, mongodb_uri):
-        """Returns a MongoDB URI to hosts with the options from mongodb_uri.
+        """Returns a MongoDB URI to hosts with the credentials and options
+        from mongodb_uri.
+
+        Any userinfo (``username:password@``) and query options (such as
+        ``authSource``) present in mongodb_uri are preserved so that clients
+        created for individual shards authenticate the same way as the
+        connection to the main address.
+
+        WARNING: the returned URI may embed credentials and must never be
+        logged.
         """
+        # Separate the scheme so the authority (userinfo + hosts) can be
+        # isolated from the path and the options.
+        scheme = "mongodb://"
+        if mongodb_uri.startswith(scheme):
+            rest = mongodb_uri[len(scheme):]
+        else:
+            rest = mongodb_uri
+        # The authority precedes the path ("/...") and the options ("?...").
+        # When credentials are present, they are the part of the authority
+        # before the "@". Limiting the search to the authority avoids
+        # mistaking an "@" inside the options for credentials.
+        authority_end = len(rest)
+        for delimiter in ("/", "?"):
+            index = rest.find(delimiter)
+            if index != -1 and index < authority_end:
+                authority_end = index
+        authority = rest[:authority_end]
+        if "@" in authority:
+            userinfo = authority.rsplit("@", 1)[0] + "@"
+        else:
+            userinfo = ""
+
         if "?" in mongodb_uri:
             options = mongodb_uri.split("?", 1)[1]
         else:
             options = None
-        uri = "mongodb://" + hosts
+        uri = scheme + userinfo + hosts
         if options:
             uri += "/?" + options
         return uri
