@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import copy
+import functools
 import json
 import logging
 import ssl
@@ -731,13 +732,15 @@ class Api:
             for version in group["versions"]:
                 yield version["groupVersion"]
 
-    async def async_create(self, resources: list[APIObject]):
+    async def async_create(self, resources: list[APIObject], dry_run: str | None = None):
         async with anyio.create_task_group() as tg:
             for resource in resources:
-                tg.start_soon(resource.async_create)
+                tg.start_soon(
+                    functools.partial(resource.async_create, dry_run=dry_run)
+                )
 
-    async def create(self, resources: list[APIObject]):
-        return await self.async_create(resources)
+    async def create(self, resources: list[APIObject], dry_run: str | None = None):
+        return await self.async_create(resources, dry_run=dry_run)
 
     @property
     def __version__(self) -> str:

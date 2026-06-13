@@ -362,21 +362,39 @@ class APIObject:
             )
         return False
 
-    async def async_create(self) -> None:
-        """Create this object in Kubernetes."""
+    async def async_create(self, dry_run: str | None = None) -> None:
+        """Create this object in Kubernetes.
+
+        Args:
+            dry_run: If set, the request is sent to the API server but the
+                resource is not persisted. Use ``"All"`` for server-side
+                dry-run, which validates the manifest through admission
+                controllers without creating the resource.
+        """
         assert self.api
+        kwargs = {}
+        if dry_run:
+            kwargs["params"] = {"dryRun": dry_run}
         async with self.api.call_api(
             "POST",
             version=self.version,
             url=self.endpoint,
             namespace=self.namespace,
             content=json.dumps(self.raw_template),
+            **kwargs,
         ) as resp:
             self.raw = resp.json()
 
-    async def create(self) -> None:
-        """Create this object in Kubernetes."""
-        return await self.async_create()
+    async def create(self, dry_run: str | None = None) -> None:
+        """Create this object in Kubernetes.
+
+        Args:
+            dry_run: If set, the request is sent to the API server but the
+                resource is not persisted. Use ``"All"`` for server-side
+                dry-run, which validates the manifest through admission
+                controllers without creating the resource.
+        """
+        return await self.async_create(dry_run=dry_run)
 
     async def delete(
         self,
@@ -963,8 +981,8 @@ class APIObjectSyncMixin(APIObject):
     def exists(self, ensure=False) -> bool:  # type: ignore[override]
         return as_sync_func(self.async_exists)(ensure=ensure)
 
-    def create(self) -> None:  # type: ignore[override]
-        return as_sync_func(self.async_create)()
+    def create(self, dry_run: str | None = None) -> None:  # type: ignore[override]
+        return as_sync_func(self.async_create)(dry_run=dry_run)
 
     def delete(  # type: ignore[override]
         self,

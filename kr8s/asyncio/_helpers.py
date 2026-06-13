@@ -114,11 +114,20 @@ async def whoami(api=None, _asyncio=True):
     return await api.async_whoami()
 
 
-async def create(resources: list[APIObject], api=None, _asyncio=True):
-    """Create resources in the Kubernetes cluster."""
+async def create(resources: list[APIObject], api=None, _asyncio=True, dry_run: str | None = None):
+    """Create resources in the Kubernetes cluster.
+
+    Args:
+        resources: A list of resources to create.
+        api: An optional API instance to use.
+        _asyncio: Whether to use asyncio or trio.
+        dry_run: If set, perform a server-side dry-run. Use ``"All"`` to
+            validate the manifest through admission controllers without
+            creating the resource.
+    """
     if api is None:
         api = await _api(_asyncio=_asyncio)
-    return await api.async_create(resources)
+    return await api.async_create(resources, dry_run=dry_run)
 
 
 create.__doc__ = Api.create.__doc__

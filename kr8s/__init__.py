@@ -245,11 +245,19 @@ def whoami():
     return _as_sync_func(_whoami)(_asyncio=False)
 
 
-def create(resources: list[type[APIObject]], api=None):
-    """Creates resources in the Kubernetes cluster."""
+def create(resources: list[type[APIObject]], api=None, dry_run: str | None = None):
+    """Creates resources in the Kubernetes cluster.
+
+    Args:
+        resources: A list of resources to create.
+        api: An optional API instance to use.
+        dry_run: If set, perform a server-side dry-run. Use ``"All"`` to
+            validate the manifest through admission controllers without
+            creating the resource.
+    """
     if api is None:
         api = _as_sync_func(_api)(_asyncio=False)
-    api.create(cast(list[asyncio.objects.APIObject], resources))
+    api.create(cast(list[asyncio.objects.APIObject], resources), dry_run=dry_run)
 
 
 version = _as_sync_func(partial(_k8s_version, _asyncio=False))

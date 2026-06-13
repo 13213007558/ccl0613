@@ -34,3 +34,31 @@ def test_create_and_delete():
 
     for obj in objs:
         assert not obj.exists()
+
+
+def test_create_dry_run_server():
+    """--dry-run=server should validate without creating the resources."""
+    spec = str(HERE / "resources" / "simple" / "nginx_pod_service.yaml")
+
+    objs = objects_from_files(spec)
+    for obj in objs:
+        assert not obj.exists()
+
+    result = runner.invoke(app, ["create", "-f", spec, "--dry-run", "server"])
+    assert result.exit_code == 0
+    for obj in objs:
+        assert obj.name in result.stdout
+        assert "server dry run" in result.stdout
+
+    # Resources should NOT actually exist in the cluster
+    for obj in objs:
+        assert not obj.exists()
+
+
+def test_create_dry_run_invalid():
+    """Invalid --dry-run value should fail with a helpful error."""
+    spec = str(HERE / "resources" / "simple" / "nginx_pod_service.yaml")
+
+    result = runner.invoke(app, ["create", "-f", spec, "--dry-run", "client"])
+    assert result.exit_code == 1
+    assert "Invalid dry-run value" in result.stdout

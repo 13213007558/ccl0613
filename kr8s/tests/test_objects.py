@@ -1466,3 +1466,20 @@ async def test_create_existing_pod_fails():
     await po.create()
     with pytest.raises(kr8s.ServerError, match="already exists"):
         await po.create()
+
+
+async def test_create_dry_run_server():
+    """Server-side dry-run should validate without creating the resource."""
+    po = await kr8s.asyncio.objects.Pod.gen(
+        generate_name="nginx-dry-run-", image="nginx:latest"
+    )
+    await po.create(dry_run="All")
+    # The object should NOT actually exist in the cluster
+    assert not await po.exists()
+
+
+def test_create_dry_run_server_sync():
+    """Server-side dry-run should work via the sync API."""
+    po = SyncPod.gen(generate_name="nginx-dry-run-", image="nginx:latest")
+    po.create(dry_run="All")
+    assert not po.exists()

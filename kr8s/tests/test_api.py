@@ -518,6 +518,26 @@ def test_create_sync(example_pod_spec, example_service_spec):
     service.delete()
 
 
+async def test_create_dry_run(example_pod_spec, example_service_spec):
+    """Batch create with server-side dry-run should not persist resources."""
+    pod = await Pod(example_pod_spec)
+    service = await Service(example_service_spec)
+    resources = [pod, service]
+    await kr8s.asyncio.create(resources, dry_run="All")
+    assert not await pod.exists(), "Pod should not exist after dry-run create"
+    assert not await service.exists(), "Service should not exist after dry-run create"
+
+
+def test_create_dry_run_sync(example_pod_spec, example_service_spec):
+    """Batch create with server-side dry-run should not persist resources (sync)."""
+    pod = SyncPod(example_pod_spec)
+    service = SyncService(example_service_spec)
+    resources = [pod, service]
+    kr8s.create(resources, dry_run="All")
+    assert not pod.exists(), "Pod should not exist after dry-run create"
+    assert not service.exists(), "Service should not exist after dry-run create"
+
+
 @pytest.mark.parametrize(
     "version",
     [
