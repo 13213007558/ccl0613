@@ -12,7 +12,7 @@ from httpx import AsyncClient, Headers, HTTPStatusError, Response
 from yarl import URL
 
 from ..constants import DEFAULT_FILE_OPTIONS, DEFAULT_SEARCH_OPTIONS
-from ..exceptions import StorageApiError
+from ..exceptions import handle_storage_api_error
 from ..types import (
     BaseBucket,
     CreateSignedUploadUrlOptions,
@@ -79,14 +79,7 @@ class AsyncBucketActionsMixin:
             )
             response.raise_for_status()
         except HTTPStatusError as exc:
-            try:
-                resp = exc.response.json()
-                raise StorageApiError(
-                    resp["message"], resp["error"], resp["statusCode"]
-                ) from exc
-            except KeyError as err:
-                message = f"Unable to parse error message: {resp.text}"
-                raise StorageApiError(message, "InternalError", 400) from err
+            handle_storage_api_error(exc)
 
         # close the resource before returning the response
         if files and "file" in files and isinstance(files["file"][1], BufferedReader):

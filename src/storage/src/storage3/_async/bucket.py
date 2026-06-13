@@ -6,7 +6,7 @@ from typing import Any, Optional
 from httpx import AsyncClient, Headers, HTTPStatusError, Response
 from yarl import URL
 
-from ..exceptions import StorageApiError
+from ..exceptions import handle_storage_api_error
 from ..types import CreateOrUpdateBucketOptions, RequestMethod
 from .file_api import AsyncBucket
 
@@ -42,10 +42,7 @@ class AsyncStorageBucketAPI:
             )
             response.raise_for_status()
         except HTTPStatusError as exc:
-            resp = exc.response.json()
-            raise StorageApiError(
-                resp["message"], resp["error"], resp["statusCode"]
-            ) from exc
+            handle_storage_api_error(exc)
 
         return response
 

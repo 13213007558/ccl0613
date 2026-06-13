@@ -12,7 +12,7 @@ from httpx import Client, Headers, HTTPStatusError, Response
 from yarl import URL
 
 from ..constants import DEFAULT_FILE_OPTIONS, DEFAULT_SEARCH_OPTIONS
-from ..exceptions import StorageApiError
+from ..exceptions import handle_storage_api_error
 from ..types import (
     BaseBucket,
     CreateSignedUploadUrlOptions,
