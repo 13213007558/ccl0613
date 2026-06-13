@@ -908,6 +908,122 @@ def find_pgs_stream(
     return None
 
 
+class AudioStreamInfo(NamedTuple):
+    """Metadata for a single audio stream inside a media file."""
+
+    ffmpeg_stream_spec: str  # e.g. "0:a:0"
+    ffmpeg_index: int  # raw stream index from ffprobe
+    codec_name: Optional[str]
+    channels: Optional[int]
+    language: Optional[str]
+    title: Optional[str]
+    default_audio: bool
+
+
+def probe_audio_streams(
+    fname: str,
+    ffmpeg_path: Optional[str] = None,
+    gui_mode: bool = False,
+) -> List[AudioStreamInfo]:
+    """Enumerate audio streams in *fname* via ffprobe.
+
+    Returns a list of :class:`AudioStreamInfo`, one per audio track, ordered by
+    their position in the container.  Returns an empty list if ffprobe fails
+    or the file has no audio streams.
+    """
+    try:
+        probe = ffmpeg.probe(
+            fname,
+            cmd=ffmpeg_bin_path("ffprobe", gui_mode, ffmpeg_resources_path=ffmpeg_path),
+        )
+    except Exception as e:
+        logger.warning("ffprobe failed while enumerating audio streams: %s", e)
+        return []
+
+    results: List[AudioStreamInfo] = []
+    audio_index = 0
+    for stream in probe.get("streams", []):
+        if stream.get("codec_type") != "audio":
+            continue
+        tags = stream.get("tags", {}) or {}
+        # disposition.disposition may hold default flag; fall back to False
+        disposition = stream.get("disposition", {}) or {}
+        results.append(
+            AudioStreamInfo(
+                ffmpeg_stream_spec="0:a:{}".format(audio_index),
+                ffmpeg_index=stream.get("index", audio_index),
+                codec_name=stream.get("codec_name"),
+                channels=stream.get("channels"),
+                language=tags.get("language"),
+                title=tags.get("title"),
+                default_audio=bool(disposition.get("default", 0)),
+            )
+        )
+        audio_index += 1
+    return results
+
+
+def format_audio_streams_table(streams: List[AudioStreamInfo]) -> str:
+    """Render a human-friendly table of audio streams for ``--list-audio-streams``."""
+    if not streams:
+        return "No audio streams found."
+    header = "{:<6} {:<10} {:<8} {:<6} {:<8} {}".format(
+        "Index", "Spec", "Codec", "Ch", "Default", "Language / Title"
+    )
+    lines = [header, "-" * len(header)]
+    for s in streams:
+        lang_title = s.language or ""
+        if s.title:
+            lang_title = "{} ({})".format(lang_title, s.title) if lang_title else s.title
+        lines.append(
+            "{:<6} {:<10} {:<8} {:<6} {:<8} {}".format(
+                s.ffmpeg_index,
+                s.ffmpeg_stream_spec,
+                s.codec_name or "?",
+                s.channels or "?",
+                "yes" if s.default_audio else "",
+                lang_title,
+            )
+        )
+    return "\n".join(lines)
+
+
+def resolve_audio_stream(
+    streams: List[AudioStreamInfo],
+    language: Optional[str] = None,
+    title: Optional[str] = None,
+) -> Optional[str]:
+    """Pick an audio stream by language code and/or title substring.
+
+    Matching rules (case-insensitive):
+    - ``language`` matches the stream's ``tags.language`` (e.g. ``eng``, ``chi``).
+    - ``title`` is a substring match against ``tags.title``.
+    - When both are given, both must match.
+    - When multiple streams match, the first one in container order wins.
+
+    Returns the ffmpeg stream specifier (e.g. ``"0:a:2"``) or ``None`` if no
+    stream matched.
+    """
+    if not streams:
+        return None
+
+    lang_lc = language.lower() if language else None
+    title_lc = title.lower() if title else None
+
+    for s in streams:
+        if lang_lc is not None:
+            stream_lang = (s.language or "").lower()
+            if stream_lang != lang_lc:
+                continue
+        if title_lc is not None:
+            stream_title = (s.title or "").lower()
+            if title_lc not in stream_title:
+                continue
+        return s.ffmpeg_stream_spec
+
+    return None
+
+
 def _get_pgs_timings_via_ffprobe(
     fname: str,
     stream: str,

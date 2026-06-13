@@ -38,6 +38,9 @@ from ffsubsync.speech_transformers import (
     PGSSpeechTransformer,
     ProgressInfo,
     make_subtitle_speech_pipeline,
+    probe_audio_streams,
+    format_audio_streams_table,
+    resolve_audio_stream,
 )
 from ffsubsync.subtitle_parser import make_subtitle_parser
 from ffsubsync.subtitle_transformers import SubtitleMerger, SubtitleShifter
@@ -350,6 +353,35 @@ def make_reference_pipe(
         ref_stream = args.reference_stream
         if ref_stream is not None and not ref_stream.startswith("0:"):
             ref_stream = "0:" + ref_stream
+
+        # Resolve audio stream by language / title when the user did not
+        # already pin an explicit audio reference stream.
+        audio_lang = getattr(args, "audio_language", None)
+        audio_title = getattr(args, "audio_title", None)
+        if (audio_lang or audio_title) and not (
+            ref_stream is not None and ref_stream.startswith("0:a:")
+        ):
+            audio_streams = probe_audio_streams(
+                args.reference,
+                ffmpeg_path=getattr(args, "ffmpeg_path", None),
+                gui_mode=getattr(args, "gui_mode", False),
+            )
+            resolved = resolve_audio_stream(audio_streams, audio_lang, audio_title)
+            if resolved is not None:
+                logger.info(
+                    "resolved audio stream to %s (language=%s, title=%s)",
+                    resolved,
+                    audio_lang or "<any>",
+                    audio_title or "<any>",
+                )
+                ref_stream = resolved
+            else:
+                logger.warning(
+                    "no audio stream matched language=%s, title=%s; "
+                    "falling back to default audio",
+                    audio_lang or "<any>",
+                    audio_title or "<any>",
+                )
         if getattr(args, "multi_segment_sync", False):
             return Pipeline(
                 [
@@ -624,6 +656,19 @@ def _run_impl(
     result: Dict[str, Any],
     progress_handler: Optional[Callable[[ProgressInfo], None]] = None,
 ) -> bool:
+    if getattr(args, "list_audio_streams", False):
+        if args.reference is None:
+            logger.error("--list-audio-streams requires a reference video file")
+            result["retval"] = 1
+            return True
+        streams = probe_audio_streams(
+            args.reference,
+            ffmpeg_path=getattr(args, "ffmpeg_path", None),
+            gui_mode=getattr(args, "gui_mode", False),
+        )
+        print(format_audio_streams_table(streams))
+        result["retval"] = 0
+        return True
     if args.extract_subs_from_stream is not None:
         result["retval"] = extract_subtitles_from_reference(args)
         return True
@@ -775,6 +820,38 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
             "uses the first subtitle track; 0:a:3 would use the third audio track. "
             "You can also drop the leading `0:`; i.e. use s:0 or a:3, respectively. "
             "Example: `ffs ref.mkv -i in.srt -o out.srt --reference-stream s:2`"
+        ),
+    )
+    parser.add_argument(
+        "--list-audio-streams",
+        "--list-audio",
+        action="store_true",
+        default=False,
+        help=(
+            "List all audio streams in the reference video (with index, codec, "
+            "language, title, and default flag) and exit. Useful for diagnosing "
+            "which track to select via --reference-stream, --audio-language, or "
+            "--audio-title."
+        ),
+    )
+    parser.add_argument(
+        "--audio-language",
+        default=None,
+        help=(
+            "Select the reference audio stream by language code (case-insensitive, "
+            "e.g. 'eng', 'chi', 'jpn'). Equivalent to picking the matching stream "
+            "shown by --list-audio-streams and passing it to --reference-stream. "
+            "Ignored when --reference-stream already specifies an audio stream."
+        ),
+    )
+    parser.add_argument(
+        "--audio-title",
+        default=None,
+        help=(
+            "Select the reference audio stream by a case-insensitive substring "
+            "match on the stream's title tag. Can be combined with --audio-language "
+            "to require both to match. Ignored when --reference-stream already "
+            "specifies an audio stream."
         ),
     )
     parser.add_argument(

@@ -109,6 +109,16 @@ def make_parser():
         "formatted according to ffmpeg conventions. For example, s:0 "
         "uses the first subtitle track; a:3 would use the fourth audio track.",
     )
+    advanced_group.add_argument(
+        "--audio-language",
+        default=None,
+        help="Select the reference audio stream by language code (e.g. 'eng', 'chi').",
+    )
+    advanced_group.add_argument(
+        "--audio-title",
+        default=None,
+        help="Select the reference audio stream by substring match on its title tag.",
+    )
     return parser
 
 
