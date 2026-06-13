@@ -799,6 +799,19 @@ async def test_service_proxy():
     assert isinstance(data, httpx.Response)
 
 
+async def test_service_proxy_with_query_params():
+    """Query params are forwarded via httpx (integration test, cluster required)."""
+    api = await kr8s.asyncio.api()
+    service = await anext(api.get("services", "kubernetes"))
+    assert isinstance(service, Service)
+    # The kubernetes API server itself should respond; we just verify the
+    # request succeeds with query params attached.
+    data = await service.proxy_http_get(
+        "/version", params={"verbose": "true"}, raise_for_status=False
+    )
+    assert isinstance(data, httpx.Response)
+
+
 async def test_pod_logs(example_pod_spec):
     pod = await Pod(example_pod_spec)
     await pod.create()

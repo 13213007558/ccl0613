@@ -1719,52 +1719,107 @@ class Service(APIObject):
     singular = "service"
     namespaced = True
 
+    def _resolve_port(self, port: int | str | None) -> int | str:
+        """Resolve a port number, name, or None to the value used in the proxy URL.
+
+        Args:
+            port: Port number, port name (as defined in the Service spec), or
+                ``None`` to use the first port in the spec.
+
+        Returns:
+            The resolved port number (as int) or the port name string if the
+            name cannot be mapped to a number but exists verbatim.
+
+        Raises:
+            ValueError: If *port* is a string that does not match any port
+                name in the Service spec.
+        """
+        if port is None:
+            return self.raw["spec"]["ports"][0]["port"]
+        if isinstance(port, str):
+            for p in self.raw["spec"]["ports"]:
+                if p.get("name") == port:
+                    return p["port"]
+            raise ValueError(
+                f"Port name {port!r} not found in Service {self.name!r} spec"
+            )
+        return port
+
+    def _proxy_url(self, path: str, port: int | str | None = None) -> str:
+        """Build the Kubernetes API server proxy URL path.
+
+        Args:
+            path: Path to append after ``/proxy/``. A leading slash is
+                stripped so that both ``"api/v1"`` and ``"/api/v1"``
+                produce the same result.
+            port: Port number, port name, or ``None`` for the first port
+                in the Service spec.
+
+        Returns:
+            The URL path segment suitable for passing to
+            :meth:`kr8s._api.Api.call_api`.
+        """
+        resolved = self._resolve_port(port)
+        path = path.lstrip("/")
+        return f"{self.endpoint}/{self.name}:{resolved}/proxy/{path}"
+
     async def proxy_http_request(
-        self, method: str, path: str, port: int | None = None, **kwargs: Any
+        self,
+        method: str,
+        path: str,
+        port: int | str | None = None,
+        **kwargs: Any,
     ) -> httpx.Response:
         """Issue a HTTP request with specific HTTP method to proxy of a Service.
 
         Args:
             method: HTTP method to use.
-            path: Path to proxy.
-            port: Port to proxy to. If not specified, the first port in the
-                Service's spec will be used.
-            **kwargs: Additional keyword arguments to pass to the API call.
+            path: Path to proxy. A leading slash is stripped, so both
+                ``"api/v1"`` and ``"/api/v1"`` work.
+            port: Port to proxy to. May be a port number, a port name
+                (matched against the Service spec), or ``None`` to use the
+                first port in the Service's spec.
+            **kwargs: Additional keyword arguments to pass to the API call
+                (forwarded to :mod:`httpx`). Use ``params`` for query
+                parameters.
         """
         return await self.async_proxy_http_request(method, path, port, **kwargs)
 
     async def async_proxy_http_request(
-        self, method: str, path: str, port: int | None = None, **kwargs: Any
+        self,
+        method: str,
+        path: str,
+        port: int | str | None = None,
+        **kwargs: Any,
     ) -> httpx.Response:
-        if port is None:
-            port = self.raw["spec"]["ports"][0]["port"]
         assert self.api
+        url = self._proxy_url(path, port)
         async with self.api.call_api(
             method,
             version=self.version,
-            url=f"{self.endpoint}/{self.name}:{port}/proxy/{path}",
+            url=url,
             namespace=self.namespace,
             **kwargs,
         ) as response:
             return response
 
     async def proxy_http_get(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> httpx.Response:
         return await self.async_proxy_http_request("GET", path, port, **kwargs)
 
     async def proxy_http_post(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> None:
         await self.async_proxy_http_request("POST", path, port, **kwargs)
 
     async def proxy_http_put(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> httpx.Response:
         return await self.async_proxy_http_request("PUT", path, port, **kwargs)
 
     async def proxy_http_delete(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> httpx.Response:
         return await self.async_proxy_http_request("DELETE", path, port, **kwargs)
 
