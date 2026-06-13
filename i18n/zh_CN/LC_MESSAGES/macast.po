@@ -168,8 +168,8 @@ msgstr "取消"
 msgid "Ok"
 msgstr "好的"
 
-msgid "Cannot access System Events"
-msgstr "请在 系统设置->隐私->自动化 完成Macast的授权"
+msgid "Cannot access System Events. Please allow Macast in System Settings -> Privacy & Security -> Automation."
+msgstr "无法访问“系统事件”，请在 系统设置->隐私与安全性->自动化 中允许 Macast 的授权"
 
 msgid "Check for updates"
 msgstr "检查更新"

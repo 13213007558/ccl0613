@@ -156,8 +156,8 @@ msgstr "Peruuta"
 msgid "Ok"
 msgstr "Selvä"
 
-msgid "Cannot access System Events"
-msgstr "Järjestelmätapahtumia ei saatu avattua"
+msgid "Cannot access System Events. Please allow Macast in System Settings -> Privacy & Security -> Automation."
+msgstr "Järjestelmätapahtumia ei saatu avattua. Salli Macast kohdassa Järjestelmäasetukset -> Tietosuoja ja turvallisuus -> Automaatio."
 
 msgid "Check for updates"
 msgstr "Tarkista päivitykset"

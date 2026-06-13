@@ -156,8 +156,8 @@ msgstr "Cancella"
 msgid "Ok"
 msgstr "Ok"
 
-msgid "Cannot access System Events"
-msgstr "Impossibile accedere agli eventi di sistema"
+msgid "Cannot access System Events. Please allow Macast in System Settings -> Privacy & Security -> Automation."
+msgstr "Impossibile accedere agli eventi di sistema. Consenti Macast in Impostazioni di Sistema -> Privacy e sicurezza -> Automazione."
 
 msgid "Check for updates"
 msgstr "Controlla se ci sono aggiornamenti"

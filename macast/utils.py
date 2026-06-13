@@ -231,7 +231,7 @@ class Setting:
                  'tell application "System Events" ' +
                  'to get the name of every login item'])
             if res[0] == 1:
-                return (1, "Cannot access System Events.")
+                return (1, "Cannot access System Events. Please allow Macast in System Settings -> Privacy & Security -> Automation.")
             apps = list(map(lambda app: app.strip(), res[1].split(",")))
             # apps which start at login
             if launch:

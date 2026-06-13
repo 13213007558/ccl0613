@@ -202,6 +202,9 @@ class Macast(App):
         self.setting_menubar_icon = 0
         self.setting_renderer = ''
         self.setting_protocol = ''
+        # A warning about Start-At-Login that could not be shown yet because
+        # the menubar app was not running. Flushed once in service_start.
+        self._pending_login_warning = None
         self.init_setting()
 
         # init service
@@ -283,9 +286,10 @@ class Macast(App):
         """
         if sys.platform == 'darwin' and sys.executable.endswith("Contents/MacOS/python"):
             platform_options = [self.start_at_login_menuitem]
-            # Reset StartAtLogin to prevent the user from turning off
-            # this option from the system settings
-            Setting.set_start_at_login(self.setting_start_at_login)
+            # Re-assert the saved StartAtLogin state on every launch (so the
+            # user cannot silently disable it from system settings) and keep
+            # the menu honest if the login item could not be written.
+            self.apply_start_at_login_on_launch()
         elif sys.platform == 'win32' and "python" not in os.path.basename(sys.executable).lower():
             platform_options = [self.start_at_login_menuitem]
             Setting.set_start_at_login(self.setting_start_at_login)
@@ -391,6 +395,7 @@ class Macast(App):
                 time.sleep(2),
                 self.notification(_("Macast is hidden"), msg, sound=False),
             )).start()
+        self.notify_pending_login_warning()
         self.update_service_status()
 
     def service_stop(self):
@@ -477,6 +482,31 @@ class Macast(App):
                         1 if item.checked else 0)
         else:
             self.notification(_("Error"), _(res[1]))
+
+    def apply_start_at_login_on_launch(self):
+        """Re-apply the saved Start-At-Login state when Macast launches.
+
+        If the user enabled the option but the login item cannot actually be
+        written (Macast is not in /Applications, or automation access is
+        denied), do not pretend it is active: untick the menu, clear the saved
+        flag and remember the reason so it can be shown to the user once the
+        menubar app is running.
+        """
+        res = Setting.set_start_at_login(self.setting_start_at_login)
+        if self.setting_start_at_login and res[0] != 0:
+            self.setting_start_at_login = 0
+            self.start_at_login_menuitem.checked = False
+            Setting.set(SettingProperty.StartAtLogin, 0)
+            if res[1]:
+                self._pending_login_warning = res[1]
+
+    def notify_pending_login_warning(self):
+        """Show a deferred Start-At-Login failure prompt, at most once."""
+        msg = self._pending_login_warning
+        if not msg:
+            return
+        self._pending_login_warning = None
+        self.notification(_("Start At Login"), _(msg))
 
     def on_about_click(self, _):
         self.open_browser('http://127.0.0.1:{}?page=4'.format(Setting.get_port()))
