@@ -273,8 +273,17 @@ def try_sync(
                 ("shift", SubtitleShifter(offset_seconds))
             ]
             if args.merge_with_reference:
+                merge_first = (
+                    "output"
+                    if getattr(args, "merge_order", "reference-first")
+                    == "output-first"
+                    else "reference"
+                )
                 output_steps.append(
-                    ("merge", SubtitleMerger(reference_pipe.named_steps["parse"].subs_))
+                    ("merge", SubtitleMerger(
+                        reference_pipe.named_steps["parse"].subs_,
+                        first=merge_first,
+                    ))
                 )
             output_pipe = Pipeline(output_steps)
             out_subs = output_pipe.fit_transform(scale_step.subs_)
@@ -754,6 +763,17 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
         "--merge",
         action="store_true",
         help="Merge reference subtitles with synced output subtitles.",
+    )
+    parser.add_argument(
+        "--merge-order",
+        default="reference-first",
+        choices=("reference-first", "output-first"),
+        help=(
+            "When merging, control which subtitle line appears on top. "
+            "'reference-first' (default) puts the reference subtitle on the "
+            "first line and the synced output on the second; 'output-first' "
+            "reverses this order."
+        ),
     )
     parser.add_argument(
         "--make-test-case",
