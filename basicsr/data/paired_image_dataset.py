@@ -31,6 +31,8 @@ class PairedImageDataset(data.Dataset):
         gt_size (int): Cropped patched size for gt patches.
         use_hflip (bool): Use horizontal flips.
         use_rot (bool): Use rotation (use vertical flip and transposing h and w for implementation).
+        return_aug_status (bool): If True, return the augmentation status dict with keys
+            'hflip', 'vflip', 'rot90' (all bool) in the sample. Default: False.
         scale (bool): Scale, which will be added automatically.
         phase (str): 'train' or 'val'.
     """
@@ -76,12 +78,18 @@ class PairedImageDataset(data.Dataset):
         img_lq = imfrombytes(img_bytes, float32=True)
 
         # augmentation for training
+        augment_status = None
         if self.opt['phase'] == 'train':
             gt_size = self.opt['gt_size']
             # random crop
             img_gt, img_lq = paired_random_crop(img_gt, img_lq, gt_size, scale, gt_path)
             # flip, rotation
-            img_gt, img_lq = augment([img_gt, img_lq], self.opt['use_hflip'], self.opt['use_rot'])
+            if self.opt.get('return_aug_status', False):
+                [img_gt, img_lq], (hflip, vflip, rot90) = augment(
+                    [img_gt, img_lq], self.opt['use_hflip'], self.opt['use_rot'], return_status=True)
+                augment_status = {'hflip': hflip, 'vflip': vflip, 'rot90': rot90}
+            else:
+                img_gt, img_lq = augment([img_gt, img_lq], self.opt['use_hflip'], self.opt['use_rot'])
 
         # color space transform
         if 'color' in self.opt and self.opt['color'] == 'y':
@@ -100,7 +108,10 @@ class PairedImageDataset(data.Dataset):
             normalize(img_lq, self.mean, self.std, inplace=True)
             normalize(img_gt, self.mean, self.std, inplace=True)
 
-        return {'lq': img_lq, 'gt': img_gt, 'lq_path': lq_path, 'gt_path': gt_path}
+        result = {'lq': img_lq, 'gt': img_gt, 'lq_path': lq_path, 'gt_path': gt_path}
+        if augment_status is not None:
+            result['augment_status'] = augment_status
+        return result
 
     def __len__(self):
         return len(self.paths)
