@@ -8,9 +8,9 @@ from pathlib import Path
 
 import pytest
 
-from cli.core.exceptions import TemplateLoadError
+from cli.core.exceptions import TemplateLoadError, TemplateRenderError, TemplateValidationError
 from cli.core.library import Library
-from cli.core.template import Template, normalize_template_slug
+from cli.core.template import Template, ensure_safe_relative_output_path, normalize_template_slug
 
 CHARACTER_SECRET_LENGTH = 40
 BASE64_SECRET_BYTES = 12
@@ -348,3 +348,146 @@ def test_library_discovery_ignores_legacy_template_manifests(tmp_path: Path) -> 
     library = Library(name="default", path=tmp_path)
 
     assert library.find("compose", sort_results=True) == [(current_dir, "default")]
+
+
+def _path_manifest(items: list[dict]) -> dict:
+    """Build a minimal manifest used for output-path rendering tests."""
+    return {
+        "slug": "paths",
+        "kind": "static",
+        "metadata": {"name": "Paths", "description": "Output path template"},
+        "variables": [{"name": "general", "title": "General", "items": items}] if items else [],
+    }
+
+
+def test_template_renders_variables_in_output_paths(tmp_path: Path) -> None:
+    """Variables in file and directory names should be rendered into the output path."""
+    template_dir = tmp_path / "static" / "paths"
+    _write_template_json(
+        template_dir,
+        _path_manifest(
+            [
+                {"name": "service_name", "type": "str", "title": "Service name", "default": "myservice"},
+                {"name": "app_slug", "type": "str", "title": "App slug", "default": "myapp"},
+            ]
+        ),
+        {
+            "<< service_name >>.service": "[Unit]\nDescription=<< service_name >>\n",
+            "<< app_slug >>/compose.yaml": "name: << app_slug >>\n",
+            "README.md": "static\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    rendered_files, _ = template.render(template.variables)
+
+    assert set(rendered_files) == {"myservice.service", "myapp/compose.yaml", "README.md"}
+    assert "Description=myservice" in rendered_files["myservice.service"]
+    assert rendered_files["myapp/compose.yaml"] == "name: myapp\n"
+    assert rendered_files["README.md"] == "static\n"
+
+
+def test_template_rejects_output_path_escaping_destination(tmp_path: Path) -> None:
+    """A templated path that climbs out of the destination via '..' must be rejected."""
+    template_dir = tmp_path / "static" / "escape"
+    _write_template_json(
+        template_dir,
+        _path_manifest(
+            [{"name": "app_slug", "type": "str", "title": "App slug", "default": "ok", "value": "../evil"}]
+        ),
+        {"<< app_slug >>/compose.yaml": "name: x\n"},
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(TemplateRenderError, match="escapes the output directory"):
+        template.render(template.variables)
+
+
+def test_template_rejects_absolute_output_path(tmp_path: Path) -> None:
+    """A templated path that renders to an absolute path must be rejected."""
+    template_dir = tmp_path / "static" / "absolute"
+    _write_template_json(
+        template_dir,
+        _path_manifest(
+            [{"name": "target_path", "type": "str", "title": "Target", "default": "ok", "value": "/etc/cron.d/evil"}]
+        ),
+        {"<< target_path >>": "* * * * * root touch /tmp/x\n"},
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(TemplateRenderError, match="is absolute"):
+        template.render(template.variables)
+
+
+def test_template_rejects_output_path_collision(tmp_path: Path) -> None:
+    """Two source files that render to the same output path must not silently overwrite."""
+    template_dir = tmp_path / "static" / "collision"
+    _write_template_json(
+        template_dir,
+        _path_manifest(
+            [
+                {"name": "left", "type": "str", "title": "Left", "default": "same"},
+                {"name": "right", "type": "str", "title": "Right", "default": "same"},
+            ]
+        ),
+        {
+            "<< left >>.txt": "left\n",
+            "<< right >>.txt": "right\n",
+        },
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(TemplateRenderError, match="collision"):
+        template.render(template.variables)
+
+
+def test_template_requires_variables_used_in_output_paths_to_be_declared(tmp_path: Path) -> None:
+    """Variables that appear only in file names must still be declared in the manifest."""
+    template_dir = tmp_path / "static" / "undeclared-path-var"
+    _write_template_json(
+        template_dir,
+        _path_manifest([]),
+        {"<< undeclared_slug >>.conf": "static contents\n"},
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(TemplateValidationError, match="not declared"):
+        _ = template.variables
+
+
+def test_template_reports_syntax_error_in_output_path(tmp_path: Path) -> None:
+    """A malformed template in a file name should surface as a syntax validation error."""
+    template_dir = tmp_path / "static" / "bad-path-syntax"
+    _write_template_json(
+        template_dir,
+        _path_manifest([]),
+        {"<< broken .conf": "static contents\n"},
+    )
+
+    template = Template(template_dir, library_name="default")
+    with pytest.raises(TemplateValidationError, match="syntax validation failed"):
+        _ = template.used_variables
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("a/b.txt", "a/b.txt"),
+        ("a/./b.txt", "a/b.txt"),
+        ("a/c/../b.txt", "a/b.txt"),
+        ("  nested/file.conf  ", "nested/file.conf"),
+    ],
+)
+def test_ensure_safe_relative_output_path_accepts_contained_paths(raw: str, expected: str) -> None:
+    """Contained relative paths are normalized to a POSIX form."""
+    assert ensure_safe_relative_output_path(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["", "   ", "/etc/passwd", "../escape", "a/../../escape", ".", ".."],
+)
+def test_ensure_safe_relative_output_path_rejects_unsafe_paths(raw: str) -> None:
+    """Empty, absolute, or escaping paths are rejected."""
+    with pytest.raises(ValueError, match="output path"):
+        ensure_safe_relative_output_path(raw)

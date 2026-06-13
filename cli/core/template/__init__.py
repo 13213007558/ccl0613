@@ -10,6 +10,7 @@ from .template import (
     TemplateFile,
     TemplateMetadata,
     TemplateVersionMetadata,
+    ensure_safe_relative_output_path,
     normalize_template_slug,
 )
 from .variable import Variable
@@ -25,5 +26,6 @@ __all__ = [
     "Variable",
     "VariableCollection",
     "VariableSection",
+    "ensure_safe_relative_output_path",
     "normalize_template_slug",
 ]
