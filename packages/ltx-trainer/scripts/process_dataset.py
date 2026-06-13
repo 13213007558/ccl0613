@@ -21,6 +21,7 @@ from rich.console import Console
 
 from ltx_trainer import logger
 from ltx_trainer.gpu_utils import free_gpu_memory_context
+from ltx_trainer.reference_scaling import format_valid_factors_hint, validate_reference_buckets
 
 console = Console()
 
@@ -104,16 +105,9 @@ def preprocess_dataset(  # noqa: PLR0913
 
         # Process reference videos if reference_column is provided
         if reference_column:
-            # Validate: scaled references with multiple buckets can cause ambiguous bucket matching
-            if reference_downscale_factor > 1 and len(resolution_buckets) > 1:
-                raise ValueError(
-                    "When using --reference-downscale-factor > 1, only a single resolution bucket is supported. "
-                    "Using multiple buckets with scaled references can cause ambiguous bucket matching "
-                    "(e.g., a 512x256 reference could match either the scaled-down 1024x512 bucket or the 512x256 "
-                    "bucket). Please use a single resolution bucket or set --reference-downscale-factor to 1."
-                )
-
-            # Calculate and validate scaled resolution buckets for reference videos
+            # Calculate scaled resolution buckets for reference videos. Validation (single-bucket
+            # requirement + divisibility) is performed inside compute_scaled_resolution_buckets via
+            # the shared ltx_trainer.reference_scaling helpers.
             reference_buckets = compute_scaled_resolution_buckets(resolution_buckets, reference_downscale_factor)
 
             if reference_downscale_factor > 1:
@@ -302,6 +296,27 @@ def main(  # noqa: PLR0913
 
     if reference_downscale_factor > 1 and not reference_column:
         logger.warning("--reference-downscale-factor specified but no --reference-column provided. Ignoring.")
+
+    # Fail fast on an incompatible reference downscale factor *before* any heavy caption/latent
+    # computation, and surface the legal factors up front so misconfigurations are caught early.
+    if reference_column and reference_downscale_factor > 1:
+        try:
+            validate_reference_buckets(
+                parsed_resolution_buckets,
+                reference_downscale_factor,
+                factor_name="--reference-downscale-factor",
+            )
+        except ValueError as e:
+            raise typer.BadParameter(str(e), param_hint="reference-downscale-factor") from e
+
+        # Only reached when validation passes, which guarantees a single bucket here.
+        frames, height, width = parsed_resolution_buckets[0]
+        logger.info(
+            f"Reference downscale factor {reference_downscale_factor} is valid for bucket "
+            f"{width}x{height}x{frames} (references encoded at "
+            f"{width // reference_downscale_factor}x{height // reference_downscale_factor}). "
+            f"{format_valid_factors_hint(width, height, factor_name='--reference-downscale-factor')}"
+        )
 
     preprocess_dataset(
         dataset_file=dataset_path,

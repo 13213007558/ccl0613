@@ -234,8 +234,19 @@ validation:
 ```
 
 > [!NOTE]
-> The scale factor must be a positive integer, and all dimensions must be divisible by 32.
-> Common scale factors are 1 (no scaling), 2 (half resolution), or 4 (quarter resolution).
+> **Choosing a valid downscale factor.** A factor `n` is valid for a resolution `W × H` only when it
+> divides both `W` and `H` exactly **and** the downscaled dimensions (`W/n × H/n`) stay divisible by 32
+> (the VAE spatial factor). For example `2` is valid for `768×768` (→ `384×384`) but not for `960×544`
+> (→ `480×272`, and `272` is not divisible by 32).
+>
+> **Watch the buckets vs. `video_dims` mismatch.** The preprocessing resolution bucket and the validation
+> `video_dims` are checked independently, so a factor that is legal for one can be illegal for the other.
+> Pick a factor that is valid for *both*.
+>
+> Both `process_dataset.py` (`--reference-downscale-factor`) and the training config
+> (`validation.reference_downscale_factor`) validate this with identical wording, and the error lists the
+> downscale factors that *are* legal for your resolution. `process_dataset.py` checks the factor up front —
+> before any captions or latents are computed — and logs the valid factor set when scaling is enabled.
 
 ## 📊 Training Mode Comparison
 

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, ValidationInfo, field_validator, model_validator
 
 from ltx_trainer.quantization import QuantizationOptions
+from ltx_trainer.reference_scaling import validate_downscale_factor
 from ltx_trainer.training_strategies.base_strategy import TrainingStrategyConfigBase
 from ltx_trainer.training_strategies.text_to_video import TextToVideoConfig
 from ltx_trainer.training_strategies.video_to_video import VideoToVideoConfig
@@ -348,37 +349,15 @@ class ValidationConfig(ConfigBaseModel):
 
     @model_validator(mode="after")
     def validate_scaled_reference_dimensions(self) -> "ValidationConfig":
-        """Validate that scaled reference dimensions are valid when reference_downscale_factor > 1."""
-        if self.reference_downscale_factor > 1:
-            width, height, _frames = self.video_dims
-
-            # Validate that downscale factor evenly divides the target dimensions
-            if width % self.reference_downscale_factor != 0:
-                raise ValueError(
-                    f"Width {width} is not evenly divisible by reference_downscale_factor "
-                    f"{self.reference_downscale_factor}. Choose a downscale factor that divides {width} evenly."
-                )
-            if height % self.reference_downscale_factor != 0:
-                raise ValueError(
-                    f"Height {height} is not evenly divisible by reference_downscale_factor "
-                    f"{self.reference_downscale_factor}. Choose a downscale factor that divides {height} evenly."
-                )
-
-            scaled_width = width // self.reference_downscale_factor
-            scaled_height = height // self.reference_downscale_factor
-
-            # Validate scaled dimensions are divisible by 32
-            if scaled_width % 32 != 0:
-                raise ValueError(
-                    f"Scaled reference width {scaled_width} (from {width} / {self.reference_downscale_factor}) "
-                    f"is not divisible by 32. Choose a different downscale factor or adjust video_dims."
-                )
-            if scaled_height % 32 != 0:
-                raise ValueError(
-                    f"Scaled reference height {scaled_height} (from {height} / {self.reference_downscale_factor}) "
-                    f"is not divisible by 32. Choose a different downscale factor or adjust video_dims."
-                )
-
+        """Validate that the reference downscale factor is legal for the validation video_dims."""
+        width, height, _frames = self.video_dims
+        validate_downscale_factor(
+            width,
+            height,
+            self.reference_downscale_factor,
+            source="video_dims",
+            factor_name="reference_downscale_factor",
+        )
         return self
 
 

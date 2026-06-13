@@ -47,6 +47,7 @@ from ltx_core.model.audio_vae import AudioProcessor
 from ltx_core.types import Audio
 from ltx_trainer import logger
 from ltx_trainer.model_loader import load_audio_vae_encoder, load_video_vae_encoder
+from ltx_trainer.reference_scaling import VAE_SPATIAL_FACTOR, validate_reference_buckets
 from ltx_trainer.utils import open_image_as_srgb
 from ltx_trainer.video_utils import get_video_frame_count, read_video
 
@@ -56,7 +57,7 @@ disable_progress_bar()
 register_heif_opener()
 
 # Constants for validation
-VAE_SPATIAL_FACTOR = 32
+# VAE_SPATIAL_FACTOR is imported from ltx_trainer.reference_scaling (single source of truth).
 VAE_TEMPORAL_FACTOR = 8
 
 # Audio constants
@@ -915,44 +916,23 @@ def compute_scaled_resolution_buckets(
     resolution_buckets: list[tuple[int, int, int]],
     scale_factor: int,
 ) -> list[tuple[int, int, int]]:
-    """Compute scaled resolution buckets and validate the results."""
+    """Compute scaled resolution buckets for reference videos and validate the results.
+
+    Validation (single-bucket requirement + divisibility) is delegated to
+    ``ltx_trainer.reference_scaling.validate_reference_buckets`` so the error wording matches
+    the training-config validation exactly.
+    """
     if scale_factor == 1:
         return resolution_buckets
 
-    scaled_buckets = []
-    for frames, height, width in resolution_buckets:
-        # Validate that scale factor evenly divides the dimensions
-        if height % scale_factor != 0:
-            raise ValueError(
-                f"Height {height} is not evenly divisible by scale factor {scale_factor}. "
-                f"Choose a scale factor that divides {height} evenly."
-            )
-        if width % scale_factor != 0:
-            raise ValueError(
-                f"Width {width} is not evenly divisible by scale factor {scale_factor}. "
-                f"Choose a scale factor that divides {width} evenly."
-            )
+    validate_reference_buckets(
+        resolution_buckets,
+        scale_factor,
+        spatial_factor=VAE_SPATIAL_FACTOR,
+        factor_name="--reference-downscale-factor",
+    )
 
-        scaled_height = height // scale_factor
-        scaled_width = width // scale_factor
-
-        # Validate scaled dimensions are divisible by VAE spatial factor
-        if scaled_height % VAE_SPATIAL_FACTOR != 0:
-            raise ValueError(
-                f"Scaled height {scaled_height} (from {height} / {scale_factor}) "
-                f"is not divisible by {VAE_SPATIAL_FACTOR}. "
-                f"Choose a different scale factor or adjust your resolution buckets."
-            )
-        if scaled_width % VAE_SPATIAL_FACTOR != 0:
-            raise ValueError(
-                f"Scaled width {scaled_width} (from {width} / {scale_factor}) "
-                f"is not divisible by {VAE_SPATIAL_FACTOR}. "
-                f"Choose a different scale factor or adjust your resolution buckets."
-            )
-
-        scaled_buckets.append((frames, scaled_height, scaled_width))
-
-    return scaled_buckets
+    return [(frames, height // scale_factor, width // scale_factor) for frames, height, width in resolution_buckets]
 
 
 def _atomic_save(data: Any, out: Path) -> None:  # noqa: ANN401
