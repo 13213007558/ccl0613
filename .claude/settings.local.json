@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(chmod +x /Users/guo/cc_pro/L1/workspace/zy12763/runs/cc/repo/scripts/get-status)"
+    ]
+  }
+}

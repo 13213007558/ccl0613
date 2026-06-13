@@ -1,7 +1,377 @@
-#!/bin/sh
+#!/usr/bin/env python
 
-export KUBECONFIG=./metal/kubeconfig.yaml
+"""Cluster health report.
 
-kubectl get applicationsets --namespace argocd
-kubectl get applications --namespace argocd
-kubectl get ingress --all-namespaces
+Aggregates the status of ArgoCD Applications, ApplicationSets, and Ingresses.
+Defaults to a colored table; use ``-o json`` for machine-readable output.
+
+Exit codes:
+    0  report rendered
+    1  cannot reach the cluster (kubeconfig failed, or every section failed)
+    2  --strict and problems found (Application Degraded/Missing/OutOfSync,
+       or ApplicationSet error)
+"""
+
+import argparse
+import json
+import os
+import sys
+from collections import Counter
+
+from kubernetes import client, config
+from kubernetes.client.rest import ApiException
+from kubernetes.config.config_exception import ConfigException
+from rich.console import Console
+from rich.table import Table
+from rich.text import Text
+
+ARGO_GROUP = "argoproj.io"
+ARGO_VERSION = "v1alpha1"
+ARGO_NAMESPACE = "argocd"
+
+HEALTH_COLORS = {
+    "Healthy": "green",
+    "Progressing": "yellow",
+    "Degraded": "red",
+    "Missing": "red",
+    "Suspended": "blue",
+    "Unknown": "dim",
+}
+
+SYNC_COLORS = {
+    "Synced": "green",
+    "OutOfSync": "yellow",
+    "Unknown": "dim",
+}
+
+APPSET_COLORS = {
+    "UpToDate": "green",
+    "Error": "red",
+    "Unknown": "dim",
+}
+
+# Conditions that count as problems when --strict is set.
+UNHEALTHY_HEALTH = {"Degraded", "Missing"}
+UNHEALTHY_SYNC = {"OutOfSync"}
+
+
+def format_api_error(error: ApiException) -> str:
+    reason = getattr(error, "reason", None) or "error"
+    return f"{error.status} {reason}".strip()
+
+
+def fetch_applications(custom_api):
+    try:
+        response = custom_api.list_namespaced_custom_object(
+            group=ARGO_GROUP,
+            version=ARGO_VERSION,
+            namespace=ARGO_NAMESPACE,
+            plural="applications",
+        )
+    except ApiException as error:
+        return [], format_api_error(error)
+
+    applications = []
+    for item in response.get("items", []):
+        status = item.get("status") or {}
+        health = status.get("health") or {}
+        sync = status.get("sync") or {}
+        applications.append(
+            {
+                "name": (item.get("metadata") or {}).get("name", ""),
+                "sync": sync.get("status") or "Unknown",
+                "health": health.get("status") or "Unknown",
+                "message": health.get("message") or "",
+            }
+        )
+    applications.sort(key=lambda app: app["name"])
+    return applications, None
+
+
+def derive_appset_status(conditions):
+    by_type = {condition.get("type"): condition for condition in conditions}
+
+    error = by_type.get("ErrorOccurred")
+    if error and error.get("status") == "True":
+        return "Error", error.get("message") or ""
+
+    up_to_date = by_type.get("ResourcesUpToDate")
+    if up_to_date and up_to_date.get("status") == "True":
+        return "UpToDate", ""
+
+    for condition in conditions:
+        if condition.get("message"):
+            return "Unknown", condition["message"]
+    return "Unknown", ""
+
+
+def fetch_applicationsets(custom_api):
+    try:
+        response = custom_api.list_namespaced_custom_object(
+            group=ARGO_GROUP,
+            version=ARGO_VERSION,
+            namespace=ARGO_NAMESPACE,
+            plural="applicationsets",
+        )
+    except ApiException as error:
+        return [], format_api_error(error)
+
+    applicationsets = []
+    for item in response.get("items", []):
+        conditions = (item.get("status") or {}).get("conditions") or []
+        status, message = derive_appset_status(conditions)
+        applicationsets.append(
+            {
+                "name": (item.get("metadata") or {}).get("name", ""),
+                "status": status,
+                "message": message,
+            }
+        )
+    applicationsets.sort(key=lambda appset: appset["name"])
+    return applicationsets, None
+
+
+def fetch_ingresses(networking_api):
+    try:
+        response = networking_api.list_ingress_for_all_namespaces()
+    except ApiException as error:
+        return [], format_api_error(error)
+
+    ingresses = []
+    for item in response.items:
+        rules = (item.spec.rules if item.spec else None) or []
+        hosts = [rule.host for rule in rules if rule.host]
+
+        addresses = []
+        load_balancer = item.status.load_balancer if item.status else None
+        for entry in (load_balancer.ingress if load_balancer else None) or []:
+            address = entry.ip or entry.hostname
+            if address:
+                addresses.append(address)
+
+        ingresses.append(
+            {
+                "namespace": item.metadata.namespace,
+                "name": item.metadata.name,
+                "hosts": hosts,
+                "addresses": addresses,
+            }
+        )
+    ingresses.sort(key=lambda ingress: (ingress["namespace"], ingress["name"]))
+    return ingresses, None
+
+
+def build_report(applications, applicationsets, ingresses, errors):
+    report = {
+        "summary": {
+            "applications": {
+                "total": len(applications),
+                "health": dict(Counter(app["health"] for app in applications)),
+                "sync": dict(Counter(app["sync"] for app in applications)),
+            },
+            "applicationsets": {
+                "total": len(applicationsets),
+                "errors": sum(
+                    1 for appset in applicationsets if appset["status"] == "Error"
+                ),
+            },
+            "ingresses": {"total": len(ingresses)},
+        },
+        "applications": applications,
+        "applicationsets": applicationsets,
+        "ingresses": ingresses,
+    }
+    if errors:
+        report["errors"] = errors
+    return report
+
+
+def has_problems(applications, applicationsets):
+    for app in applications:
+        if app["health"] in UNHEALTHY_HEALTH or app["sync"] in UNHEALTHY_SYNC:
+            return True
+    return any(appset["status"] == "Error" for appset in applicationsets)
+
+
+def cell(value, color=None):
+    return Text(value or "", style=color or "")
+
+
+def render_summary(console, summary):
+    applications = summary["applications"]
+    health = ", ".join(
+        f"[{HEALTH_COLORS.get(name, '')}]{count} {name}[/]"
+        for name, count in sorted(applications["health"].items())
+    )
+    sync = ", ".join(
+        f"[{SYNC_COLORS.get(name, '')}]{count} {name}[/]"
+        for name, count in sorted(applications["sync"].items())
+    )
+    console.print(
+        f"[bold]Applications:[/bold] {applications['total']}"
+        + (f"  [dim]health[/dim] {health}" if health else "")
+        + (f"  [dim]sync[/dim] {sync}" if sync else "")
+    )
+    applicationsets = summary["applicationsets"]
+    console.print(
+        f"[bold]ApplicationSets:[/bold] {applicationsets['total']}"
+        f"  ({applicationsets['errors']} error(s))"
+    )
+    console.print(f"[bold]Ingresses:[/bold] {summary['ingresses']['total']}")
+    console.print()
+
+
+def render_applications(console, applications, error):
+    if error:
+        console.print(f"[red]Applications: failed to fetch ({error})[/red]\n")
+        return
+    if not applications:
+        console.print("[dim]Applications: none[/dim]\n")
+        return
+    table = Table(title="Applications", title_justify="left")
+    table.add_column("NAME")
+    table.add_column("SYNC")
+    table.add_column("HEALTH")
+    table.add_column("MESSAGE", overflow="fold")
+    for app in applications:
+        message = app["message"] if app["health"] != "Healthy" else ""
+        table.add_row(
+            cell(app["name"]),
+            cell(app["sync"], SYNC_COLORS.get(app["sync"])),
+            cell(app["health"], HEALTH_COLORS.get(app["health"])),
+            cell(message),
+        )
+    console.print(table)
+    console.print()
+
+
+def render_applicationsets(console, applicationsets, error):
+    if error:
+        console.print(f"[red]ApplicationSets: failed to fetch ({error})[/red]\n")
+        return
+    if not applicationsets:
+        console.print("[dim]ApplicationSets: none[/dim]\n")
+        return
+    table = Table(title="ApplicationSets", title_justify="left")
+    table.add_column("NAME")
+    table.add_column("STATUS")
+    table.add_column("MESSAGE", overflow="fold")
+    for appset in applicationsets:
+        table.add_row(
+            cell(appset["name"]),
+            cell(appset["status"], APPSET_COLORS.get(appset["status"])),
+            cell(appset["message"]),
+        )
+    console.print(table)
+    console.print()
+
+
+def render_ingresses(console, ingresses, error):
+    if error:
+        console.print(f"[red]Ingresses: failed to fetch ({error})[/red]\n")
+        return
+    if not ingresses:
+        console.print("[dim]Ingresses: none[/dim]\n")
+        return
+    table = Table(title="Ingresses", title_justify="left")
+    table.add_column("NAMESPACE")
+    table.add_column("NAME")
+    table.add_column("HOSTS", overflow="fold")
+    table.add_column("ADDRESS", overflow="fold")
+    for ingress in ingresses:
+        hosts = (
+            cell(", ".join(ingress["hosts"]))
+            if ingress["hosts"]
+            else Text("-", style="dim")
+        )
+        address = (
+            cell(", ".join(ingress["addresses"]))
+            if ingress["addresses"]
+            else Text("pending", style="dim")
+        )
+        table.add_row(cell(ingress["namespace"]), cell(ingress["name"]), hosts, address)
+    console.print(table)
+    console.print()
+
+
+def render_tables(report, errors):
+    console = Console()
+    render_summary(console, report["summary"])
+    render_applications(console, report["applications"], errors.get("applications"))
+    render_applicationsets(
+        console, report["applicationsets"], errors.get("applicationsets")
+    )
+    render_ingresses(console, report["ingresses"], errors.get("ingresses"))
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=(
+            "Cluster health report for ArgoCD Applications, "
+            "ApplicationSets, and Ingresses."
+        )
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        choices=["table", "json"],
+        default="table",
+        help="output format (default: table)",
+    )
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help=(
+            "exit non-zero (2) if any Application is Degraded/Missing/OutOfSync "
+            "or any ApplicationSet has errors"
+        ),
+    )
+    args = parser.parse_args()
+
+    kubeconfig = os.environ.get("KUBECONFIG") or "./metal/kubeconfig.yaml"
+    try:
+        config.load_kube_config(config_file=kubeconfig)
+    except (ConfigException, FileNotFoundError, OSError) as error:
+        print(
+            f"error: could not load kubeconfig '{kubeconfig}': {error}",
+            file=sys.stderr,
+        )
+        return 1
+
+    custom_api = client.CustomObjectsApi()
+    networking_api = client.NetworkingV1Api()
+
+    applications, applications_error = fetch_applications(custom_api)
+    applicationsets, applicationsets_error = fetch_applicationsets(custom_api)
+    ingresses, ingresses_error = fetch_ingresses(networking_api)
+
+    errors = {
+        section: message
+        for section, message in (
+            ("applications", applications_error),
+            ("applicationsets", applicationsets_error),
+            ("ingresses", ingresses_error),
+        )
+        if message
+    }
+
+    # If nothing could be fetched, the cluster is effectively unreachable.
+    if len(errors) == 3:
+        for section, message in errors.items():
+            print(f"error: failed to fetch {section}: {message}", file=sys.stderr)
+        return 1
+
+    report = build_report(applications, applicationsets, ingresses, errors)
+
+    if args.output == "json":
+        print(json.dumps(report, indent=2))
+    else:
+        render_tables(report, errors)
+
+    if args.strict and has_problems(applications, applicationsets):
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
