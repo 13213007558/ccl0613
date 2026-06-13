@@ -52,7 +52,7 @@ def test_aggregate_options_with_config(optmanager, flake8_config):
         "--exclude",
         "tests/*",
     ]
-    cfg, cfg_dir = config.load_config(flake8_config, [])
+    cfg, cfg_dir, _ = config.load_config(flake8_config, [])
     options = aggregator.aggregate_options(
         optmanager,
         cfg,
@@ -74,7 +74,7 @@ def test_aggregate_options_when_isolated(optmanager, flake8_config):
         "--exclude",
         "tests/*",
     ]
-    cfg, cfg_dir = config.load_config(flake8_config, [], isolated=True)
+    cfg, cfg_dir, _ = config.load_config(flake8_config, [], isolated=True)
     optmanager.extend_default_ignore(["E8"])
     options = aggregator.aggregate_options(optmanager, cfg, cfg_dir, arguments)
 

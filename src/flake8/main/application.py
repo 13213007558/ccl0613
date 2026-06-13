@@ -162,10 +162,15 @@ class Application:
         This finds the plugins, registers their options, and parses the
         command-line arguments.
         """
-        self.plugins, self.options = parse_args(argv)
+        self.plugins, self.options, _ = parse_args(argv)
 
         if self.options.bug_report:
-            info = debug.information(flake8.__version__, self.plugins)
+            info = debug.information(
+                flake8.__version__,
+                self.plugins,
+                config_file=self.options.config_file,
+                extra_config_files=self.options.extra_config_files,
+            )
             print(json.dumps(info, indent=2, sort_keys=True))
             raise SystemExit(0)
 

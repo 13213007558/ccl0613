@@ -200,8 +200,13 @@ def test_bug_report_successful(capsys):
         cli.main(["--bug-report"])
     assert excinfo.value.args[0] == 0
     out, err = capsys.readouterr()
-    assert json.loads(out)
+    info = json.loads(out)
     assert err == ""
+    # the bug report includes the new diagnostic sections
+    assert "disabled_plugins" in info
+    assert "config" in info
+    assert "path" in info["config"]
+    assert "extra" in info["config"]
 
 
 def test_benchmark_successful(tmp_path, capsys):

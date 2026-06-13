@@ -58,18 +58,21 @@ def load_config(
     extra: list[str],
     *,
     isolated: bool = False,
-) -> tuple[configparser.RawConfigParser, str]:
+) -> tuple[configparser.RawConfigParser, str, str | None]:
     """Load the configuration given the user options.
 
     - in ``isolated`` mode, return an empty configuration
     - if a config file is given in ``config`` use that, otherwise attempt to
       discover a configuration using ``tox.ini`` / ``setup.cfg`` / ``.flake8``
     - finally, load any ``extra`` configuration files
+
+    The third element of the return tuple is the resolved config file path,
+    or ``None`` when no config file was used (isolated mode or not found).
     """
     pwd = os.path.abspath(".")
 
     if isolated:
-        return configparser.RawConfigParser(), pwd
+        return configparser.RawConfigParser(), pwd, None
 
     if config is None:
         config = _find_config_file(pwd)
@@ -92,7 +95,7 @@ def load_config(
                 f"The specified config file does not exist: {filename}",
             )
 
-    return cfg, cfg_dir
+    return cfg, cfg_dir, config
 
 
 def parse_config(

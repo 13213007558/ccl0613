@@ -56,7 +56,7 @@ report =
 
 def test_enable_local_plugin_from_config(local_config):
     """App can load a local plugin from config file."""
-    cfg, cfg_dir = config.load_config(local_config, [], isolated=False)
+    cfg, cfg_dir, _ = config.load_config(local_config, [], isolated=False)
     opts = finder.parse_plugin_options(
         cfg,
         cfg_dir,
@@ -85,7 +85,7 @@ def test_local_plugin_can_add_option(local_config):
     stage1_parser = stage1_arg_parser()
     stage1_args, rest = stage1_parser.parse_known_args(argv)
 
-    cfg, cfg_dir = config.load_config(
+    cfg, cfg_dir, _ = config.load_config(
         config=stage1_args.config, extra=[], isolated=False,
     )
 

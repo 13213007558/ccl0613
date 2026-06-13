@@ -69,7 +69,7 @@ def _mp_init(argv: Sequence[str]) -> None:
 
     # for `fork` this'll already be set
     if _mp is None:
-        plugins, options = parse_args(argv)
+        plugins, options, _ = parse_args(argv)
         _mp = plugins.checkers, options
 
 

@@ -95,7 +95,7 @@ def test_load_config_config_specified_skips_discovery(tmpdir):
     custom_cfg.write("[flake8]\nindent-size=8\n")
 
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(str(custom_cfg), [], isolated=False)
+        cfg, cfg_dir, _ = config.load_config(str(custom_cfg), [], isolated=False)
 
     assert cfg.get("flake8", "indent-size") == "8"
     assert cfg_dir == str(tmpdir)
@@ -105,7 +105,7 @@ def test_load_config_no_config_file_does_discovery(tmpdir):
     tmpdir.join("setup.cfg").write("[flake8]\nindent-size=2\n")
 
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(None, [], isolated=False)
+        cfg, cfg_dir, _ = config.load_config(None, [], isolated=False)
 
     assert cfg.get("flake8", "indent-size") == "2"
     assert cfg_dir == str(tmpdir)
@@ -113,7 +113,7 @@ def test_load_config_no_config_file_does_discovery(tmpdir):
 
 def test_load_config_no_config_found_sets_cfg_dir_to_pwd(tmpdir):
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(None, [], isolated=False)
+        cfg, cfg_dir, _ = config.load_config(None, [], isolated=False)
 
     assert cfg.sections() == []
     assert cfg_dir == str(tmpdir)
@@ -123,7 +123,7 @@ def test_load_config_isolated_ignores_configuration(tmpdir):
     tmpdir.join("setup.cfg").write("[flake8]\nindent-size=2\n")
 
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(None, [], isolated=True)
+        cfg, cfg_dir, _ = config.load_config(None, [], isolated=True)
 
     assert cfg.sections() == []
     assert cfg_dir == str(tmpdir)
@@ -135,7 +135,7 @@ def test_load_config_append_config(tmpdir):
     other.write("[flake8]\nindent-size=8\n")
 
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(None, [str(other)], isolated=False)
+        cfg, cfg_dir, _ = config.load_config(None, [str(other)], isolated=False)
 
     assert cfg.get("flake8", "indent-size") == "8"
     assert cfg_dir == str(tmpdir)
@@ -147,14 +147,14 @@ NON_ASCII_CONFIG = "# ☃\n[flake8]\nindent-size=8\n"
 def test_load_auto_config_utf8(tmpdir):
     tmpdir.join("setup.cfg").write_text(NON_ASCII_CONFIG, encoding="UTF-8")
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(None, [], isolated=False)
+        cfg, cfg_dir, _ = config.load_config(None, [], isolated=False)
     assert cfg["flake8"]["indent-size"] == "8"
 
 
 def test_load_explicit_config_utf8(tmpdir):
     tmpdir.join("t.cfg").write_text(NON_ASCII_CONFIG, encoding="UTF-8")
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config("t.cfg", [], isolated=False)
+        cfg, cfg_dir, _ = config.load_config("t.cfg", [], isolated=False)
     assert cfg["flake8"]["indent-size"] == "8"
 
 
@@ -162,7 +162,7 @@ def test_load_extra_config_utf8(tmpdir):
     tmpdir.join("setup.cfg").write("[flake8]\nindent-size=2\n")
     tmpdir.join("t.cfg").write_text(NON_ASCII_CONFIG, encoding="UTF-8")
     with tmpdir.as_cwd():
-        cfg, cfg_dir = config.load_config(None, ["t.cfg"], isolated=False)
+        cfg, cfg_dir, _ = config.load_config(None, ["t.cfg"], isolated=False)
     assert cfg["flake8"]["indent-size"] == "8"
 
 
@@ -230,7 +230,7 @@ def test_load_config_missing_append_config_raise_exception():
 def test_invalid_ignore_codes_raise_error(tmpdir, opt_manager):
     tmpdir.join("setup.cfg").write("[flake8]\nignore = E203, //comment")
     with tmpdir.as_cwd():
-        cfg, _ = config.load_config("setup.cfg", [], isolated=False)
+        cfg, _, _ = config.load_config("setup.cfg", [], isolated=False)
 
     with pytest.raises(ValueError) as excinfo:
         config.parse_config(opt_manager, cfg, tmpdir)
@@ -246,7 +246,7 @@ def test_invalid_ignore_codes_raise_error(tmpdir, opt_manager):
 def test_invalid_extend_ignore_codes_raise_error(tmpdir, opt_manager):
     tmpdir.join("setup.cfg").write("[flake8]\nextend-ignore = E203, //comment")
     with tmpdir.as_cwd():
-        cfg, _ = config.load_config("setup.cfg", [], isolated=False)
+        cfg, _, _ = config.load_config("setup.cfg", [], isolated=False)
 
     with pytest.raises(ValueError) as excinfo:
         config.parse_config(opt_manager, cfg, tmpdir)

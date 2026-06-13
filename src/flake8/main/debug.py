@@ -2,17 +2,31 @@
 from __future__ import annotations
 
 import platform
+from collections.abc import Sequence
 from typing import Any
 
 from flake8.plugins.finder import Plugins
 
 
-def information(version: str, plugins: Plugins) -> dict[str, Any]:
+def information(
+    version: str,
+    plugins: Plugins,
+    *,
+    config_file: str | None = None,
+    extra_config_files: Sequence[str] = (),
+) -> dict[str, Any]:
     """Generate the information to be printed for the bug report."""
     versions = sorted(
         {
             (loaded.plugin.package, loaded.plugin.version)
             for loaded in plugins.all_plugins()
+            if loaded.plugin.package not in {"flake8", "local"}
+        },
+    )
+    disabled_versions = sorted(
+        {
+            (loaded.plugin.package, loaded.plugin.version)
+            for loaded in plugins.disabled
             if loaded.plugin.package not in {"flake8", "local"}
         },
     )
@@ -22,6 +36,14 @@ def information(version: str, plugins: Plugins) -> dict[str, Any]:
             {"plugin": plugin, "version": version}
             for plugin, version in versions
         ],
+        "disabled_plugins": [
+            {"plugin": plugin, "version": version}
+            for plugin, version in disabled_versions
+        ],
+        "config": {
+            "path": config_file,
+            "extra": list(extra_config_files),
+        },
         "platform": {
             "python_implementation": platform.python_implementation(),
             "python_version": platform.python_version(),

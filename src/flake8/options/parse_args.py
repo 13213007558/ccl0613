@@ -14,8 +14,13 @@ from flake8.plugins import finder
 
 def parse_args(
     argv: Sequence[str],
-) -> tuple[finder.Plugins, argparse.Namespace]:
-    """Procedure for parsing args, config, loading plugins."""
+) -> tuple[finder.Plugins, argparse.Namespace, str | None]:
+    """Procedure for parsing args, config, loading plugins.
+
+    Returns a tuple of ``(plugins, options, config_file)`` where
+    ``config_file`` is the resolved path to the configuration file used
+    (or ``None`` when running in isolated mode or no config was found).
+    """
     prelim_parser = options.stage1_arg_parser()
 
     args0, rest = prelim_parser.parse_known_args(argv)
@@ -26,7 +31,7 @@ def parse_args(
 
     flake8.configure_logging(args0.verbose, args0.output_file)
 
-    cfg, cfg_dir = config.load_config(
+    cfg, cfg_dir, config_file = config.load_config(
         config=args0.config,
         extra=args0.append_config,
         isolated=args0.isolated,
@@ -52,6 +57,10 @@ def parse_args(
 
     opts = aggregator.aggregate_options(option_manager, cfg, cfg_dir, rest)
 
+    # Stash config discovery metadata on options for diagnostics (bug-report)
+    opts.config_file = config_file
+    opts.extra_config_files = tuple(args0.append_config)
+
     for loaded in plugins.all_plugins():
         parse_options = getattr(loaded.obj, "parse_options", None)
         if parse_options is None:
@@ -67,4 +76,4 @@ def parse_args(
         except TypeError:
             parse_options(opts)
 
-    return plugins, opts
+    return plugins, opts, config_file
