@@ -680,6 +680,9 @@ EOF
 
         run_fail 2 ./check_hadoop_hdfs_corrupt_files.py -vv
 
+        # include sample corrupt file paths in the output (CRITICAL exit code must be preserved)
+        run_fail 2 ./check_hadoop_hdfs_corrupt_files.py --max-samples 5
+
         # still passes as it's only metadata
         docker_exec check_hadoop_hdfs_file_webhdfs.pl -H localhost -p /tmp/test.txt --owner root --group supergroup --replication 1 --size 8 --last-accessed 600 --last-modified 600 --blockSize 134217728
 

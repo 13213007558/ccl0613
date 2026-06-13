@@ -21,7 +21,11 @@ Nagios Plugin to check for corrupt HDFS files via NameNode JMX
 
 Outputs the number of corrupt files.
 
-Use double verbose mode -vv to output the file list
+Use --max-samples N to also include up to N corrupt file paths in the output (with a count of any omitted),
+which saves having to log in to the NameNode to find out which files are affected. Defaults to 0 (count only)
+to keep the alert output short.
+
+Use double verbose mode -vv to output the full file list
 
 Tested on HDP 2.6.1 and Apache Hadoop 2.3, 2.4, 2.5, 2.6, 2.7, 2.8
 
@@ -41,7 +45,7 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import log, plural
+    from harisekhon.utils import log, plural, validate_int
     from harisekhon.utils import UnknownError, support_msg_api
     from harisekhon import RestNagiosPlugin
 except ImportError:
@@ -49,7 +53,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.1'
+__version__ = '0.2'
 
 
 # pylint: disable=too-few-public-methods
@@ -66,6 +70,20 @@ class CheckHadoopHDFSCorruptFiles(RestNagiosPlugin):
         self.json = True
         self.auth = False
         self.msg = 'Message Not Defined'
+        self.max_samples = 0
+
+    def add_options(self):
+        super(CheckHadoopHDFSCorruptFiles, self).add_options()
+        self.add_opt('--max-samples', default=0,
+                     help='Max number of corrupt file paths to include as samples in the plugin output. ' +
+                     'Any beyond this are reported as a count of omitted files to keep the output short ' +
+                     '(default: 0, ie. output the corrupt file count only)')
+
+    def process_options(self):
+        super(CheckHadoopHDFSCorruptFiles, self).process_options()
+        self.max_samples = self.get_opt('max_samples')
+        validate_int(self.max_samples, 'max samples', 0, None)
+        self.max_samples = int(self.max_samples)
 
     def parse_json(self, json_data):
         log.info('parsing response')
@@ -77,6 +95,7 @@ class CheckHadoopHDFSCorruptFiles(RestNagiosPlugin):
             for filename in corrupt_files_data:
                 log.info('corrupt file: %s', filename)
             self.msg = 'HDFS has {0} corrupt file{1}'.format(num_corrupt_files, plural(num_corrupt_files))
+            self.msg += self.format_corrupt_file_samples(corrupt_files_data, self.max_samples)
             if num_corrupt_files > 0:
                 self.critical()
             self.msg += ' | hdfs_corrupt_files={0}'.format(num_corrupt_files)
@@ -86,6 +105,20 @@ class CheckHadoopHDFSCorruptFiles(RestNagiosPlugin):
         except ValueError as _:
             raise UnknownError("invalid json returned for CorruptFiles by Namenode '{0}:{1}': {2}"\
                                .format(self.host, self.port, _))
+
+    @staticmethod
+    def format_corrupt_file_samples(corrupt_files, max_samples):
+        # keep the default output short - only include sample paths when explicitly requested
+        if max_samples < 1 or not corrupt_files:
+            return ''
+        total = len(corrupt_files)
+        sample = list(corrupt_files[:max_samples])
+        omitted = total - len(sample)
+        msg = ' [{0} sample corrupt file{1}: {2}'.format(len(sample), plural(len(sample)), ', '.join(sample))
+        if omitted > 0:
+            msg += ', {0} more omitted'.format(omitted)
+        msg += ']'
+        return msg
 
 
 if __name__ == '__main__':
