@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from unittest import mock
 
@@ -180,6 +181,83 @@ def test_color_never_is_false():
     with _mock_isatty(True), _mock_windows_color(True):
         formatter = base.BaseFormatter(options(color="never"))
     assert formatter.color is False
+
+
+def _clear_color_env():
+    """Return a context manager that strips NO_COLOR and FORCE_COLOR."""
+    env = {k: v for k, v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR")}
+    return mock.patch.dict(os.environ, env, clear=True)
+
+
+def test_color_auto_respects_no_color():
+    """Verify that color='auto' is False when NO_COLOR is set."""
+    env = {"NO_COLOR": "1"}
+    with (
+        _mock_isatty(True),
+        _mock_windows_color(True),
+        mock.patch.dict(os.environ, env, clear=True),
+    ):
+        formatter = base.BaseFormatter(options(color="auto"))
+    assert formatter.color is False
+
+
+def test_color_auto_respects_force_color():
+    """Verify that color='auto' is True when FORCE_COLOR is set."""
+    env = {"FORCE_COLOR": "1"}
+    with (
+        _mock_isatty(False),
+        _mock_windows_color(True),
+        mock.patch.dict(os.environ, env, clear=True),
+    ):
+        formatter = base.BaseFormatter(options(color="auto"))
+    assert formatter.color is True
+
+
+def test_color_auto_no_color_wins_over_force_color():
+    """Verify NO_COLOR takes precedence over FORCE_COLOR in auto mode."""
+    env = {"NO_COLOR": "1", "FORCE_COLOR": "1"}
+    with (
+        _mock_isatty(True),
+        _mock_windows_color(True),
+        mock.patch.dict(os.environ, env, clear=True),
+    ):
+        formatter = base.BaseFormatter(options(color="auto"))
+    assert formatter.color is False
+
+
+def test_color_always_ignores_no_color():
+    """Verify that color='always' overrides NO_COLOR."""
+    env = {"NO_COLOR": "1"}
+    with mock.patch.dict(os.environ, env, clear=True):
+        formatter = base.BaseFormatter(options(color="always"))
+    assert formatter.color is True
+
+
+def test_color_never_ignores_force_color():
+    """Verify that color='never' overrides FORCE_COLOR."""
+    env = {"FORCE_COLOR": "1"}
+    with mock.patch.dict(os.environ, env, clear=True):
+        formatter = base.BaseFormatter(options(color="never"))
+    assert formatter.color is False
+
+
+def test_color_auto_no_env_falls_back_to_tty_check():
+    """Verify auto without env vars still uses TTY detection."""
+    with (
+        _mock_isatty(False),
+        _mock_windows_color(True),
+        _clear_color_env(),
+    ):
+        formatter = base.BaseFormatter(options(color="auto"))
+    assert formatter.color is False
+
+    with (
+        _mock_isatty(True),
+        _mock_windows_color(True),
+        _clear_color_env(),
+    ):
+        formatter = base.BaseFormatter(options(color="auto"))
+    assert formatter.color is True
 
 
 class AfterInitFormatter(base.BaseFormatter):

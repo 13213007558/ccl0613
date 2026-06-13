@@ -47,11 +47,22 @@ class BaseFormatter:
         self.filename = options.output_file
         self.output_fd: IO[str] | None = None
         self.newline = "\n"
-        self.color = options.color == "always" or (
-            options.color == "auto"
-            and sys.stdout.isatty()
-            and _windows_color.terminal_supports_color
-        )
+        if options.color == "always":
+            self.color = True
+        elif options.color == "never":
+            self.color = False
+        else:
+            # auto: honour NO_COLOR (any value) and FORCE_COLOR env vars.
+            # See https://no-color.org/ and https://force-color.org/
+            if "NO_COLOR" in os.environ:
+                self.color = False
+            elif "FORCE_COLOR" in os.environ:
+                self.color = True
+            else:
+                self.color = (
+                    sys.stdout.isatty()
+                    and _windows_color.terminal_supports_color
+                )
         self.after_init()
 
     def after_init(self) -> None:
