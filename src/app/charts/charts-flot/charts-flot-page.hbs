@@ -86,6 +86,22 @@ pagename: charts-flot
 
 					<section class="example">
 
+						<div class="flot-live-controls">
+							<button type="button" id="flot-live-toggle" class="btn btn-primary btn-sm">
+								Pause
+							</button>
+							<label for="flot-live-rate" class="flot-live-rate-label">
+								Refresh rate
+							</label>
+							<select id="flot-live-rate" class="form-control form-control-sm flot-live-rate">
+								<option value="40" selected>25 FPS (40 ms)</option>
+								<option value="100">10 FPS (100 ms)</option>
+								<option value="200">5 FPS (200 ms)</option>
+								<option value="500">2 FPS (500 ms)</option>
+								<option value="1000">1 FPS (1000 ms)</option>
+							</select>
+						</div>
+
 						<div class="flot-chart">
 							<div class="flot-chart-content" id="flot-line-chart-moving"></div>
 						</div>

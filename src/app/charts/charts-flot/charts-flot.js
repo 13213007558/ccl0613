@@ -5,6 +5,32 @@ $(function() {
         return false;
     }
 
+    // ---- Live chart demo state -------------------------------------------
+    // drawFlotCharts() re-runs on every theme change, so the animation timer
+    // must NOT be created inside it (that would stack a new interval on each
+    // redraw). Instead the timer is kept here and always cleared before a new
+    // one starts. The pause state and refresh rate persist across redraws.
+    var liveChartTimer = null;     // current setInterval handle, or null
+    var liveChartUpdate = null;    // one animation step, set by drawFlotCharts()
+    var liveChartRate = 40;        // refresh interval in ms (40ms = 25 FPS)
+    var liveChartPaused = false;   // whether the live chart is paused
+
+    function stopLiveChart() {
+        if (liveChartTimer) {
+            clearInterval(liveChartTimer);
+            liveChartTimer = null;
+        }
+    }
+
+    function startLiveChart() {
+        // Always clear first so we never run more than one timer at a time.
+        stopLiveChart();
+        if (liveChartPaused || !liveChartUpdate) {
+            return;
+        }
+        liveChartTimer = setInterval(liveChartUpdate, liveChartRate);
+    }
+
     function drawFlotCharts() {
 
         var barOptions = {
@@ -231,13 +257,15 @@ $(function() {
             }
         });
 
-        // Update the random dataset at 25FPS for a smoothly-animating chart
-
-        setInterval(function updateRandom() {
+        // Expose a single update step for the demo timer. The timer itself is
+        // (re)started from the outer scope so theme redraws don't stack intervals
+        // and so the current pause state / refresh rate are respected.
+        liveChartUpdate = function updateRandom() {
             series[0].data = getRandomData();
             plot.setData(series);
             plot.draw();
-        }, 40);
+        };
+        startLiveChart();
 
 
         //Flot Multiple Axes Line Chart
@@ -314,7 +342,7 @@ $(function() {
 
         doPlot("right");
 
-        $("button").click(function() {
+        $("button").not("#flot-live-toggle").click(function() {
             doPlot($(this).text());
         });
 
@@ -324,6 +352,29 @@ $(function() {
 
     $(document).on("themechange", function(){
         drawFlotCharts();
+    });
+
+    // Wire up the live chart demo controls once. These handlers live outside
+    // drawFlotCharts so they are bound a single time (no stacking on redraw) and
+    // keep working after each redraw through the shared startLiveChart() helper.
+    $("#flot-live-toggle").on("click", function() {
+        liveChartPaused = !liveChartPaused;
+        $(this).text(liveChartPaused ? "Resume" : "Pause");
+        if (liveChartPaused) {
+            stopLiveChart();
+        } else {
+            startLiveChart();
+        }
+    });
+
+    $("#flot-live-rate").on("change", function() {
+        var rate = parseInt($(this).val(), 10);
+        if (!isNaN(rate) && rate > 0) {
+            liveChartRate = rate;
+        }
+        // Restart at the new rate. While paused this is a no-op except for
+        // remembering the rate, which takes effect on resume.
+        startLiveChart();
     });
 
 });

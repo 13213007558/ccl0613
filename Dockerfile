@@ -10,7 +10,6 @@ RUN apk update \
 && apk add --no-cache bash git openssh \
 && npm install \
 && chown -R node:node /app \
-&& npm rebuild node-sass \
 && npm cache clean --force
 
 USER node

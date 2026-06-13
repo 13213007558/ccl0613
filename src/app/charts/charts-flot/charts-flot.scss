@@ -16,3 +16,18 @@ $flot-chart-width: 225px;
 		margin: auto;
 	}
 }
+
+.flot-live-controls {
+	display: flex;
+	align-items: center;
+	margin-bottom: 15px;
+
+	.flot-live-rate-label {
+		margin: 0 8px 0 16px;
+	}
+
+	.flot-live-rate {
+		width: auto;
+		display: inline-block;
+	}
+}
