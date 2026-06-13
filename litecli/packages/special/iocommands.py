@@ -293,7 +293,10 @@ def execute_system_command(arg: str, **_: Any) -> list[tuple]:
                 return [(None, None, None, error_message)]
             return [(None, None, None, "")]
 
-        args = arg.split(" ")
+        try:
+            args = shlex.split(arg)
+        except ValueError as e:
+            return [(None, None, None, "Error parsing command: %s" % e)]
         process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         output, error = process.communicate()
         raw = output if not error else error

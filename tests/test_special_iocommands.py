@@ -4,7 +4,9 @@ import tempfile
 import pytest
 
 import litecli.packages.special
+from litecli.packages.special.iocommands import execute_system_command
 from litecli.packages.special.main import Verbosity, parse_special_command
+from litecli.packages.special.utils import handle_cd_command
 
 
 def test_once_command():
@@ -87,3 +89,94 @@ def test_parse_special_command_edge_cases():
     sql = r"\llm+- Question"
     # '+' in command sets verbosity; strip('+-') removes both suffixes
     assert parse_special_command(sql) == ("\\llm", Verbosity.VERBOSE, "Question")
+
+
+def _status(results):
+    """Extract the status string from execute_system_command results."""
+    return results[0][3]
+
+
+def test_system_command_quoted_double():
+    """Double-quoted argument with spaces is preserved as a single arg."""
+    results = execute_system_command('echo "hello world"')
+    assert _status(results) == "hello world\n"
+
+
+def test_system_command_quoted_single():
+    """Single-quoted argument with spaces is preserved as a single arg."""
+    results = execute_system_command("echo 'hello world'")
+    assert _status(results) == "hello world\n"
+
+
+def test_system_command_multiple_spaces():
+    """Multiple consecutive spaces between args do not produce empty args."""
+    results = execute_system_command("echo   hello")
+    assert _status(results) == "hello\n"
+
+
+def test_system_command_path_with_spaces():
+    """A path containing spaces works when quoted."""
+    with tempfile.TemporaryDirectory(prefix="litecli test dir ") as tmpdir:
+        test_file = os.path.join(tmpdir, "out.txt")
+        with open(test_file, "w") as f:
+            f.write("content")
+        results = execute_system_command('cat "%s"' % test_file)
+        assert _status(results) == "content"
+
+
+def test_system_command_unmatched_quote():
+    """Unmatched quotes produce a parse error rather than a crash."""
+    results = execute_system_command('echo "unmatched')
+    assert "Error parsing command" in _status(results)
+
+
+def test_system_command_empty():
+    """Empty arg returns usage message."""
+    results = execute_system_command("")
+    assert "Syntax" in _status(results)
+
+
+def test_system_command_not_found():
+    """Non-existent command returns OSError."""
+    results = execute_system_command("xyz_nonexistent_cmd")
+    assert "OSError" in _status(results)
+
+
+def test_handle_cd_command_basic():
+    """cd to a valid directory succeeds."""
+    original = os.getcwd()
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ok, err = handle_cd_command("cd " + tmpdir)
+            assert ok is True
+            assert err is None
+            assert os.path.realpath(os.getcwd()) == os.path.realpath(tmpdir)
+    finally:
+        os.chdir(original)
+
+
+def test_handle_cd_command_no_arg():
+    """cd without a folder name returns an error message."""
+    ok, err = handle_cd_command("cd")
+    assert ok is False
+    assert "No folder name" in err
+
+
+def test_handle_cd_command_quoted_path():
+    """cd with a quoted path containing spaces succeeds."""
+    original = os.getcwd()
+    try:
+        with tempfile.TemporaryDirectory(prefix="litecli test ") as tmpdir:
+            ok, err = handle_cd_command('cd "%s"' % tmpdir)
+            assert ok is True
+            assert err is None
+            assert os.path.realpath(os.getcwd()) == os.path.realpath(tmpdir)
+    finally:
+        os.chdir(original)
+
+
+def test_handle_cd_command_nonexistent():
+    """cd to a nonexistent directory returns an OSError message."""
+    ok, err = handle_cd_command("cd /nonexistent_dir_xyz_12345")
+    assert ok is False
+    assert err is not None

@@ -2,14 +2,21 @@ from __future__ import annotations
 
 
 import os
+import shlex
 import subprocess
 
 
 def handle_cd_command(arg: str) -> tuple[bool, str | None]:
     """Handles a `cd` shell command by calling python's os.chdir."""
-    CD_CMD = "cd"
-    tokens = arg.split(CD_CMD + " ")
-    directory = tokens[-1] if len(tokens) > 1 else None
+    # Strip the leading "cd" prefix and parse remaining tokens with shlex
+    # so that quoted paths (e.g. cd "/tmp/my dir") are handled correctly.
+    cd_prefix_len = 2  # len("cd")
+    rest = arg.strip()[cd_prefix_len:]
+    try:
+        tokens = shlex.split(rest)
+    except ValueError as e:
+        return False, str(e)
+    directory = tokens[0] if tokens else None
     if not directory:
         return False, "No folder name was provided."
     try:
