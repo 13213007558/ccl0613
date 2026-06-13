@@ -164,6 +164,8 @@ class FindActiveServer(CLI):
         self.num_threads = None
         self.queue = queue.Queue()
         self.pool = None
+        self._diagnose = False
+        self._diag_results = []  # list of (host_display, ok:bool, reason:str)
 
     def add_options(self):
         self.add_hostoption(name='', default_port=self.default_port)
@@ -192,6 +194,9 @@ class FindActiveServer(CLI):
                 log_option('SSL', 'false')
         self.add_opt('-q', '--quiet', action='store_true', help='Returns no output instead of NO_AVAILABLE_SERVER '\
                                                               + '(convenience for scripting)')
+        self.add_opt('-d', '--diagnose', action='store_true',
+                     help='Diagnostic mode: check ALL hosts and print per-host results with failure reasons ' +
+                          '(writes diagnostic table to stderr)')
         self.add_opt('-n', '--num-threads', default=self.default_num_threads, type='int',
                      help='Number or parallel threads to speed up processing ' + \
                           '(default is 4 times number of cores: {}), '.format(self.default_num_threads) + \
@@ -268,6 +273,10 @@ class FindActiveServer(CLI):
             log_option('random', True)
             shuffle(self.host_list)
 
+        if self.get_opt('diagnose'):
+            self._diagnose = True
+            log_option('diagnose', True)
+
     def run(self):
         self.pool = ThreadPool(processes=self.num_threads)
         if self.protocol in ('http', 'https'):
@@ -290,6 +299,20 @@ class FindActiveServer(CLI):
                 #    self.finish(host, port)
                 self.launch_thread(self.check_socket, host, port)
         self.collect_results()
+        if self._diagnose:
+            self._print_diagnostics()
+            # find the first successful result and print to stdout
+            first_ok = None
+            for display, ok, _ in self._diag_results:
+                if ok:
+                    first_ok = display
+                    break
+            if first_ok is not None:
+                print(first_ok)
+                sys.exit(0)
+            if not self.get_opt('quiet'):
+                print('NO_AVAILABLE_SERVER')
+            sys.exit(1)
         if not self.get_opt('quiet'):
             print('NO_AVAILABLE_SERVER')
         sys.exit(1)
@@ -313,15 +336,39 @@ class FindActiveServer(CLI):
         return_val = None
         for _ in self.host_list:
             return_val = self.queue.get()
-            if return_val:
+            if return_val and not self._diagnose:
                 break
-        if return_val:
+        if return_val and not self._diagnose:
             if isTuple(return_val):
                 self.finish(*return_val)
             elif isStr(return_val):
                 self.finish(return_val)
             else:
                 code_error('collect_results() found non-tuple / non-string on queue')
+
+    def _record_diag(self, host, port, ok, reason):
+        if not self._diagnose:
+            return
+        if port is not None:
+            display = '{}:{}'.format(host, port)
+        else:
+            display = host
+        self._diag_results.append((display, ok, reason))
+
+    def _print_diagnostics(self):
+        sys.stderr.write('\n=== Diagnostic Results ===\n')
+        if not self._diag_results:
+            sys.stderr.write('No hosts were checked\n')
+            return
+        max_host_len = max(len(r[0]) for r in self._diag_results)
+        for display, ok, reason in self._diag_results:
+            status = 'OK' if ok else 'FAIL'
+            sys.stderr.write('  {host:<{w}}  {status:<4}  {reason}\n'.format(
+                host=display, w=max_host_len, status=status, reason=reason))
+        passed = sum(1 for r in self._diag_results if r[1])
+        failed = sum(1 for r in self._diag_results if not r[1])
+        sys.stderr.write('  Total: {} ({} ok, {} failed)\n'.format(
+            len(self._diag_results), passed, failed))
 
     def port_override(self, host):
         port = self.port
@@ -343,8 +390,7 @@ class FindActiveServer(CLI):
         print()
         sys.exit(0)
 
-    @staticmethod
-    def check_ping(host, count=None, wait=None):
+    def check_ping(self, host, count=None, wait=None):
         if count is None:
             count = 1
         if wait is None:
@@ -378,10 +424,14 @@ class FindActiveServer(CLI):
             log.debug('exitcode: %s', exitcode)
             if exitcode == 0:
                 log.info("host '%s' responded to ping", host)
+                self._record_diag(host, None, True, 'ping ok')
                 return host
+            self._record_diag(host, None, False, 'ping failed (exit {})'.format(exitcode))
         except subprocess.CalledProcessError as _:
             log.warn('ping failed: %s', _.output)
+            self._record_diag(host, None, False, 'ping error: {}'.format(_.output))
         except OSError as _:
+            self._record_diag(host, None, False, 'ping error: {}'.format(_))
             die('error calling ping: {0}'.format(_))
         return None
 
@@ -395,8 +445,10 @@ class FindActiveServer(CLI):
             socket.create_connection((host, int(port)), self.request_timeout)
             #sock.close()
             log.info("socket connected to host '%s' port '%s'", host, port)
+            self._record_diag(host, port, True, 'socket ok')
             return (host, port)
-        except IOError:
+        except IOError as _:
+            self._record_diag(host, port, False, 'socket failed: {}'.format(_))
             return None
 
     def check_http(self, host, port, url_path=''):
@@ -412,14 +464,17 @@ class FindActiveServer(CLI):
             req = requests.get(url, timeout=self.request_timeout)
         except requests.exceptions.RequestException as _:
             log.info('%s - returned exception: %s', url, _)
+            self._record_diag(host, port, False, 'request error: {}'.format(_))
             return False
         except IOError as _:
             log.info('%s - returned IOError: %s', url, _)
+            self._record_diag(host, port, False, 'IO error: {}'.format(_))
             return False
         log.debug("%s - response: %s %s", url, req.status_code, req.reason)
         log.debug("%s - content:\n%s\n%s\n%s", url, '='*80, req.content.strip(), '='*80)
         if req.status_code != 200:
             log.info('%s - status code %s != 200', url, req.status_code)
+            self._record_diag(host, port, False, 'HTTP {}'.format(req.status_code))
             return None
         if self.regex:
             log.info('%s - checking regex against content', url)
@@ -431,8 +486,10 @@ class FindActiveServer(CLI):
                 log.info('%s - regex matched http output', url)
             else:
                 log.info('%s - regex did not match http output', url)
+                self._record_diag(host, port, False, 'regex no match')
                 return None
         log.info("%s - passed all checks", url)
+        self._record_diag(host, port, True, 'HTTP 200 OK')
         return (host, port)
 
 
