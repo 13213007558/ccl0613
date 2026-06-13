@@ -293,7 +293,10 @@ def execute_system_command(arg: str, **_: Any) -> list[tuple]:
                 return [(None, None, None, error_message)]
             return [(None, None, None, "")]
 
-        args = arg.split(" ")
+        # Use shlex so quoted arguments and paths containing spaces are kept
+        # together. Args are still passed to Popen as a list (no shell=True),
+        # so there is no shell interpretation of metacharacters.
+        args = shlex.split(command)
         process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         output, error = process.communicate()
         raw = output if not error else error
@@ -302,6 +305,9 @@ def execute_system_command(arg: str, **_: Any) -> list[tuple]:
         response: str = raw.decode(encoding) if isinstance(raw, bytes) else str(raw)
 
         return [(None, None, None, response)]
+    except ValueError as e:
+        # shlex.split raises ValueError on unbalanced quotes.
+        return [(None, None, None, "Invalid command: %s" % e)]
     except OSError as e:
         return [(None, None, None, "OSError: %s" % e.strerror)]
 

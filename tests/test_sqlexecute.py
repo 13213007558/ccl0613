@@ -1,6 +1,8 @@
 # coding=UTF-8
 
 import os
+import shlex
+import sys
 from typing import Any
 
 import pytest
@@ -354,6 +356,33 @@ def test_cd_command_current_dir(executor):
     run(executor, "system cd {0}".format(test_path))
     assert os.getcwd() == test_path
     run(executor, "system cd ..")
+
+
+@dbtest
+def test_system_command_quoted_args(executor):
+    """Quoted arguments containing spaces must be kept as a single token."""
+    command = "system {0} -c \"print('hello world')\"".format(shlex.quote(sys.executable))
+    results = run(executor, command)
+    assert_result_equal(results, status="hello world\n")
+
+
+@dbtest
+def test_system_command_unbalanced_quote(executor):
+    """An unbalanced quote is reported as an error instead of raising."""
+    results = run(executor, 'system echo "unterminated')
+    assert_result_equal(results, status="Invalid command:", assert_contains=True)
+
+
+@dbtest
+def test_system_cd_branch_changes_directory(executor):
+    """The `cd` branch changes the working directory via os.chdir."""
+    original = os.getcwd()
+    try:
+        target = os.path.abspath(os.path.dirname(__file__))
+        run(executor, "system cd {0}".format(target))
+        assert os.getcwd() == target
+    finally:
+        os.chdir(original)
 
 
 @dbtest
