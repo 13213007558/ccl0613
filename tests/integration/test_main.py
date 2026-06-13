@@ -358,6 +358,35 @@ def test_output_file(tmpdir, capsys):
     assert tmpdir.join("a/b/f").read() == expected
 
 
+def test_output_file_appends_between_runs_by_default(tmpdir, capsys):
+    """Ensure repeated runs append to --output-file by default."""
+    tmpdir.join("t.py").write("import os\n")
+    expected = "t.py:1:1: F401 'os' imported but unused\n"
+
+    with tmpdir.as_cwd():
+        assert cli.main(["t.py", "--output-file=f"]) == 1
+        assert cli.main(["t.py", "--output-file=f"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+    assert tmpdir.join("f").read() == expected * 2
+
+
+def test_output_file_overwrite_truncates_between_runs(tmpdir, capsys):
+    """Ensure --output-file-overwrite replaces results from prior runs."""
+    tmpdir.join("t.py").write("import os\n")
+    expected = "t.py:1:1: F401 'os' imported but unused\n"
+    args = ["t.py", "--output-file=f", "--output-file-overwrite"]
+
+    with tmpdir.as_cwd():
+        assert cli.main(args) == 1
+        assert cli.main(args) == 1
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+    assert tmpdir.join("f").read() == expected
+
+
 def test_early_keyboard_interrupt_does_not_crash(capsys):
     with mock.patch.object(
         config, "load_config", side_effect=KeyboardInterrupt,

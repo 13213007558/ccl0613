@@ -378,6 +378,15 @@ def register_default_options(option_manager: OptionManager) -> None:
         help="Write to stdout and output-file.",
     )
 
+    add_option(
+        "--output-file-overwrite",
+        default=False,
+        parse_from_config=True,
+        action="store_true",
+        help="Overwrite (truncate) the output file instead of appending to "
+        "it. Has no effect unless --output-file is also set.",
+    )
+
     # Benchmarking
 
     add_option(

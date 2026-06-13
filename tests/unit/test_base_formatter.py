@@ -16,22 +16,60 @@ def options(**kwargs):
     """Create an argparse.Namespace instance."""
     kwargs.setdefault("color", "auto")
     kwargs.setdefault("output_file", None)
+    kwargs.setdefault("output_file_overwrite", False)
     kwargs.setdefault("tee", False)
     return argparse.Namespace(**kwargs)
 
 
-@pytest.mark.parametrize("filename", [None, "out.txt"])
-def test_start(filename):
+@pytest.mark.parametrize(
+    ("filename", "overwrite", "expected_mode"),
+    [
+        (None, False, None),
+        ("out.txt", False, "a"),
+        ("out.txt", True, "w"),
+    ],
+)
+def test_start(filename, overwrite, expected_mode):
     """Verify we open a new file in the start method."""
     mock_open = mock.mock_open()
-    formatter = base.BaseFormatter(options(output_file=filename))
+    formatter = base.BaseFormatter(
+        options(output_file=filename, output_file_overwrite=overwrite),
+    )
     with mock.patch("flake8.formatting.base.open", mock_open):
         formatter.start()
 
     if filename is None:
         assert mock_open.called is False
     else:
-        mock_open.assert_called_once_with(filename, "a")
+        mock_open.assert_called_once_with(filename, expected_mode)
+
+
+def test_start_appends_to_existing_output_file(tmp_path):
+    """Verify the output file is appended to by default."""
+    outfile = tmp_path / "report.txt"
+    outfile.write_text("previous run\n")
+
+    formatter = base.BaseFormatter(options(output_file=str(outfile)))
+    formatter.start()
+    formatter._write("current run")
+    formatter.stop()
+
+    assert outfile.read_text() == "previous run\ncurrent run\n"
+
+
+def test_start_overwrites_existing_output_file(tmp_path):
+    """Verify output_file_overwrite truncates the output file."""
+    outfile = tmp_path / "report.txt"
+    outfile.write_text("previous run\n")
+
+    formatter = base.BaseFormatter(
+        options(output_file=str(outfile), output_file_overwrite=True),
+    )
+    formatter.start()
+    formatter._write("current run")
+    formatter.stop()
+
+    assert outfile.read_text() == "current run\n"
 
 
 def test_stop():

@@ -81,7 +81,8 @@ class BaseFormatter:
         if self.filename:
             dirname = os.path.dirname(os.path.abspath(self.filename))
             os.makedirs(dirname, exist_ok=True)
-            self.output_fd = open(self.filename, "a")
+            mode = "w" if self.options.output_file_overwrite else "a"
+            self.output_fd = open(self.filename, mode)
 
     def handle(self, error: Violation) -> None:
         """Handle an error reported by Flake8.
