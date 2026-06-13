@@ -20,7 +20,6 @@ def main():
         default='classical_sr',
         help='classical_sr, lightweight_sr, real_sr, gray_dn, color_dn, jpeg_car')
     # dn: denoising; car: compression artifact removal
-    # TODO: it now only supports sr, need to adapt to dn and jpeg_car
     parser.add_argument('--patch_size', type=int, default=64, help='training patch size')
     parser.add_argument('--scale', type=int, default=4, help='scale factor: 1, 2, 3, 4, 8')  # 1 for dn and jpeg car
     parser.add_argument('--noise', type=int, default=15, help='noise level: 15, 25, 50')
@@ -44,13 +43,25 @@ def main():
     else:
         window_size = 8
 
+    # denoising and jpeg artifact removal do not upsample (model upscale=1),
+    # so the output keeps the input resolution regardless of --scale
+    if args.task in ('gray_dn', 'color_dn', 'jpeg_car'):
+        scale = 1
+    else:
+        scale = args.scale
+
     for idx, path in enumerate(sorted(glob.glob(os.path.join(args.input, '*')))):
         # read image
         imgname = os.path.splitext(os.path.basename(path))[0]
         print('Testing', idx, imgname)
-        # read image
-        img = cv2.imread(path, cv2.IMREAD_COLOR).astype(np.float32) / 255.
-        img = torch.from_numpy(np.transpose(img[:, :, [2, 1, 0]], (2, 0, 1))).float()
+        # read image: grayscale (1 channel) for gray_dn / jpeg_car, color (RGB) otherwise
+        if args.task in ('gray_dn', 'jpeg_car'):
+            img = cv2.imread(path, cv2.IMREAD_GRAYSCALE).astype(np.float32) / 255.
+            img = np.expand_dims(img, axis=2)
+        else:
+            img = cv2.imread(path, cv2.IMREAD_COLOR).astype(np.float32) / 255.
+            img = img[:, :, [2, 1, 0]]  # BGR -> RGB
+        img = torch.from_numpy(np.transpose(img, (2, 0, 1))).float()
         img = img.unsqueeze(0).to(device)
 
         # inference
@@ -66,7 +77,7 @@ def main():
 
             output = model(img)
             _, _, h, w = output.size()
-            output = output[:, :, 0:h - mod_pad_h * args.scale, 0:w - mod_pad_w * args.scale]
+            output = output[:, :, 0:h - mod_pad_h * scale, 0:w - mod_pad_w * scale]
 
         # save image
         output = output.data.squeeze().float().cpu().clamp_(0, 1).numpy()
