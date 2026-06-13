@@ -1,7 +1,10 @@
-"""Default formatting class for Flake8."""
+"""Default formatting classes for Flake8."""
 from __future__ import annotations
 
+import json
+
 from flake8.formatting import base
+from flake8.statistics import Statistics
 from flake8.violation import Violation
 
 COLORS = {
