@@ -13,11 +13,16 @@ import pyperclip
 import gettext
 import importlib
 
+import inspect
+import traceback
+
 from .utils import SettingProperty, SETTING_DIR, notify_error, format_class_name
 from .gui import App, MenuItem, Platform
 from .protocol import DLNAProtocol
 from .server import Service
 from .utils import RENDERER_DIR, PROTOCOL_DIR, Setting
+from .renderer import Renderer
+from .protocol import Protocol
 from macast_renderer.mpv import MPVRenderer
 
 logger = logging.getLogger("main")
@@ -34,12 +39,16 @@ class MacastPlugin:
         self.plugin_class = None
         self.plugin_instance = plugin_instance
         self.platform = platform
+        self.load_errors = []
         if path:
             try:
                 self.load_from_file(path)
             except Exception as e:
-                cherrypy.engine.publish('app_notify', 'ERROR', 'Custom plugin load error.')
-                logger.error(str(e))
+                fname = os.path.basename(path)
+                self.load_errors.append(str(e))
+                msg = "Plugin '{}' load error: {}".format(fname, e)
+                cherrypy.engine.publish('app_notify', 'ERROR', msg)
+                logger.error(msg)
 
     def get_info(self):
         props = ['protocol', 'title', 'renderer', 'platform', 'version', 'author', 'desc']
@@ -66,12 +75,17 @@ class MacastPlugin:
         """ Check if this renderer can run on your device
         """
         if self.plugin_class is None:
+            if self.load_errors:
+                for err in self.load_errors:
+                    logger.error("[Plugin] {}: {}".format(self.title, err))
             return False
-        if sys.platform in self.platform:
+        # Fix: split on commas for exact platform matching instead of substring
+        supported = [p.strip() for p in self.platform.split(',')]
+        if sys.platform in supported:
             return True
 
-        logger.error("{} support platform: {}".format(self.title, self.platform))
-        logger.error("{} is not suit for this system.".format(self.title))
+        logger.error("[Plugin] '{}' supports platforms: {}; current: {} — skipped".format(
+            self.title, self.platform, sys.platform))
         return False
 
     def load_from_file(self, path):
@@ -83,17 +97,82 @@ class MacastPlugin:
             for key, value in metadata:
                 print('%-10s: %s' % (key, value))
                 setattr(self, key, str(value))
-        if hasattr(self, 'renderer'):
-            module = importlib.import_module(f'{RENDERER_DIR}.{base_name}')
-            print(f'Load plugin {self.renderer} done />\n')
-            self.plugin_class = getattr(module, self.renderer, None)
-        elif hasattr(self, 'protocol'):
-            module = importlib.import_module(f'{PROTOCOL_DIR}.{base_name}')
-            print(f'Load plugin {self.protocol} done />\n')
-            self.plugin_class = getattr(module, self.protocol, None)
-        else:
-            logger.error(f"Cannot find any plugin in {base_name}")
+
+        # --- Validation: required fields ---
+        missing = []
+        if not hasattr(self, 'title') or not self.title:
+            missing.append('title')
+        if not hasattr(self, 'platform') or not self.platform:
+            missing.append('platform')
+        if missing:
+            err = "Plugin '{}': missing required metadata field(s): {}".format(
+                base_name, ', '.join(missing))
+            self.load_errors.append(err)
+            logger.error("[Plugin] " + err)
             return
+
+        # --- Determine plugin type ---
+        is_renderer = hasattr(self, 'renderer')
+        is_protocol = hasattr(self, 'protocol')
+
+        if not is_renderer and not is_protocol:
+            err = ("Plugin '{}': no <macast.renderer> or <macast.protocol> class declared. "
+                   "Found metadata keys: [{}]").format(
+                base_name,
+                ', '.join(k for k, _ in metadata) if metadata else '(none)')
+            self.load_errors.append(err)
+            logger.error("[Plugin] " + err)
+            return
+
+        # --- Import the module ---
+        if is_renderer:
+            module_name = '{}.{}'.format(RENDERER_DIR, base_name)
+            expected_base = Renderer
+            class_name = self.renderer
+            type_label = 'renderer'
+        else:
+            module_name = '{}.{}'.format(PROTOCOL_DIR, base_name)
+            expected_base = Protocol
+            class_name = self.protocol
+            type_label = 'protocol'
+
+        try:
+            module = importlib.import_module(module_name)
+        except Exception as e:
+            err = "Plugin '{}': failed to import module '{}': {}".format(
+                base_name, module_name, e)
+            self.load_errors.append(err)
+            logger.error("[Plugin] " + err)
+            logger.error(traceback.format_exc())
+            return
+
+        # --- Look up the class ---
+        self.plugin_class = getattr(module, class_name, None)
+        if self.plugin_class is None:
+            available = [
+                name for name, obj in inspect.getmembers(module, inspect.isclass)
+                if obj.__module__ == module.__name__
+            ]
+            err = ("Plugin '{}': class '{}' not found in module '{}'. "
+                   "Available classes: [{}]").format(
+                base_name, class_name, module_name,
+                ', '.join(available) if available else '(none)')
+            self.load_errors.append(err)
+            logger.error("[Plugin] " + err)
+            return
+
+        # --- Validate base class ---
+        if not (isinstance(self.plugin_class, type) and
+                issubclass(self.plugin_class, expected_base)):
+            err = ("Plugin '{}': class '{}' does not inherit from {}. "
+                   "Please make sure your {} class inherits from the correct base class.").format(
+                base_name, class_name, expected_base.__name__, type_label)
+            self.load_errors.append(err)
+            logger.error("[Plugin] " + err)
+            self.plugin_class = None
+            return
+
+        print('Load plugin {} done />\n'.format(class_name))
 
 
 class MacastPluginManager:
@@ -106,6 +185,22 @@ class MacastPluginManager:
         self.renderer_list += self.load_macast_plugin(RENDERER_DIR)
         self.protocol_list = [protocol_default]
         self.protocol_list += self.load_macast_plugin(PROTOCOL_DIR)
+
+        # Aggregate and report plugin load errors
+        failed = []
+        for p in self.renderer_list + self.protocol_list:
+            if p.load_errors:
+                failed.append(p)
+        if failed:
+            all_errors = []
+            for p in failed:
+                fname = os.path.basename(p.path) if p.path else p.title
+                for err in p.load_errors:
+                    all_errors.append("  - {}".format(err))
+            summary = "{} plugin(s) failed to load. Check log for details.".format(len(failed))
+            logger.error("[PluginManager] " + summary)
+            logger.error("[PluginManager] Errors:\n" + "\n".join(all_errors))
+            cherrypy.engine.publish('app_notify', 'Plugin Warning', summary)
 
     def get_renderer(self, name):
         plugin = self.get_plugin_from_list(self.renderer_list, name)
@@ -139,7 +234,7 @@ class MacastPluginManager:
     def load_macast_plugin(path: str):
         plugin_path = os.path.join(SETTING_DIR, path)
         if not os.path.exists(plugin_path):
-            return
+            return []
         plugin_list = []
         plugins = os.listdir(plugin_path)
         plugins = filter(lambda s: s.endswith('.py') and s != '__init__.py', plugins)
