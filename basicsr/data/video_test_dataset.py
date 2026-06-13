@@ -28,6 +28,10 @@ class VideoTestDataset(data.Dataset):
             ├── ...
         ├── ...
 
+    For custom datasets that follow the above directory structure but are not
+    one of the known datasets, set ``general: true`` in the dataset config to
+    enable the generic loading path.
+
     For testing datasets, there is no need to prepare LMDB files.
 
     Args:
@@ -37,6 +41,9 @@ class VideoTestDataset(data.Dataset):
         io_backend (dict): IO backend type and other kwarg.
         cache_data (bool): Whether to cache testing datasets.
         name (str): Dataset name.
+        general (bool): If True, allow any dataset name (generic mode). The
+            dataset must follow the subfolder-of-frames structure shown above.
+            Default: False.
         meta_info_file (str): The path to the file storing the list of test folders. If not provided, all the folders
             in the dataroot will be used.
         num_frame (int): Window size for input frames.
@@ -66,38 +73,44 @@ class VideoTestDataset(data.Dataset):
             subfolders_lq = sorted(glob.glob(osp.join(self.lq_root, '*')))
             subfolders_gt = sorted(glob.glob(osp.join(self.gt_root, '*')))
 
-        if opt['name'].lower() in ['vid4', 'reds4', 'redsofficial']:
-            for subfolder_lq, subfolder_gt in zip(subfolders_lq, subfolders_gt):
-                # get frame list for lq and gt
-                subfolder_name = osp.basename(subfolder_lq)
-                img_paths_lq = sorted(list(scandir(subfolder_lq, full_path=True)))
-                img_paths_gt = sorted(list(scandir(subfolder_gt, full_path=True)))
+        is_known_dataset = opt['name'].lower() in ['vid4', 'reds4', 'redsofficial']
+        is_general_mode = opt.get('general', False)
 
-                max_idx = len(img_paths_lq)
-                assert max_idx == len(img_paths_gt), (f'Different number of images in lq ({max_idx})'
-                                                      f' and gt folders ({len(img_paths_gt)})')
+        if not is_known_dataset and not is_general_mode:
+            raise ValueError(
+                f'Non-supported video test dataset: {opt["name"]}. '
+                f'Supported datasets are: Vid4, REDS4, REDSofficial. '
+                f'For a custom dataset with the same directory structure, set "general: true" in the dataset config.')
 
-                self.data_info['lq_path'].extend(img_paths_lq)
-                self.data_info['gt_path'].extend(img_paths_gt)
-                self.data_info['folder'].extend([subfolder_name] * max_idx)
-                for i in range(max_idx):
-                    self.data_info['idx'].append(f'{i}/{max_idx}')
-                border_l = [0] * max_idx
-                for i in range(self.opt['num_frame'] // 2):
-                    border_l[i] = 1
-                    border_l[max_idx - i - 1] = 1
-                self.data_info['border'].extend(border_l)
+        for subfolder_lq, subfolder_gt in zip(subfolders_lq, subfolders_gt):
+            # get frame list for lq and gt
+            subfolder_name = osp.basename(subfolder_lq)
+            img_paths_lq = sorted(list(scandir(subfolder_lq, full_path=True)))
+            img_paths_gt = sorted(list(scandir(subfolder_gt, full_path=True)))
 
-                # cache data or save the frame list
-                if self.cache_data:
-                    logger.info(f'Cache {subfolder_name} for VideoTestDataset...')
-                    self.imgs_lq[subfolder_name] = read_img_seq(img_paths_lq)
-                    self.imgs_gt[subfolder_name] = read_img_seq(img_paths_gt)
-                else:
-                    self.imgs_lq[subfolder_name] = img_paths_lq
-                    self.imgs_gt[subfolder_name] = img_paths_gt
-        else:
-            raise ValueError(f'Non-supported video test dataset: {type(opt["name"])}')
+            max_idx = len(img_paths_lq)
+            assert max_idx == len(img_paths_gt), (f'Different number of images in lq ({max_idx})'
+                                                  f' and gt folders ({len(img_paths_gt)})')
+
+            self.data_info['lq_path'].extend(img_paths_lq)
+            self.data_info['gt_path'].extend(img_paths_gt)
+            self.data_info['folder'].extend([subfolder_name] * max_idx)
+            for i in range(max_idx):
+                self.data_info['idx'].append(f'{i}/{max_idx}')
+            border_l = [0] * max_idx
+            for i in range(self.opt['num_frame'] // 2):
+                border_l[i] = 1
+                border_l[max_idx - i - 1] = 1
+            self.data_info['border'].extend(border_l)
+
+            # cache data or save the frame list
+            if self.cache_data:
+                logger.info(f'Cache {subfolder_name} for VideoTestDataset...')
+                self.imgs_lq[subfolder_name] = read_img_seq(img_paths_lq)
+                self.imgs_gt[subfolder_name] = read_img_seq(img_paths_gt)
+            else:
+                self.imgs_lq[subfolder_name] = img_paths_lq
+                self.imgs_gt[subfolder_name] = img_paths_gt
 
     def __getitem__(self, index):
         folder = self.data_info['folder'][index]
