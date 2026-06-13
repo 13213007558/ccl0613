@@ -52,6 +52,8 @@ Index of Options
 
 - :option:`flake8 --stdin-display-name`
 
+- :option:`flake8 --stdin-paths`
+
 - :option:`flake8 --format`
 
 - :option:`flake8 --hang-closing`
@@ -348,6 +350,30 @@ Options and their Descriptions
     .. prompt:: bash
 
         cat file.py | flake8 --stdin-display-name=file.py -
+
+    This **can not** be specified in config files.
+
+
+.. option:: --stdin-paths
+
+    :ref:`Go back to index <top>`
+
+    Read the list of paths to check from standard input, one path per line,
+    in addition to any paths provided on the command line. This is useful for
+    piping a list of changed files to flake8, for example in a large
+    repository:
+
+    .. prompt:: bash
+
+        git diff --name-only | flake8 --stdin-paths
+
+    The paths read from standard input are run through the same
+    :option:`flake8 --exclude` and :option:`flake8 --filename` filtering, and
+    the same output ordering, as paths given on the command line.
+
+    This is distinct from ``flake8 -``, which reads the *contents* to check
+    from standard input; that behavior is unchanged. If no paths are provided
+    on standard input, no files are checked.
 
     This **can not** be specified in config files.
 

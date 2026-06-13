@@ -246,14 +246,28 @@ class Manager:
             :meth:`~Manager.make_checkers`.
         """
         LOG.info("Making checkers")
-        self.filenames = tuple(
-            expand_paths(
-                paths=self.options.filenames,
-                stdin_display_name=self.options.stdin_display_name,
-                filename_patterns=self.options.filename,
-                exclude=self.exclude,
-            ),
-        )
+        paths = list(self.options.filenames)
+        if self.options.stdin_paths:
+            paths.extend(
+                line
+                for line in utils.stdin_get_value().splitlines()
+                if line.strip()
+            )
+
+        if self.options.stdin_paths and not paths:
+            # An explicit but empty list of paths from stdin means there is
+            # nothing to check. Don't fall back to the current directory the
+            # way an empty command line does.
+            self.filenames = ()
+        else:
+            self.filenames = tuple(
+                expand_paths(
+                    paths=paths,
+                    stdin_display_name=self.options.stdin_display_name,
+                    filename_patterns=self.options.filename,
+                    exclude=self.exclude,
+                ),
+            )
         self.jobs = min(len(self.filenames), self.jobs)
 
     def stop(self) -> None:

@@ -202,6 +202,18 @@ def register_default_options(option_manager: OptionManager) -> None:
         "(Default: %(default)s)",
     )
 
+    add_option(
+        "--stdin-paths",
+        action="store_true",
+        default=False,
+        help="Read the list of paths to check from standard input, one per "
+        "line, instead of (or in addition to) the paths given on the "
+        "command line. This is useful for piping a list of changed files "
+        "to flake8. It does not affect ``flake8 -``, which still reads "
+        "the code to check from standard input. If no paths are provided "
+        "on standard input, no files are checked.",
+    )
+
     # TODO(sigmavirus24): Figure out --first/--repeat
 
     # NOTE(sigmavirus24): We can't use choices for this option since users can

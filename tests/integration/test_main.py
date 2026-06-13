@@ -36,6 +36,92 @@ t.py:3:2: E225 missing whitespace around operator
         assert err == ""
 
 
+def test_stdin_paths_reads_filenames_from_stdin(tmpdir, capsys):
+    """Verify --stdin-paths reads the paths to check from stdin."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("import os\n")
+        with mock.patch.object(
+            utils, "stdin_get_value", return_value="t.py\n",
+        ):
+            assert cli.main(["--stdin-paths"]) == 1
+    out, err = capsys.readouterr()
+    assert out == "t.py:1:1: F401 'os' imported but unused\n"
+    assert err == ""
+
+
+def test_stdin_paths_does_not_change_dash_behavior(tmpdir, capsys):
+    """Verify that ``flake8 -`` still reads the code to check from stdin."""
+    with tmpdir.as_cwd():
+        with mock.patch.object(
+            utils, "stdin_get_value", return_value="import os\n",
+        ):
+            assert cli.main(["-", "--stdin-display-name=t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert out == "t.py:1:1: F401 'os' imported but unused\n"
+    assert err == ""
+
+
+def test_stdin_paths_empty_input_checks_nothing(tmpdir, capsys):
+    """Verify an empty stdin path list checks nothing (not the cwd)."""
+    with tmpdir.as_cwd():
+        # would report an error if the current directory were scanned
+        tmpdir.join("t.py").write("import os\n")
+        with mock.patch.object(
+            utils, "stdin_get_value", return_value="\n",
+        ):
+            assert cli.main(["--stdin-paths"]) == 0
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == ""
+
+
+def test_stdin_paths_honors_exclude(tmpdir, capsys):
+    """Verify stdin paths are run through the exclude filter."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\n")
+        tmpdir.join("b.py").write("import sys\n")
+        with mock.patch.object(
+            utils, "stdin_get_value", return_value="a.py\nb.py\n",
+        ):
+            assert cli.main(["--stdin-paths", "--exclude=b.py", "-j1"]) == 1
+    out, err = capsys.readouterr()
+    assert out == "a.py:1:1: F401 'os' imported but unused\n"
+    assert err == ""
+
+
+def test_stdin_paths_honors_filename_filter(tmpdir, capsys):
+    """Verify --filename filtering applies to directories given on stdin."""
+    with tmpdir.as_cwd():
+        tmpdir.join("pkg/a.py").ensure().write("import os\n")
+        tmpdir.join("pkg/note.txt").ensure().write("import os\n")
+        with mock.patch.object(
+            utils, "stdin_get_value", return_value="pkg\n",
+        ):
+            assert cli.main(["--stdin-paths", "-j1"]) == 1
+    out, err = capsys.readouterr()
+    # note.txt is discovered by walking and filtered out by --filename=*.py
+    assert out == f"pkg{os.sep}a.py:1:1: F401 'os' imported but unused\n"
+    assert err == ""
+
+
+def test_stdin_paths_output_is_sorted(tmpdir, capsys):
+    """Verify stdin paths go through the existing output ordering."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\n")
+        tmpdir.join("b.py").write("import sys\n")
+        # provided in reverse order; output must still be sorted by filename
+        with mock.patch.object(
+            utils, "stdin_get_value", return_value="b.py\na.py\n",
+        ):
+            assert cli.main(["--stdin-paths", "-j1"]) == 1
+    out, err = capsys.readouterr()
+    assert out == (
+        "a.py:1:1: F401 'os' imported but unused\n"
+        "b.py:1:1: F401 'sys' imported but unused\n"
+    )
+    assert err == ""
+
+
 def test_e101_indent_char_does_not_reset(tmpdir, capsys):
     """Ensure that E101 with an existing indent_char does not reset it."""
     t_py_contents = """\

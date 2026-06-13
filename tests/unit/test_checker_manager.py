@@ -8,13 +8,19 @@ from unittest import mock
 import pytest
 
 from flake8 import checker
+from flake8 import utils
 from flake8.main.options import JobsArgument
 from flake8.plugins import finder
 
 
 def style_guide_mock():
     """Create a mock StyleGuide object."""
-    return mock.MagicMock(**{"options.jobs": JobsArgument("4")})
+    return mock.MagicMock(
+        **{
+            "options.jobs": JobsArgument("4"),
+            "options.stdin_paths": False,
+        },
+    )
 
 
 def _parallel_checker_manager():
@@ -80,3 +86,40 @@ def test_make_checkers():
     manager = checker.Manager(style_guide, finder.Checkers([], [], []), [])
     manager.start()
     assert manager.filenames == ("file1", "file2")
+
+
+def test_make_checkers_with_stdin_paths():
+    """Verify that --stdin-paths reads the paths to check from stdin."""
+    style_guide = style_guide_mock()
+    style_guide.options.filenames = []
+    style_guide.options.stdin_paths = True
+    manager = checker.Manager(style_guide, finder.Checkers([], [], []), [])
+    with mock.patch.object(
+        utils, "stdin_get_value", return_value="file1\nfile2\n",
+    ):
+        manager.start()
+    assert manager.filenames == ("file1", "file2")
+
+
+def test_make_checkers_with_stdin_paths_combines_with_argv():
+    """Verify that --stdin-paths is combined with command-line paths."""
+    style_guide = style_guide_mock()
+    style_guide.options.filenames = ["file1"]
+    style_guide.options.stdin_paths = True
+    manager = checker.Manager(style_guide, finder.Checkers([], [], []), [])
+    with mock.patch.object(utils, "stdin_get_value", return_value="file2\n"):
+        manager.start()
+    assert manager.filenames == ("file1", "file2")
+
+
+def test_make_checkers_with_empty_stdin_paths():
+    """Verify that an empty list of paths from stdin checks nothing."""
+    style_guide = style_guide_mock()
+    style_guide.options.filenames = []
+    style_guide.options.stdin_paths = True
+    manager = checker.Manager(style_guide, finder.Checkers([], [], []), [])
+    # blank / whitespace-only lines are ignored, leaving no paths to check
+    with mock.patch.object(utils, "stdin_get_value", return_value="\n   \n"):
+        manager.start()
+    assert manager.filenames == ()
+    assert manager.jobs == 0
