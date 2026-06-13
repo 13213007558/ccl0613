@@ -115,6 +115,25 @@ def _resolve_srtout(args: argparse.Namespace, srtin: Optional[str]) -> Optional[
     return args.srtout
 
 
+def _should_skip_existing_output(
+    args: argparse.Namespace, srtout: Optional[str]
+) -> bool:
+    """Return True if writing ``srtout`` would silently clobber an existing file.
+
+    Guards batch runs against overwriting a previous result. Writing to stdout
+    (``srtout is None``) has nothing to protect; ``--overwrite-input`` (writing
+    back to the input) and ``--overwrite-output`` (an explicit force) are
+    deliberate opt-ins and so are never skipped.
+    """
+    if srtout is None:
+        return False
+    if args.overwrite_input:
+        return False
+    if getattr(args, "overwrite_output", False):
+        return False
+    return os.path.exists(srtout)
+
+
 def get_srt_pipe_maker(
     args: argparse.Namespace, srtin: Optional[str]
 ) -> Callable[[Optional[float]], Union[Pipeline, Callable[[float], Pipeline]]]:
@@ -192,6 +211,14 @@ def try_sync(
                 args.skip_infer_framerate_ratio or reference_pipe is None
             )
             srtout = _resolve_srtout(args, srtin)
+            if _should_skip_existing_output(args, srtout):
+                logger.warning(
+                    "output %s already exists; skipping to avoid overwriting "
+                    "(pass --overwrite-output to overwrite, or --overwrite-input "
+                    "to write back to the input)",
+                    srtout,
+                )
+                continue
             srt_pipe_maker = get_srt_pipe_maker(args, srtin)
             framerate_ratios = get_framerate_ratios_to_try(args)
             srt_pipes = [srt_pipe_maker(1.0)] + [
@@ -809,6 +836,16 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         help=(
             "If specified, will overwrite the input srt "
             "instead of writing the output to a new file."
+        ),
+    )
+    parser.add_argument(
+        "--overwrite-output",
+        action="store_true",
+        help=(
+            "If specified, overwrite existing output subtitle files instead of "
+            "skipping them. By default an output file that already exists is left "
+            "untouched (with a warning) so a batch run never silently clobbers a "
+            "previous result. Does not affect --overwrite-input."
         ),
     )
     parser.add_argument(
