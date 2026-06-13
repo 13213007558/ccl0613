@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import sys
 from dataclasses import dataclass, replace
+from enum import Enum
 from pathlib import Path
 
 from typer import Exit
@@ -40,6 +43,13 @@ BYTES_PER_KB = 1024
 BYTES_PER_MB = 1024 * 1024
 
 
+class DryRunFormat(str, Enum):
+    """Output format for ``generate --dry-run``."""
+
+    text = "text"
+    json = "json"
+
+
 @dataclass
 class GenerationConfig:
     """Configuration for template generation."""
@@ -52,6 +62,7 @@ class GenerationConfig:
     var: list[str] | None = None
     var_file: str | None = None
     dry_run: bool = False
+    dry_run_format: DryRunFormat = DryRunFormat.text
     show_files: bool = False
     quiet: bool = False
     name: str | None = None
@@ -336,6 +347,83 @@ def execute_remote_dry_run(
         total_files,
     )
     return total_files, size_str
+
+
+def _build_report_entry(file_path: str, content: str, file_bytes: int, action: str, include_content: bool) -> dict:
+    """Build a single file entry for the structured dry-run report."""
+    entry: dict = {"path": file_path, "bytes": file_bytes, "action": action}
+    if include_content:
+        entry["content"] = content
+    return entry
+
+
+def _build_dry_run_report(
+    config: GenerationConfig,
+    module_name: str,
+    destination: GenerationDestination,
+    rendered_files: dict[str, str],
+    slug: str,
+) -> dict:
+    """Build a machine-readable description of a dry-run generation plan.
+
+    Lists every file that would be written along with its planned action.
+    Local destinations report ``create`` or ``overwrite`` based on the current
+    contents of the output directory. Remote destinations report ``upload``
+    because a dry run does not inspect the remote filesystem.
+    """
+    files: list[dict] = []
+
+    if destination.is_remote:
+        remote_host = destination.remote_host or ""
+        remote_path = destination.remote_path or f"~/{slug}"
+        destination_info: dict = {"mode": "remote", "host": remote_host, "path": remote_path}
+        total_bytes = 0
+        for file_path, content in sorted(rendered_files.items()):
+            file_bytes = len(content.encode("utf-8"))
+            total_bytes += file_bytes
+            files.append(_build_report_entry(file_path, content, file_bytes, "upload", config.show_files))
+        summary = {
+            "total_files": len(files),
+            "total_bytes": total_bytes,
+            "create": 0,
+            "overwrite": 0,
+            "upload": len(files),
+        }
+    else:
+        output_dir = destination.local_output_dir or (Path.cwd() / slug)
+        destination_info = {"mode": "local", "path": str(output_dir)}
+        file_operations, total_bytes, new_files, overwrite_files = _analyze_file_operations(output_dir, rendered_files)
+        for file_path, file_bytes, status in file_operations:
+            files.append(
+                _build_report_entry(
+                    file_path, rendered_files[file_path], file_bytes, status.lower(), config.show_files
+                )
+            )
+        summary = {
+            "total_files": len(files),
+            "total_bytes": total_bytes,
+            "create": new_files,
+            "overwrite": overwrite_files,
+            "upload": 0,
+        }
+
+    return {
+        "dry_run": True,
+        "template": config.id,
+        "module": module_name,
+        "destination": destination_info,
+        "summary": summary,
+        "files": files,
+    }
+
+
+def _emit_dry_run_json(report: dict) -> None:
+    """Write the structured dry-run report to stdout as a single JSON document.
+
+    Uses ``sys.stdout`` directly instead of the Rich-backed display so the
+    payload is not reinterpreted as markup and stays cleanly machine-parseable.
+    """
+    sys.stdout.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
 
 
 def _validate_output_name(name: str) -> str:
