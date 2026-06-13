@@ -358,57 +358,129 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
         events.notify_configured_event_handlers(event)
 
     # process messages from forked child processes
+    yield from _consume_events(
+        event_queue=event_queue,
+        run_process=run_process,
+        notify_fn=_notify_all,
+        pipeline_path=pipeline.path(),
+        on_abort_cleanup=ensure_closed_run_on_abort,
+    )
+
+
+def _consume_events(event_queue, run_process, notify_fn, pipeline_path,
+                    on_abort_cleanup, sleep_fn=time.sleep,
+                    final_drain_timeout=0.1):
+    """
+    Consume events from *event_queue*, forwarding each one via *notify_fn*
+    and yielding it to the caller.
+
+    After *run_process* exits the function performs a **final blocking drain**
+    (using ``get(timeout=…)`` instead of the unreliable ``empty()``) so that
+    any events still in-flight in the pipe buffer – in particular
+    ``RunFinished`` – are still processed.
+
+    ``on_abort_cleanup`` is called **only** when the child process died
+    without emitting a ``RunFinished`` event (i.e. it crashed).  This fixes
+    the race where a successful run was occasionally marked as *failed*
+    because ``empty()`` returned ``True`` while ``RunFinished`` was still
+    sitting in the multiprocessing pipe buffer.
+
+    Args:
+        event_queue: The queue the child process writes events to.
+        run_process: The child ``multiprocessing.Process``.
+        notify_fn: Callable invoked for every event (run logger + handlers).
+        pipeline_path: Node path of the root pipeline (for error events).
+        on_abort_cleanup: Callable that marks the DB run as failed.
+        sleep_fn: Injected sleep (for testing).
+        final_drain_timeout: Timeout in seconds for each blocking ``get()``
+            during the final drain after the process exits.
+    """
+    run_finished_received = False
+
     while True:
         try:
             while not event_queue.empty():
                 event = event_queue.get(False)
-                _notify_all(event)
+                if isinstance(event, pipeline_events.RunFinished):
+                    run_finished_received = True
+                notify_fn(event)
                 yield event
         except queues.Empty:
             pass
         except GeneratorExit:
-            # This happens e.g. if the browser window is closed or we reload the page in the middle of a run
+            # This happens e.g. if the browser window is closed or we reload
+            # the page in the middle of a run.
             # As we still have open runs, we need to close them as failed.
-            run_log.close_open_run_after_error(runlogger.run_id)
+            on_abort_cleanup()
             # Catching GeneratorExit needs to end in a return!
             return
         except:
             def _create_exception_output_event(msg: str = None):
-                return pipeline_events.Output(node_path=pipeline.path(),
-                                              message=(msg + '\n' if msg else '') + traceback.format_exc(),
-                                              format=logger.Format.ITALICS, is_error=True)
+                return pipeline_events.Output(
+                    node_path=pipeline_path,
+                    message=(msg + '\n' if msg else '') + traceback.format_exc(),
+                    format=logger.Format.ITALICS, is_error=True)
 
             output_event = _create_exception_output_event()
             exception_events = []
             try:
-                _notify_all(output_event)
-            except BaseException as e:
-                # we are already in the generic exception handler, so we cannot do anything
-                # if we still fail, as we have to get to the final close_open_run_after_error()
-                # and 'return'...
-                exception_events.append(_create_exception_output_event("Could not notify about final output event"))
+                notify_fn(output_event)
+            except BaseException:
+                # we are already in the generic exception handler, so we
+                # cannot do anything if we still fail, as we have to get to
+                # the final on_abort_cleanup() and 'return'...
+                exception_events.append(
+                    _create_exception_output_event(
+                        "Could not notify about final output event"))
             yield output_event
             try:
-                run_log.close_open_run_after_error(runlogger.run_id)
-            except BaseException as e:
-                exception_events.append(_create_exception_output_event("Exception during 'close_open_run_after_error()'"))
+                on_abort_cleanup()
+            except BaseException:
+                exception_events.append(
+                    _create_exception_output_event(
+                        "Exception during 'on_abort_cleanup()'"))
 
             # At least try to notify the UI
             for e in exception_events:
                 print(f"{repr(e)}", file=sys.stderr)
                 yield e
                 events.notify_configured_event_handlers(e)
-            # try to terminate the run_process which itself will also cleanup in an atexit handler
+            # try to terminate the run_process which itself will also cleanup
+            # in an atexit handler
             try:
                 run_process.terminate()
             except:
                 pass
             return
+
         if not run_process.is_alive():
-            # If we are here it might be that the executor dies without sending the necessary run finished events
-            ensure_closed_run_on_abort()
+            # The child process has exited.  ``Queue.empty()`` is explicitly
+            # documented as *unreliable* for multiprocessing queues – it can
+            # return True while events are still sitting in the internal pipe
+            # buffer.  We therefore do one final **blocking** drain to make
+            # sure we pick up any events that were in-flight when the process
+            # died (most importantly ``RunFinished``).
+            while True:
+                try:
+                    event = event_queue.get(timeout=final_drain_timeout)
+                    if isinstance(event, pipeline_events.RunFinished):
+                        run_finished_received = True
+                    notify_fn(event)
+                    yield event
+                except queues.Empty:
+                    break
+
+            # Only close the run as failed if the child process died *without*
+            # ever sending a RunFinished event (i.e. it crashed).  When
+            # RunFinished was already processed the DB row has its end_time
+            # set, so this is also guarded by ``WHERE end_time IS NULL`` in
+            # the SQL – but avoiding the call entirely is cleaner and
+            # eliminates the race.
+            if not run_finished_received:
+                on_abort_cleanup()
             break
-        time.sleep(0.001)
+
+        sleep_fn(0.001)
 
 
 def initialize_run_logger() -> events.EventHandler:
