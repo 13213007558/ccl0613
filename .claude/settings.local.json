@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m py_compile src/supabase/src/supabase/_async/client.py src/supabase/src/supabase/_sync/client.py src/supabase/tests/_async/test_client.py src/supabase/tests/_sync/test_client.py)"
+    ]
+  }
+}

@@ -337,14 +337,20 @@ class AsyncClient:
     ) -> None:
         access_token = self.supabase_key
         if event in ["SIGNED_IN", "TOKEN_REFRESHED", "SIGNED_OUT"]:
-            # reset postgrest and storage instance on event change
-            self._postgrest = None
-            self._storage = None
-            self._functions = None
             access_token = session.access_token if session else self.supabase_key
         auth_header = self._create_auth_header(access_token)
         self.options.headers["Authorization"] = auth_header
         self.auth._headers["Authorization"] = auth_header
+        # Propagate the new token to already-created sub-clients so that any
+        # references handed out before the auth change stop using a stale token.
+        if self._postgrest is not None:
+            self._postgrest.headers["Authorization"] = auth_header
+            self._postgrest.session.headers["Authorization"] = auth_header
+        if self._storage is not None:
+            self._storage._headers["Authorization"] = auth_header
+            self._storage.session.headers["Authorization"] = auth_header
+        if self._functions is not None:
+            self._functions.set_auth(access_token)
         asyncio.create_task(self.realtime.set_auth(access_token))
 
 

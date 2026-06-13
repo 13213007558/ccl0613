@@ -120,6 +120,59 @@ async def test_updates_the_authorization_header_on_auth_events() -> None:
     assert client.storage.session.headers.get("Authorization") == updated_authorization
 
 
+async def test_updates_already_created_subclients_on_auth_events() -> None:
+    url = os.environ["SUPABASE_TEST_URL"]
+    key = os.environ["SUPABASE_TEST_KEY"]
+
+    client = await create_async_client(url, key)
+
+    # Grab references to the sub-clients *before* the auth change, mimicking
+    # application code that cached them while signed out.
+    postgrest = client.postgrest
+    storage = client.storage
+    functions = client.functions
+
+    assert postgrest.headers.get("Authorization") == f"Bearer {key}"
+    assert postgrest.session.headers.get("Authorization") == f"Bearer {key}"
+    assert storage._headers.get("Authorization") == f"Bearer {key}"
+    assert storage.session.headers.get("Authorization") == f"Bearer {key}"
+    assert functions.headers.get("Authorization") == f"Bearer {key}"
+
+    placeholder_token = "placeholder-access-token"
+    mock_session = MagicMock(access_token=placeholder_token)
+    client.realtime = AsyncMock()
+
+    client._listen_to_auth_events("SIGNED_IN", mock_session)
+
+    updated_authorization = f"Bearer {placeholder_token}"
+
+    # The very same instances must now carry the refreshed token, not just
+    # any sub-clients re-created lazily afterwards.
+    assert client.postgrest is postgrest
+    assert client.storage is storage
+    assert client.functions is functions
+
+    assert postgrest.headers.get("Authorization") == updated_authorization
+    assert postgrest.session.headers.get("Authorization") == updated_authorization
+    assert storage._headers.get("Authorization") == updated_authorization
+    assert storage.session.headers.get("Authorization") == updated_authorization
+    assert functions.headers.get("Authorization") == updated_authorization
+
+    # apiKey must be preserved across the update.
+    assert postgrest.session.headers.get("apiKey") == key
+    assert storage.session.headers.get("apiKey") == key
+    assert functions.headers.get("apiKey") == key
+
+    # Signing out reverts the same instances back to the anon key.
+    client._listen_to_auth_events("SIGNED_OUT", None)
+
+    assert postgrest.headers.get("Authorization") == f"Bearer {key}"
+    assert postgrest.session.headers.get("Authorization") == f"Bearer {key}"
+    assert storage._headers.get("Authorization") == f"Bearer {key}"
+    assert storage.session.headers.get("Authorization") == f"Bearer {key}"
+    assert functions.headers.get("Authorization") == f"Bearer {key}"
+
+
 async def test_supports_setting_a_global_authorization_header() -> None:
     url = os.environ["SUPABASE_TEST_URL"]
     key = os.environ["SUPABASE_TEST_KEY"]
