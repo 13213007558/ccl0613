@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find /Users/guo/cc_pro/L1/workspace/zy11528/runs/qwen/repo -name *.py -path *harisekhon*)",
+      "WebSearch"
+    ]
+  }
+}
