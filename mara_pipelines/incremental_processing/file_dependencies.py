@@ -90,5 +90,13 @@ def hash(pipeline_base_path: pathlib.Path, file_dependencies: List[str]) -> str:
     """
     hash = str(config.first_date()) + ' ' + str(config.last_date())
     for file_dependency in file_dependencies:
-        hash += ' ' + hashlib.md5((pipeline_base_path / pathlib.Path(file_dependency)).read_text().encode()).hexdigest()
+        dependency_path = pipeline_base_path / pathlib.Path(file_dependency)
+        try:
+            content = dependency_path.read_text()
+        except FileNotFoundError as e:
+            raise FileNotFoundError(
+                f'File dependency "{file_dependency}" could not be found at "{dependency_path}" '
+                f'(base path "{pipeline_base_path}"). '
+                f'Please check the file_dependencies configuration of this task.') from e
+        hash += ' ' + hashlib.md5(content.encode()).hexdigest()
     return hash
