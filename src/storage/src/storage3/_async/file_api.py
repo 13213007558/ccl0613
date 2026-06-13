@@ -450,7 +450,17 @@ class AsyncBucketActionsMixin:
         self,
         options: Optional[SearchV2Options] = None,
     ) -> SearchV2Result:
-        body = {**options} if options else {}
+        body: Dict[str, Any] = {}
+        for key, value in (options or {}).items():
+            # Skip values the server should treat as "not provided": None for
+            # any field, and empty strings/mappings such as cursor="" (the
+            # first-page sentinel) or an empty sortBy. Meaningful falsy values
+            # like with_delimiter=False or limit=0 are kept.
+            if value is None:
+                continue
+            if isinstance(value, (str, dict)) and not value:
+                continue
+            body[key] = value
         response = await self._request(
             "POST",
             ["object", "list-v2", self.id],
