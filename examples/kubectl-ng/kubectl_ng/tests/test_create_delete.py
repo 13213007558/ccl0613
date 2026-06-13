@@ -34,3 +34,32 @@ def test_create_and_delete():
 
     for obj in objs:
         assert not obj.exists()
+
+
+def test_create_server_dry_run():
+    spec = str(HERE / "resources" / "simple" / "nginx_pod_service.yaml")
+
+    objs = objects_from_files(spec)
+    for obj in objs:
+        assert not obj.exists()
+
+    result = runner.invoke(app, ["create", "-f", spec, "--dry-run", "server"])
+    assert result.exit_code == 0
+    assert "(server dry run)" in result.stdout
+    for obj in objs:
+        assert obj.name in result.stdout
+
+    # A server-side dry-run is validated by the API server but never persisted.
+    for obj in objs:
+        assert not obj.exists()
+
+
+def test_create_client_dry_run():
+    spec = str(HERE / "resources" / "simple" / "nginx_pod_service.yaml")
+
+    result = runner.invoke(app, ["create", "-f", spec, "--dry-run", "client"])
+    assert result.exit_code == 0
+    assert "(dry run)" in result.stdout
+    for obj in objects_from_files(spec):
+        assert obj.name in result.stdout
+        assert not obj.exists()

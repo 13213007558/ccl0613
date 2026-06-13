@@ -12,6 +12,7 @@ import threading
 import warnings
 import weakref
 from collections.abc import AsyncGenerator
+from functools import partial
 from typing import (
     TYPE_CHECKING,
 )
@@ -731,13 +732,13 @@ class Api:
             for version in group["versions"]:
                 yield version["groupVersion"]
 
-    async def async_create(self, resources: list[APIObject]):
+    async def async_create(self, resources: list[APIObject], dry_run: bool = False):
         async with anyio.create_task_group() as tg:
             for resource in resources:
-                tg.start_soon(resource.async_create)
+                tg.start_soon(partial(resource.async_create, dry_run=dry_run))
 
-    async def create(self, resources: list[APIObject]):
-        return await self.async_create(resources)
+    async def create(self, resources: list[APIObject], dry_run: bool = False):
+        return await self.async_create(resources, dry_run=dry_run)
 
     @property
     def __version__(self) -> str:

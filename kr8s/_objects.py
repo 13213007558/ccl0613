@@ -362,21 +362,31 @@ class APIObject:
             )
         return False
 
-    async def async_create(self) -> None:
+    async def async_create(self, dry_run: bool = False) -> None:
         """Create this object in Kubernetes."""
         assert self.api
+        params = {"dryRun": "All"} if dry_run else None
         async with self.api.call_api(
             "POST",
             version=self.version,
             url=self.endpoint,
             namespace=self.namespace,
             content=json.dumps(self.raw_template),
+            params=params,
         ) as resp:
             self.raw = resp.json()
 
-    async def create(self) -> None:
-        """Create this object in Kubernetes."""
-        return await self.async_create()
+    async def create(self, dry_run: bool = False) -> None:
+        """Create this object in Kubernetes.
+
+        Args:
+            dry_run:
+                If ``True``, submit a server-side dry-run request. The API server
+                runs admission, validation and defaulting and returns the object
+                as it would be created, but nothing is persisted. Useful for
+                checking whether a manifest would be accepted. Defaults to ``False``.
+        """
+        return await self.async_create(dry_run=dry_run)
 
     async def delete(
         self,
@@ -963,8 +973,8 @@ class APIObjectSyncMixin(APIObject):
     def exists(self, ensure=False) -> bool:  # type: ignore[override]
         return as_sync_func(self.async_exists)(ensure=ensure)
 
-    def create(self) -> None:  # type: ignore[override]
-        return as_sync_func(self.async_create)()
+    def create(self, dry_run: bool = False) -> None:  # type: ignore[override]
+        return as_sync_func(self.async_create)(dry_run=dry_run)
 
     def delete(  # type: ignore[override]
         self,

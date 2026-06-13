@@ -1466,3 +1466,27 @@ async def test_create_existing_pod_fails():
     await po.create()
     with pytest.raises(kr8s.ServerError, match="already exists"):
         await po.create()
+
+
+async def test_pod_create_dry_run(example_pod_spec):
+    pod = await Pod(example_pod_spec)
+    await pod.create(dry_run=True)
+    # The API server processes the request and returns the object as it would be
+    # created, but nothing is persisted.
+    assert pod.name == example_pod_spec["metadata"]["name"]
+    assert not await pod.exists()
+
+
+async def test_pod_create_dry_run_rejected(bad_pod_spec):
+    pod = await Pod(bad_pod_spec)
+    # An invalid manifest is rejected by the API server during a dry-run, without
+    # anything being created.
+    with pytest.raises(kr8s.ServerError):
+        await pod.create(dry_run=True)
+    assert not await pod.exists()
+
+
+def test_pod_create_dry_run_sync(example_pod_spec):
+    pod = SyncPod(example_pod_spec)
+    pod.create(dry_run=True)
+    assert not pod.exists()
