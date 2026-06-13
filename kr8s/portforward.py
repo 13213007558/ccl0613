@@ -10,13 +10,12 @@ This module provides a class for managing a port forward connection to a Kuberne
 from __future__ import annotations
 
 import threading
-import time
 
 from ._async_utils import as_sync_func
-from ._portforward import LocalPortType
+from ._portforward import LocalPortType, RemotePortType
 from ._portforward import PortForward as _PortForward
 
-__all__ = ["PortForward", "LocalPortType"]
+__all__ = ["PortForward", "LocalPortType", "RemotePortType"]
 
 
 class PortForward(_PortForward):
@@ -38,7 +37,6 @@ class PortForward(_PortForward):
 
     def stop(self):
         """Stop the background thread."""
-        for server in self.servers:
-            while server is None:
-                time.sleep(0.1)
+        servers, self.servers = self.servers, []
+        for server in servers:
             server.close()

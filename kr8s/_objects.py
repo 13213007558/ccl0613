@@ -42,7 +42,7 @@ from kr8s._exceptions import NotFoundError, ServerError
 from kr8s._exec import CompletedExec, Exec
 from kr8s._types import SpecType, SupportsKeysAndGetItem
 from kr8s.asyncio.portforward import PortForward as AsyncPortForward
-from kr8s.portforward import LocalPortType
+from kr8s.portforward import LocalPortType, RemotePortType
 from kr8s.portforward import PortForward as SyncPortForward
 
 JSONPATH_CONDITION_EXPRESSION = r"jsonpath='{(?P<expression>.*?)}'=(?P<condition>.*)"
@@ -1345,8 +1345,8 @@ class Pod(APIObject):
 
     def portforward(
         self,
-        remote_port: int,
-        local_port: LocalPortType = "match",
+        remote_port: RemotePortType,
+        local_port: LocalPortType | list[LocalPortType] = "match",
         address: list[str] | str = "127.0.0.1",
     ) -> AsyncPortForward:
         """Port forward a pod.
@@ -1355,11 +1355,14 @@ class Pod(APIObject):
 
         Args:
             remote_port:
-                The port on the Pod to forward to.
+                The port on the Pod to forward to. Pass a single ``int`` to forward one
+                port, or a list of ``int`` to forward several ports at once.
             local_port:
                 The local port to listen on. Defaults to ``"match"``, which will match the ``remote_port``.
                 Set to ``"auto"`` or ``None`` to find an available high port.
                 Set to an ``int`` to specify a specific port.
+                When forwarding multiple ports a single value applies to every port, or pass
+                a list of values (one per remote port) for per-port control.
             address:
                 List of addresses or address to listen on. Defaults to ["127.0.0.1"], will listen only on 127.0.0.1.
 
@@ -1386,6 +1389,12 @@ class Pod(APIObject):
             >>> async with pod.PortForward(8888, address=["127.0.0.1", "10.20.0.1"]) as port:
             ...     print(f"Forwarding to port {port}")
             ...     # Do something with port 8888 on the Pod, port will be bind to 127.0.0.1 and 10.20.0.1
+
+            Multiple remote ports:
+
+            >>> async with pod.portforward([8888, 9999]) as ports:
+            ...     # ports is a {remote_port: local_port} mapping
+            ...     print(ports[8888], ports[9999])
 
         """
         if isinstance(address, str):
@@ -1813,8 +1822,8 @@ class Service(APIObject):
 
     def portforward(
         self,
-        remote_port: int,
-        local_port: LocalPortType = "match",
+        remote_port: RemotePortType,
+        local_port: LocalPortType | list[LocalPortType] = "match",
         address: str | list[str] = "127.0.0.1",
     ) -> AsyncPortForward:
         """Port forward a service.
@@ -1823,11 +1832,14 @@ class Service(APIObject):
 
         Args:
             remote_port:
-                The port on the Pod to forward to.
+                The port on the Pod to forward to. Pass a single ``int`` to forward one
+                port, or a list of ``int`` to forward several ports at once.
             local_port:
                 The local port to listen on. Defaults to ``"match"``, which will match the ``remote_port``.
                 Set to ``"auto"`` or ``None`` to find an available high port.
                 Set to an ``int`` to specify a specific port.
+                When forwarding multiple ports a single value applies to every port, or pass
+                a list of values (one per remote port) for per-port control.
             address:
                 List of addresses or address to listen on. Defaults to ["127.0.0.1"], will listen only on 127.0.0.1.
 
@@ -1848,6 +1860,12 @@ class Service(APIObject):
             >>> print(f"Forwarding to port {pf.local_port}")
             >>> # Do something with port 8888
             >>> await pf.stop()
+
+            Multiple remote ports:
+
+            >>> async with service.portforward([8888, 9999]) as ports:
+            ...     # ports is a {remote_port: local_port} mapping
+            ...     print(ports[8888], ports[9999])
 
         """
         if isinstance(address, str):

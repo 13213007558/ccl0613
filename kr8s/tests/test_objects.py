@@ -11,12 +11,13 @@ from contextlib import suppress
 
 import anyio
 import httpx
+import httpx_ws
 import pytest
 import yaml
 
 import kr8s
 from kr8s._async_utils import anext
-from kr8s._exceptions import NotFoundError
+from kr8s._exceptions import ConnectionClosedError, NotFoundError
 from kr8s._exec import CompletedExec, ExecError
 from kr8s.asyncio.objects import (
     APIObject,
@@ -921,6 +922,199 @@ async def test_multiple_bind_addresses_port_forward(nginx_service):
 
     # Stop the port forwarding
     await pf.stop()
+
+
+class _FakeResource:
+    """Minimal stand-in satisfying PortForward's resource check without a cluster."""
+
+    async def ready_pods(self):  # pragma: no cover - never invoked in these tests
+        return []
+
+
+class _FakeWS:
+    """A fake websocket yielding a scripted list of frames then disconnecting."""
+
+    def __init__(self, frames):
+        self._frames = list(frames)
+        self.sent = []
+
+    async def receive_bytes(self):
+        if self._frames:
+            return self._frames.pop(0)
+        raise httpx_ws.WebSocketDisconnect()
+
+    async def send_bytes(self, data):
+        self.sent.append(data)
+
+
+class _FakeReader:
+    def __init__(self, chunks):
+        self._chunks = list(chunks)
+
+    async def read(self, _n):
+        if self._chunks:
+            return self._chunks.pop(0)
+        return b""
+
+
+class _FakeWriter:
+    def __init__(self):
+        self.buffer = b""
+        self.closed = False
+
+    def write(self, data):
+        self.buffer += data
+
+    async def drain(self):
+        pass
+
+    def close(self):
+        self.closed = True
+
+
+class _FakeServer:
+    def __init__(self):
+        self.closed = False
+        self.waited = False
+        self.serving = False
+
+    async def start_serving(self):
+        self.serving = True
+
+    def close(self):
+        self.closed = True
+
+    async def wait_closed(self):
+        self.waited = True
+
+
+def test_port_forward_single_port_api():
+    pf = PortForward(_FakeResource(), 80)
+    assert pf._single is True
+    assert pf.remote_port == 80
+    assert pf.local_port == 80
+    assert pf.remote_ports == [80]
+    assert pf.local_ports == {80: 80}
+
+
+def test_port_forward_single_local_variants():
+    assert PortForward(_FakeResource(), 80, local_port="auto").local_ports == {80: 0}
+    assert PortForward(_FakeResource(), 80, local_port=None).local_ports == {80: 0}
+    explicit = PortForward(_FakeResource(), 80, local_port=9000)
+    assert explicit.local_ports == {80: 9000}
+    assert explicit.local_port == 9000
+
+
+def test_port_forward_multi_port_mapping():
+    pf = PortForward(_FakeResource(), [80, 81])
+    assert pf._single is False
+    assert pf.remote_ports == [80, 81]
+    assert pf.local_ports == {80: 80, 81: 81}
+
+
+def test_port_forward_multi_port_scalar_properties_raise():
+    pf = PortForward(_FakeResource(), [80, 81])
+    with pytest.raises(AttributeError):
+        getattr(pf, "local_port")
+    with pytest.raises(AttributeError):
+        getattr(pf, "remote_port")
+
+
+def test_port_forward_multi_local_scalar_and_list():
+    assert PortForward(_FakeResource(), [80, 81], local_port="auto").local_ports == {
+        80: 0,
+        81: 0,
+    }
+    assert PortForward(_FakeResource(), [80, 81], local_port="match").local_ports == {
+        80: 80,
+        81: 81,
+    }
+    per_port = PortForward(_FakeResource(), [80, 81], local_port=[0, 9000])
+    assert per_port.local_ports == {80: 0, 81: 9000}
+
+
+def test_port_forward_validation_errors():
+    with pytest.raises(ValueError):
+        PortForward(_FakeResource(), [])
+    with pytest.raises(ValueError):
+        PortForward(_FakeResource(), [80, 80])
+    with pytest.raises(ValueError):
+        PortForward(_FakeResource(), [80, 81], local_port=8080)
+    with pytest.raises(ValueError):
+        PortForward(_FakeResource(), [80, 81], local_port=[1, 2, 3])
+    with pytest.raises(ValueError):
+        PortForward(_FakeResource(), [80, 81], local_port=[8080, 8080])
+    with pytest.raises(TypeError):
+        PortForward(_FakeResource(), 80, local_port=[8080])
+
+
+async def test_port_forward_ws_to_tcp_dispatches_data_and_errors():
+    pf = PortForward(_FakeResource(), 80)
+    writer = _FakeWriter()
+    frames = [
+        b"\x00\x50\x00",  # channel 0 port preamble -> skipped
+        b"\x00hello",  # channel 0 data -> written to the TCP writer
+        b"\x01\x50\x00",  # channel 1 port preamble -> skipped
+        b"\x01boom",  # channel 1 (error) -> raises with the decoded message
+    ]
+    with pytest.raises(ConnectionClosedError, match="boom"):
+        await pf._ws_to_tcp(_FakeWS(frames), writer)
+    assert writer.buffer == b"hello"
+
+
+async def test_port_forward_ws_to_tcp_streams_until_disconnect():
+    pf = PortForward(_FakeResource(), 80)
+    writer = _FakeWriter()
+    frames = [
+        b"\x00\x50\x00",  # preamble -> skipped
+        b"\x00foo",
+        b"\x00bar",
+    ]
+    with pytest.raises(httpx_ws.WebSocketDisconnect):
+        await pf._ws_to_tcp(_FakeWS(frames), writer)
+    assert writer.buffer == b"foobar"
+
+
+async def test_port_forward_tcp_to_ws_frames_channel_zero():
+    pf = PortForward(_FakeResource(), 80)
+    ws = _FakeWS([])
+    reader = _FakeReader([b"hello"])
+    with pytest.raises(ConnectionClosedError, match="TCP socket closed"):
+        await pf._tcp_to_ws(ws, reader)
+    assert ws.sent == [b"\x00hello"]
+
+
+async def test_port_forward_close_servers_closes_all():
+    pf = PortForward(_FakeResource(), 80)
+    servers = [_FakeServer(), _FakeServer(), _FakeServer()]
+    pf.servers = list(servers)
+    await pf._close_servers()
+    assert all(s.closed for s in servers)
+    assert all(s.waited for s in servers)
+    assert pf.servers == []
+
+
+async def test_port_forward_run_lifecycle_multi_port(monkeypatch):
+    created = []
+
+    async def fake_start_server(handler, port, host):
+        server = _FakeServer()
+        created.append(server)
+        return server
+
+    monkeypatch.setattr("kr8s._portforward.asyncio.start_server", fake_start_server)
+
+    pf = PortForward(_FakeResource(), [80, 81], local_port="match")
+    async with pf as ports:
+        # multi-port forwards yield the {remote: local} mapping
+        assert ports == {80: 80, 81: 81}
+        # one server per (remote_port, address) pair
+        assert len(created) == 2
+        assert pf.servers == created
+        assert all(s.serving for s in created)
+    # all servers are cleaned up on exit
+    assert all(s.closed and s.waited for s in created)
+    assert pf.servers == []
 
 
 async def test_scalable_dot_notation():

@@ -5,6 +5,6 @@
 This module provides a class for managing a port forward connection to a Kubernetes Pod or Service.
 """
 
-from kr8s._portforward import PortForward
+from kr8s._portforward import LocalPortType, PortForward, RemotePortType
 
-__all__ = ["PortForward"]
+__all__ = ["PortForward", "LocalPortType", "RemotePortType"]
