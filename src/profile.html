@@ -10,10 +10,86 @@
     <title>Profile | TailAdmin - Tailwind CSS Admin Dashboard Template</title>
   </head>
   <body
-    x-data="{ page: 'profile', 'loaded': true, 'darkMode': false, 'stickyMenu': false, 'sidebarToggle': false, 'scrollTop': false, 'isProfileInfoModal': false, 'isProfileAddressModal': false }"
+    x-data="{
+      page: 'profile',
+      loaded: true,
+      darkMode: false,
+      stickyMenu: false,
+      sidebarToggle: false,
+      scrollTop: false,
+      isProfileInfoModal: false,
+      isProfileAddressModal: false,
+      profileInfo: {
+        facebook: 'https://facebook.com/PimjoHQ',
+        xcom: 'https://x.com/PimjoHQ',
+        linkedin: 'https://linkedin.com/PimjoHQ',
+        instagram: 'https://instagram.com/PimjoHQ',
+        firstName: 'Musharof',
+        lastName: 'Chowdhury',
+        email: 'randomuser@pimjo.com',
+        phone: '+09 363 398 46',
+        bio: 'Team Manager'
+      },
+      profileAddress: {
+        country: 'United States',
+        cityState: 'Arizona, United States',
+        postalCode: 'ERT 2489',
+        taxId: 'AS4568384'
+      },
+      _infoSnapshot: null,
+      _addrSnapshot: null,
+
+      initProfileData() {
+        const si = localStorage.getItem('profileInfo_saved');
+        if (si) { try { Object.assign(this.profileInfo, JSON.parse(si)); } catch(e){} }
+        const sa = localStorage.getItem('profileAddress_saved');
+        if (sa) { try { Object.assign(this.profileAddress, JSON.parse(sa)); } catch(e){} }
+      },
+
+      openInfoModal() {
+        this._infoSnapshot = JSON.parse(JSON.stringify(this.profileInfo));
+        const d = localStorage.getItem('profileInfo_draft');
+        if (d) { try { Object.assign(this.profileInfo, JSON.parse(d)); } catch(e){} }
+        this.isProfileInfoModal = true;
+      },
+      saveInfo() {
+        localStorage.setItem('profileInfo_saved', JSON.stringify(this.profileInfo));
+        localStorage.removeItem('profileInfo_draft');
+        this.isProfileInfoModal = false;
+      },
+      saveInfoDraft() {
+        localStorage.setItem('profileInfo_draft', JSON.stringify(this.profileInfo));
+        this.isProfileInfoModal = false;
+      },
+      cancelInfo() {
+        if (this._infoSnapshot) { this.profileInfo = this._infoSnapshot; }
+        this.isProfileInfoModal = false;
+      },
+
+      openAddressModal() {
+        this._addrSnapshot = JSON.parse(JSON.stringify(this.profileAddress));
+        const d = localStorage.getItem('profileAddress_draft');
+        if (d) { try { Object.assign(this.profileAddress, JSON.parse(d)); } catch(e){} }
+        this.isProfileAddressModal = true;
+      },
+      saveAddress() {
+        localStorage.setItem('profileAddress_saved', JSON.stringify(this.profileAddress));
+        localStorage.removeItem('profileAddress_draft');
+        this.isProfileAddressModal = false;
+      },
+      saveAddressDraft() {
+        localStorage.setItem('profileAddress_draft', JSON.stringify(this.profileAddress));
+        this.isProfileAddressModal = false;
+      },
+      cancelAddress() {
+        if (this._addrSnapshot) { this.profileAddress = this._addrSnapshot; }
+        this.isProfileAddressModal = false;
+      }
+    }"
     x-init="
          darkMode = JSON.parse(localStorage.getItem('darkMode'));
-         $watch('darkMode', value => localStorage.setItem('darkMode', JSON.stringify(value)))"
+         $watch('darkMode', value => localStorage.setItem('darkMode', JSON.stringify(value)));
+         initProfileData()"
     :class="{'dark bg-gray-900': darkMode === true}"
   >
     <!-- ===== Preloader Start ===== -->
@@ -73,20 +149,18 @@
                     <div class="order-3 xl:order-2">
                       <h4
                         class="mb-2 text-lg font-semibold text-center text-gray-800 dark:text-white/90 xl:text-left"
+                        x-text="profileInfo.firstName + ' ' + profileInfo.lastName"
                       >
-                        Musharof Chowdhury
                       </h4>
                       <div
                         class="flex flex-col items-center gap-1 text-center xl:flex-row xl:gap-3 xl:text-left"
                       >
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
-                          Team Manager
+                        <p class="text-sm text-gray-500 dark:text-gray-400" x-text="profileInfo.bio">
                         </p>
                         <div
                           class="hidden h-3.5 w-px bg-gray-300 dark:bg-gray-700 xl:block"
                         ></div>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
-                          Arizona, United States
+                        <p class="text-sm text-gray-500 dark:text-gray-400" x-text="profileAddress.cityState">
                         </p>
                       </div>
                     </div>
@@ -168,7 +242,7 @@
                   </div>
 
                   <button
-                    @click="isProfileInfoModal = true"
+                    @click="openInfoModal()"
                     class="flex w-full items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.03] dark:hover:text-gray-200 lg:inline-flex lg:w-auto"
                   >
                     <svg
@@ -215,8 +289,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileInfo.firstName"
                         >
-                          Musharof
                         </p>
                       </div>
 
@@ -228,8 +302,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileInfo.lastName"
                         >
-                          Chowdhury
                         </p>
                       </div>
 
@@ -241,8 +315,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileInfo.email"
                         >
-                          randomuser@pimjo.com
                         </p>
                       </div>
 
@@ -254,8 +328,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileInfo.phone"
                         >
-                          +09 363 398 46
                         </p>
                       </div>
 
@@ -267,15 +341,15 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileInfo.bio"
                         >
-                          Team Manager
                         </p>
                       </div>
                     </div>
                   </div>
 
                   <button
-                    @click="isProfileInfoModal = true"
+                    @click="openInfoModal()"
                     class="flex w-full items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.03] dark:hover:text-gray-200 lg:inline-flex lg:w-auto"
                   >
                     <svg
@@ -321,8 +395,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileAddress.country"
                         >
-                          United States
                         </p>
                       </div>
 
@@ -334,8 +408,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileAddress.cityState"
                         >
-                          Arizona, United States
                         </p>
                       </div>
 
@@ -347,8 +421,8 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileAddress.postalCode"
                         >
-                          ERT 2489
                         </p>
                       </div>
 
@@ -360,15 +434,15 @@
                         </p>
                         <p
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
+                          x-text="profileAddress.taxId"
                         >
-                          AS4568384
                         </p>
                       </div>
                     </div>
                   </div>
 
                   <button
-                    @click="isProfileAddressModal = true"
+                    @click="openAddressModal()"
                     class="flex w-full items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.03] dark:hover:text-gray-200 lg:inline-flex lg:w-auto"
                   >
                     <svg
