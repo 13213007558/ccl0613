@@ -261,6 +261,136 @@ def test_read_config_files_merges_includes_and_honors_flags(monkeypatch) -> None
     assert 'main' not in untouched
 
 
+def test_get_included_configs_sorts_cnf_files(tmp_path, monkeypatch) -> None:
+    """!includedir files must be returned in sorted order (like the mysql client).
+
+    os.listdir returns entries in arbitrary order, so it is patched to return an
+    unsorted list; the function is expected to sort and to ignore non-.cnf files.
+    """
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(f'!includedir {include_dir}\n', encoding='utf8')
+
+    monkeypatch.setattr(config_module.os, 'listdir', lambda _path: ['30-z.cnf', '10-a.cnf', '20-m.cnf', 'README.txt'])
+
+    assert get_included_configs(str(config_path)) == [
+        str(include_dir / '10-a.cnf'),
+        str(include_dir / '20-m.cnf'),
+        str(include_dir / '30-z.cnf'),
+    ]
+
+
+def test_get_included_configs_preserves_directive_order_across_dirs(tmp_path, monkeypatch) -> None:
+    """Multiple !includedir directives are processed in file order, each sorted."""
+    dir_a = tmp_path / 'a'
+    dir_b = tmp_path / 'b'
+    dir_a.mkdir()
+    dir_b.mkdir()
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(f'!includedir {dir_a}\n!includedir {dir_b}\n', encoding='utf8')
+
+    def fake_listdir(path):
+        if path == str(dir_a):
+            return ['b.cnf', 'a.cnf']
+        if path == str(dir_b):
+            return ['d.cnf', 'c.cnf']
+        raise AssertionError(f'unexpected listdir: {path}')
+
+    monkeypatch.setattr(config_module.os, 'listdir', fake_listdir)
+
+    assert get_included_configs(str(config_path)) == [
+        str(dir_a / 'a.cnf'),
+        str(dir_a / 'b.cnf'),
+        str(dir_b / 'c.cnf'),
+        str(dir_b / 'd.cnf'),
+    ]
+
+
+def test_get_included_configs_skips_missing_and_unreadable_dirs(tmp_path, monkeypatch) -> None:
+    """A missing or unreadable include dir is skipped without discarding valid ones."""
+    good_dir = tmp_path / 'good'
+    bad_dir = tmp_path / 'bad'
+    missing_dir = tmp_path / 'missing'
+    good_dir.mkdir()
+    bad_dir.mkdir()  # exists (passes isdir) but listdir raises below
+
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(
+        f'!includedir {good_dir}\n!includedir {missing_dir}\n!includedir {bad_dir}\n',
+        encoding='utf8',
+    )
+
+    def fake_listdir(path):
+        if path == str(good_dir):
+            return ['x.cnf']
+        if path == str(bad_dir):
+            raise PermissionError('permission denied')
+        raise AssertionError(f'unexpected listdir: {path}')
+
+    monkeypatch.setattr(config_module.os, 'listdir', fake_listdir)
+
+    assert get_included_configs(str(config_path)) == [str(good_dir / 'x.cnf')]
+
+
+def test_get_included_configs_ignores_comments_and_non_exact_tokens(tmp_path, monkeypatch) -> None:
+    """Only an exact '!includedir' token counts; comments and look-alikes are ignored."""
+    real_dir = tmp_path / 'real'
+    real_dir.mkdir()
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(
+        f'# !includedir {real_dir}\n!includedirX {real_dir}\n[client]\nuser = foo\n!includedir {real_dir}\n',
+        encoding='utf8',
+    )
+
+    monkeypatch.setattr(config_module.os, 'listdir', lambda _path: ['only.cnf'])
+
+    # Only the single valid directive contributes; the comment and '!includedirX' are ignored.
+    assert get_included_configs(str(config_path)) == [str(real_dir / 'only.cnf')]
+
+
+def test_read_config_files_includes_override_base_in_sorted_order(tmp_path, monkeypatch) -> None:
+    """End-to-end: included files override the base, and the alphabetically-last wins.
+
+    This is the override order the mysql client uses. os.listdir is patched to return
+    the files reversed so the test only passes when get_included_configs sorts them.
+    """
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    (include_dir / '10-first.cnf').write_text('[client]\nuser = first\n', encoding='utf8')
+    (include_dir / '20-second.cnf').write_text('[client]\nuser = second\n', encoding='utf8')
+
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(f'[client]\nuser = base\nhost = basehost\n!includedir {include_dir}\n', encoding='utf8')
+
+    monkeypatch.setattr(config_module.os, 'listdir', lambda _path: ['20-second.cnf', '10-first.cnf'])
+
+    merged = read_config_files([str(config_path)], ignore_package_defaults=True)
+
+    assert merged['client']['user'] == 'second'  # last include wins over earlier include and base
+    assert merged['client']['host'] == 'basehost'  # base-only value survives
+
+
+def test_read_config_files_preserves_comma_password_from_include(tmp_path) -> None:
+    """A password containing a comma in an included file is preserved as a string.
+
+    Passwords are read with list_values=False (as mycli does for my.cnf) so commas
+    are not interpreted as list separators.
+    """
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    (include_dir / 'credentials.cnf').write_text('[client]\npassword = p@ss,w0rd\nuser = bob\n', encoding='utf8')
+
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(f'[client]\n!includedir {include_dir}\n', encoding='utf8')
+
+    merged = read_config_files([str(config_path)], list_values=False, ignore_package_defaults=True)
+
+    password = merged['client']['password']
+    assert isinstance(password, str)
+    assert password == 'p@ss,w0rd'
+
+
 def test_create_and_write_default_config(tmp_path) -> None:
     default_config = create_default_config()
     assert 'main' in default_config

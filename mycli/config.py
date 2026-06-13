@@ -52,7 +52,17 @@ def read_config_file(f: str | IO[str], list_values: bool = True) -> ConfigObj | 
 
 def get_included_configs(config_file: str | IO[str]) -> list[str | IO[str]]:
     """Get a list of configuration files that are included into config_path
-    with !includedir directive.
+    with the !includedir directive.
+
+    Within each included directory, the ``.cnf`` files are returned in
+    sorted (alphabetical) order, and directives are processed in the order
+    they appear in the file. This matches how the MySQL client reads
+    option files, so that the override order of duplicate options is
+    deterministic and consistent with mysql.
+
+    Each directory is listed independently: an unreadable or missing
+    directory referenced by one directive is skipped without discarding
+    the includes contributed by other valid directives.
 
     "Normal" configs should be passed as file paths. The only exception
     is .mylogin which is decoded into a stream. However, it never
@@ -62,19 +72,41 @@ def get_included_configs(config_file: str | IO[str]) -> list[str | IO[str]]:
     """
     if not isinstance(config_file, str) or not os.path.isfile(config_file):
         return []
-    included_configs: list[str | IO[str]] = []
 
     try:
         with open(config_file) as f:
-            include_directives = filter(lambda s: s.startswith("!includedir"), f)
-            dirs_split = (s.strip().split()[-1] for s in include_directives)
-            dirs = filter(os.path.isdir, dirs_split)
-            for dir_ in dirs:
-                for filename in os.listdir(dir_):
-                    if filename.endswith(".cnf"):
-                        included_configs.append(os.path.join(dir_, filename))
-    except (PermissionError, UnicodeDecodeError):
-        pass
+            lines = f.readlines()
+    except (PermissionError, UnicodeDecodeError, OSError):
+        return []
+
+    included_configs: list[str | IO[str]] = []
+    for line in lines:
+        # The directive is "!includedir <directory>". Match it as an exact
+        # token (not just a prefix) so lines like "!includedirfoo" or a
+        # commented "# !includedir ..." are ignored. Everything after the
+        # first whitespace is the directory, which may itself contain spaces.
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2 or parts[0] != "!includedir":
+            continue
+
+        directory = os.path.expanduser(parts[1].strip())
+        if not os.path.isdir(directory):
+            continue
+
+        try:
+            filenames = sorted(os.listdir(directory))
+        except OSError:
+            logger.debug(
+                "Unable to read include directory '%s' referenced in '%s'.",
+                directory,
+                config_file,
+            )
+            continue
+
+        for filename in filenames:
+            if filename.endswith(".cnf"):
+                included_configs.append(os.path.join(directory, filename))
+
     return included_configs
 
 
