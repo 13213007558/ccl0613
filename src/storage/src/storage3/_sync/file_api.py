@@ -84,9 +84,14 @@ class SyncBucketActionsMixin:
                 raise StorageApiError(
                     resp["message"], resp["error"], resp["statusCode"]
                 ) from exc
-            except KeyError as err:
-                message = f"Unable to parse error message: {resp.text}"
-                raise StorageApiError(message, "InternalError", 400) from err
+            except (json.JSONDecodeError, KeyError) as err:
+                # Some responses (notably HEAD) have no/invalid JSON body. Keep
+                # the real HTTP status so callers can distinguish e.g. 404 from
+                # 403/5xx instead of seeing a generic, leaked decode error.
+                message = f"Unable to parse error message: {exc.response.text}"
+                raise StorageApiError(
+                    message, "InternalError", exc.response.status_code
+                ) from err
 
         # close the resource before returning the response
         if files and "file" in files and isinstance(files["file"][1], BufferedReader):
