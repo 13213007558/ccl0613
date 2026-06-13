@@ -139,6 +139,42 @@ class TestMongoDocManager(MongoTestCase):
         self.choosy_docman.remove(docc["_id"], *TESTARGS)
         self.assertEqual(len(list(self._search())), 0)
 
+    def _meta_record(self, doc_id, namespace):
+        """Return the meta record for ``doc_id`` in ``namespace`` (or None)."""
+        meta_name = self.choosy_docman._get_meta_collection(namespace)
+        return self.choosy_docman.meta_database[meta_name].find_one(
+            {self.id_field: doc_id, "ns": namespace}
+        )
+
+    def test_remove_same_id_different_namespace(self):
+        """Removing a doc from one namespace must not affect another
+        namespace's meta record or document when they share the same _id.
+
+        Regression test for single meta collection mode, where all namespaces
+        share one (capped) meta collection.
+        """
+        ns1, ns2 = self.namespaces_inc
+        db1, coll1 = ns1.split(".", 1)
+        db2, coll2 = ns2.split(".", 1)
+        doc_id = "1"
+
+        self.choosy_docman.upsert({"_id": doc_id, "name": "John"}, ns1, 1)
+        self.choosy_docman.upsert({"_id": doc_id, "name": "Paul"}, ns2, 2)
+
+        # Both namespaces start with a meta record and a stored document.
+        self.assertIsNotNone(self._meta_record(doc_id, ns1))
+        self.assertIsNotNone(self._meta_record(doc_id, ns2))
+
+        # Remove the second namespace's document only.
+        self.choosy_docman.remove(doc_id, ns2, 3)
+
+        # The first namespace must be untouched...
+        self.assertIsNotNone(self._meta_record(doc_id, ns1))
+        self.assertIsNotNone(self.mongo_conn[db1][coll1].find_one({"_id": doc_id}))
+        # ...and the second namespace must be fully removed.
+        self.assertIsNone(self._meta_record(doc_id, ns2))
+        self.assertIsNone(self.mongo_conn[db2][coll2].find_one({"_id": doc_id}))
+
     def test_insert_file(self):
         # Drop database, so that mongo_doc's client refreshes its index cache.
         self.choosy_docman.mongo.drop_database("test")
