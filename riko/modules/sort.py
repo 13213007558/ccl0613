@@ -30,10 +30,57 @@ OPTS = {"listize": True, "extract": "rule"}
 DEFAULTS = {"rule": {"sort_dir": "asc", "sort_key": "content"}}
 logger = gogo.Gogo(__name__, monolog=True).logger
 
+# Sentinel distinguishing a truly missing key from a present key holding a
+# falsy/zero value (which `dict.get(key, default)` cannot tell apart).
+_MISSING = object()
+
+
+def get_keyfunc(sort_key, _type=None, reverse=False):
+    """Build a missing-safe ``sorted`` key function for a single sort rule.
+
+    Items that lack ``sort_key`` (or whose value is ``None``) are grouped
+    together behind a leading flag so they are never compared against items
+    that do have a value. Without this, Python 3 raises a ``TypeError`` when
+    the missing-value default (an ``int``) is compared against present string
+    or date values, e.g. ``'a' < 0``.
+
+    Empty items always sort to the end regardless of ``sort_dir`` (the
+    ``reverse`` flag is folded into the leading group flag), while present
+    values are still cast via ``_type`` and ordered among themselves exactly
+    as before.
+
+    Args:
+        sort_key (str): Item attribute to sort on.
+        _type (str): Optional value type to cast present values to (one of
+            `riko.cast.CAST_SWITCH`).
+        reverse (bool): Whether the surrounding ``sorted`` call reverses the
+            order. Used so empty items stay last in both directions.
+
+    Returns:
+        callable: A key function suitable for ``sorted(..., key=...)``.
+    """
+    getter = itemgetter(sort_key, _type=_type)
+    # Empty items should land last. ``sorted`` with reverse=True flips the
+    # comparison, so flip the empty flag too to keep them at the end.
+    empty_flag = 0 if reverse else 1
+    present_flag = 1 - empty_flag
+
+    def keyfunc(item):
+        value = item.get(sort_key, _MISSING)
+
+        if value is _MISSING or value is None:
+            # The placeholder is only ever compared with other placeholders
+            # (all equal), so its type never triggers a cross-type comparison.
+            return (empty_flag, "")
+
+        return (present_flag, getter(item))
+
+    return keyfunc
+
 
 def reducer(stream, rule):
     reverse = rule.sort_dir == "desc"
-    keyfunc = itemgetter(rule.sort_key, _type=rule.type)
+    keyfunc = get_keyfunc(rule.sort_key, _type=rule.type, reverse=reverse)
     return sorted(stream, key=keyfunc, reverse=reverse)
 
 
@@ -211,5 +258,33 @@ def pipe(*args, **kwargs):
         >>> rule = {'sort_key': 'name', 'sort_dir': 'desc'}
         >>> next(pipe(items, conf={'rule': rule}))['name'] == 'sue'
         True
+        >>> # items missing the sort key no longer crash and sort last
+        >>> sparse = [{'rank': 'b'}, {'rank': 'a'}, {'title': 'no rank'}]
+        >>> rule = {'sort_key': 'rank'}
+        >>> [i.get('rank') for i in pipe(sparse, conf={'rule': rule})]
+        ['a', 'b', None]
+        >>> # empty items stay last even when the direction is reversed
+        >>> rule = {'sort_key': 'rank', 'sort_dir': 'desc'}
+        >>> [i.get('rank') for i in pipe(sparse, conf={'rule': rule})]
+        ['b', 'a', None]
+        >>> # a present but None value is treated as empty too
+        >>> nones = [{'rank': 'b'}, {'rank': None}, {'rank': 'a'}]
+        >>> [i.get('rank') for i in pipe(nones, conf={'rule': {'sort_key': 'rank'}})]
+        ['a', 'b', None]
+        >>> # type casting still applies to the present values
+        >>> nums = [{'n': '3'}, {'n': '1'}, {'x': 'na'}, {'n': '2'}]
+        >>> rule = {'sort_key': 'n', 'type': 'int'}
+        >>> [i.get('n') for i in pipe(nums, conf={'rule': rule})]
+        ['1', '2', '3', None]
+        >>> # multi-level sort tolerates a missing key in any level
+        >>> ml = [
+        ...     {'grade': 'b', 'name': 'sue'},
+        ...     {'grade': 'a', 'name': 'tom'},
+        ...     {'grade': 'a'},
+        ...     {'grade': 'a', 'name': 'amy'}]
+        >>> rules = [{'sort_key': 'name'}, {'sort_key': 'grade'}]
+        >>> out = pipe(ml, conf={'rule': rules})
+        >>> [(i.get('grade'), i.get('name')) for i in out]
+        [('a', 'amy'), ('a', 'tom'), ('a', None), ('b', 'sue')]
     """
     return parser(*args, **kwargs)
