@@ -46,6 +46,11 @@ def process(
     if not results:
         raise RuntimeError(f"The result list is empty")
 
+    # Remember the original input paths: the variables below are reassigned to
+    # numpy arrays once the audio is loaded, but filename templates need the
+    # original target/reference paths to derive output names.
+    target_path, reference_path = target, reference
+
     # Get a temporary folder for converting mp3's
     temp_folder = config.temp_folder if config.temp_folder else get_temp_folder(results)
 
@@ -102,7 +107,7 @@ def process(
             else:
                 correct_result = result_no_limiter
         save(
-            required_result.file,
+            required_result.resolve_file(target_path, reference_path),
             correct_result,
             config.internal_sample_rate,
             required_result.subtype,
@@ -115,7 +120,19 @@ def process(
             for item in [result, result_no_limiter, result_no_limiter_normalized]
             if item is not None
         )
-        create_preview(target, result, config, preview_target, preview_result)
+        create_preview(
+            target,
+            result,
+            config,
+            preview_target,
+            preview_result,
+            preview_target.resolve_file(target_path, reference_path)
+            if preview_target
+            else None,
+            preview_result.resolve_file(target_path, reference_path)
+            if preview_result
+            else None,
+        )
 
     debug_line()
     info(Code.INFO_COMPLETED)

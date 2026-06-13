@@ -26,8 +26,13 @@ from datetime import timedelta
 
 
 def get_temp_folder(results: list) -> str:
-    first_result_file = results[0].file
-    return os.path.dirname(os.path.abspath(first_result_file))
+    first_result = results[0]
+    location = (
+        first_result.file
+        if first_result.file is not None
+        else first_result.filename_template
+    )
+    return os.path.dirname(os.path.abspath(location))
 
 
 def random_str(size: int = 16) -> str:

@@ -33,6 +33,8 @@ def create_preview(
     config: Config,
     preview_target: Result,
     preview_result: Result,
+    preview_target_file: str = None,
+    preview_result_file: str = None,
 ) -> None:
     debug_line()
     info(Code.INFO_MAKING_PREVIEWS)
@@ -77,7 +79,7 @@ def create_preview(
 
     if preview_target:
         save(
-            preview_target.file,
+            preview_target_file or preview_target.file,
             target_piece,
             config.internal_sample_rate,
             preview_target.subtype,
@@ -86,7 +88,7 @@ def create_preview(
 
     if preview_result:
         save(
-            preview_result.file,
+            preview_result_file or preview_result.file,
             result_piece,
             config.internal_sample_rate,
             preview_result.subtype,
