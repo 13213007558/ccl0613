@@ -136,10 +136,22 @@ test_logstash(){
         run_usage ./check_logstash_pipeline.py -v --pipeline "$pipeline" --dead-letter-queue-enabled $logstash_5
 
         run_usage ./check_logstash_pipeline.py -v --pipeline "nonexistent_pipeline" $logstash_5
+
+        # multi-pipeline not supported in Logstash 5
+        run_usage ./check_logstash_pipeline.py -v --pipeline "main,other" $logstash_5
     else
         run_fail 1 ./check_logstash_pipeline.py -v --pipeline "$pipeline" --dead-letter-queue-enabled
 
         run_fail 2 ./check_logstash_pipeline.py -v --pipeline "nonexistent_pipeline"
+
+        # multi-pipeline checks (Logstash 6+)
+        run ./check_logstash_pipeline.py -v --pipeline "main,.monitoring-logstash"
+
+        run_fail 2 ./check_logstash_pipeline.py -v --pipeline "main,nonexistent_pipeline"
+
+        run_fail 2 ./check_logstash_pipeline.py -v --pipeline "nonexistent1,nonexistent2"
+
+        run ./check_logstash_pipeline.py -v --pipeline "main,.monitoring-logstash" --dead-letter-queue-enabled
     fi
 
     run_conn_refused ./check_logstash_pipeline.py -v
