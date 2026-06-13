@@ -207,6 +207,25 @@ class Protocol:
     def get_state_display_subtitle(self) -> bool:
         return True
 
+    def get_media_info(self) -> dict:
+        """Return a dict describing the current media metadata.
+
+        Keys: title, artist, album, album_art_uri, media_class, mime_type,
+        duration, transport_state, url.
+        Subclasses may override to provide richer information.
+        """
+        return {
+            'title': self.get_state_title(),
+            'artist': '',
+            'album': '',
+            'album_art_uri': '',
+            'media_class': '',
+            'mime_type': '',
+            'duration': self.get_state_duration(),
+            'transport_state': self.get_state_transport_state(),
+            'url': self.get_state_url(),
+        }
+
 
 class ObserveClient:
     def __init__(self, service, url, timeout=1800):
@@ -351,6 +370,11 @@ class Service:
 
 class DLNAProtocol(Protocol):
 
+    # DIDL-Lite namespace URIs used for metadata extraction
+    DIDL_NS_UPNP = 'urn:schemas-upnp-org:metadata-1-0/upnp/'
+    DIDL_NS_DC = 'http://purl.org/dc/elements/1.1/'
+    DIDL_NS_DIDL = 'urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/'
+
     def __init__(self):
         super(DLNAProtocol, self).__init__()
         self.running = False
@@ -361,6 +385,15 @@ class DLNAProtocol(Protocol):
         self.state_queue = Queue()  # states needed be send to subscribe devices
         self.removed_device_queue = Queue()  # devices needed be removed
         self.append_device_queue = Queue()  # devices needed be added
+        self.media_info = {
+            'title': '',
+            'artist': '',
+            'album': '',
+            'album_art_uri': '',
+            'media_class': '',
+            'mime_type': '',
+            'duration': '',
+        }
         self.init_services()  # create services handle function from xml file
         self.init_state()  # set default value
 
@@ -679,6 +712,93 @@ class DLNAProtocol(Protocol):
         self.renderer.set_media_mute(mute)
         return {}
 
+    def _find_didl_text(self, meta, nsmap, tag_ns, tag_local):
+        """Find text content of a DIDL-Lite element by namespace and local name.
+
+        DIDL-Lite clients may use arbitrary namespace prefixes, so we resolve
+        the actual namespace URI from the element's nsmap.
+        """
+        # nsmap may contain the URI directly, e.g. {'upnp': 'urn:...'}
+        for prefix, uri in nsmap.items():
+            if uri == tag_ns:
+                node = meta.find('.//{{{}}}{}'.format(uri, tag_local))
+                if node is not None and node.text:
+                    return node.text.strip()
+        return ''
+
+    def _parse_didl_metadata(self, meta):
+        """Extract common media metadata fields from a parsed DIDL-Lite element.
+
+        Returns a dict with title, artist, album, album_art_uri, media_class,
+        mime_type and duration.  Missing fields are left as empty strings so
+        the caller can decide how to display them.
+        """
+        nsmap = meta.nsmap
+
+        # Resolve the dc namespace from the element (clients use varying prefixes)
+        dc_ns = ''
+        upnp_ns = ''
+        didl_ns = ''
+        for _prefix, uri in nsmap.items():
+            if 'purl.org/dc' in uri:
+                dc_ns = uri
+            elif 'upnp-org:metadata' in uri and '/upnp/' in uri:
+                upnp_ns = uri
+            elif 'upnp-org:metadata' in uri and '/DIDL-Lite/' in uri:
+                didl_ns = uri
+
+        def _text(ns, local):
+            if not ns:
+                return ''
+            node = meta.find('.//{{{}}}{}'.format(ns, local))
+            if node is not None and node.text:
+                return node.text.strip()
+            return ''
+
+        title = _text(dc_ns, 'title')
+        artist = _text(dc_ns, 'creator')
+        album = _text(upnp_ns, 'album')
+        media_class = _text(upnp_ns, 'class')
+
+        # albumArtURI may live under upnp namespace or as a plain element
+        album_art_uri = _text(upnp_ns, 'albumArtURI')
+        if not album_art_uri:
+            # Some clients put it without namespace
+            art_node = meta.find('.//albumArtURI')
+            if art_node is not None and art_node.text:
+                album_art_uri = art_node.text.strip()
+        # Some clients embed albumArtURI as an attribute on <upnp:albumArtURI>
+        if not album_art_uri:
+            art_node = meta.find('.//{{{}}}albumArtURI'.format(upnp_ns)) if upnp_ns else None
+            if art_node is not None:
+                album_art_uri = art_node.get('dlna:profileID', '') or art_node.text or ''
+                album_art_uri = album_art_uri.strip() if album_art_uri else ''
+
+        # MIME type: usually in <res@protocolInfo> as "http-get:*:video/mp4:..."
+        mime_type = ''
+        res_node = meta.find('.//{{{}}}res'.format(didl_ns)) if didl_ns else meta.find('.//res')
+        if res_node is not None:
+            protocol_info = res_node.get('protocolInfo', '')
+            if protocol_info:
+                # Format: "protocol:network:contentFormat:flags"
+                parts = protocol_info.split(':')
+                if len(parts) >= 3:
+                    mime_type = parts[2].strip()
+            # Duration is sometimes in res@duration
+            dur = res_node.get('duration', '')
+        else:
+            dur = ''
+
+        return {
+            'title': title,
+            'artist': artist,
+            'album': album,
+            'album_art_uri': album_art_uri,
+            'media_class': media_class,
+            'mime_type': mime_type,
+            'duration': dur,
+        }
+
     def AVTransport_SetAVTransportURI(self, data):
         uri = data['CurrentURI'].value
         logger.info(uri)
@@ -687,9 +807,15 @@ class DLNAProtocol(Protocol):
         title = Setting.get_friendly_name()
         try:
             meta = etree.fromstring(data['CurrentURIMetaData'].value.encode())
-            title_xml = meta.find('.//{{{}}}title'.format(meta.nsmap['dc']))
-            if title_xml is not None and title_xml.text is not None:
-                title = title_xml.text
+            parsed = self._parse_didl_metadata(meta)
+            if parsed['title']:
+                title = parsed['title']
+            # Merge parsed fields into self.media_info, keeping existing values
+            # for any field the client did not supply.
+            for key, value in parsed.items():
+                self.media_info[key] = value
+            # Make sure the title we ended up with is reflected in media_info
+            self.media_info['title'] = title
             metadata = etree.tostring(meta, encoding="UTF-8", xml_declaration=False)
         except Exception as e:
             logger.error(str(e))
@@ -705,6 +831,8 @@ class DLNAProtocol(Protocol):
         self.set_state('AbsoluteTimePosition', '00:00:00')
         self.set_state('TransportState', 'PAUSED_PLAYBACK')
         self.set_state('TransportStatus', 'OK')
+        # Notify bus listeners that media metadata has been updated
+        cherrypy.engine.publish('renderer_media_info_updated')
         return {}
 
     def AVTransport_Play(self, data):
@@ -863,6 +991,23 @@ class DLNAProtocol(Protocol):
     def get_state_display_subtitle(self) -> bool:
         return bool(self.get_state('DisplayCurrentSubtitle'))
 
+    def get_media_info(self) -> dict:
+        """Return current media metadata parsed from DIDL-Lite.
+
+        The dict is populated by AVTransport_SetAVTransportURI when a new
+        media URI is set by the DLNA client.
+        """
+        info = dict(self.media_info)
+        info.setdefault('title', '')
+        info.setdefault('url', '')
+        info['url'] = self.get_state_url()
+        info['transport_state'] = self.get_state_transport_state()
+        info.setdefault('position', '')
+        info['position'] = self.get_state_position()
+        info.setdefault('duration', '')
+        info['duration'] = info.get('duration') or self.get_state_duration()
+        return info
+
 
 @cherrypy.expose
 class Handler:
@@ -921,6 +1066,12 @@ class Handler:
                     'version': Setting.version,
                     'plugins': info
                 }
+            elif query == 'media-info':
+                try:
+                    res = self.protocol.get_media_info()
+                except Exception as e:
+                    logger.error('get_media_info error: {}'.format(e))
+                    res = {'error': str(e)}
             return json.dumps(res, indent=4).encode()
         if param is not None:
             raise cherrypy.HTTPRedirect('/')
