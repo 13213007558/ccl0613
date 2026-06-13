@@ -136,6 +136,16 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
 
             atexit.register(ensure_task_processes_killed)
 
+            # atexit handlers are NOT executed when a process is terminated via SIGTERM (which is
+            # what `Process.terminate()` sends). Since the task processes are children of this
+            # executor process, only the executor can reap them. Install a SIGTERM handler so the
+            # executor still tears down running task processes when it gets terminated (e.g. because
+            # the run stream was closed or the parent process exits).
+            def _handle_sigterm(_signum, _frame):
+                ensure_task_processes_killed()
+                os._exit(143)  # 128 + SIGTERM: exit now, without re-entering Python-level cleanup
+            signal.signal(signal.SIGTERM, _handle_sigterm)
+
             def dequeue() -> pipelines.Node:
                 """
                 Finds the next task in the queue
@@ -370,6 +380,12 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
             # This happens e.g. if the browser window is closed or we reload the page in the middle of a run
             # As we still have open runs, we need to close them as failed.
             run_log.close_open_run_after_error(runlogger.run_id)
+            # Tear down the forked executor so that it (via its SIGTERM handler) kills any still
+            # running task processes instead of leaving them orphaned.
+            try:
+                run_process.terminate()
+            except BaseException:
+                pass
             # Catching GeneratorExit needs to end in a return!
             return
         except:
@@ -398,7 +414,8 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
                 print(f"{repr(e)}", file=sys.stderr)
                 yield e
                 events.notify_configured_event_handlers(e)
-            # try to terminate the run_process which itself will also cleanup in an atexit handler
+            # try to terminate the run_process which itself will also clean up its task processes
+            # via its SIGTERM handler
             try:
                 run_process.terminate()
             except:
@@ -474,7 +491,7 @@ class TaskProcess:
     def start(self):
         self._process.start()
 
-    def terimate(self):
+    def terminate(self):
         self._process.terminate()
 
     def kill(self):
