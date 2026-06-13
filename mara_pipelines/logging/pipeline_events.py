@@ -48,7 +48,7 @@ class RunStarted(PipelineEvent):
         self.is_root_pipeline = is_root_pipeline
         self.node_ids = node_ids or []
 
-        self.user: str = get_user_display_name(interactively_started)
+        self.user: t.Optional[str] = get_user_display_name(interactively_started)
 
 
 class RunFinished(PipelineEvent):

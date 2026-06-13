@@ -5,6 +5,11 @@ from .. import events
 from ..logging import pipeline_events
 
 
+# Shown in place of the user name when a run was started without a resolvable user
+# (e.g. non-interactive runs or environments where the OS user can not be determined).
+UNKNOWN_USER = 'an unknown user'
+
+
 class ChatNotifier(events.EventHandler, abc.ABC):
 
     def __init__(self):
@@ -50,6 +55,18 @@ class ChatNotifier(events.EventHandler, abc.ABC):
                 self.send_run_finished_interactively_message(event)
             # reset the saved outputs
             self.node_output = None
+
+    def collected_output(self, node_path: List[str]) -> Dict[bool, List[events.Event]]:
+        """
+        The output and error output collected for a node so far.
+
+        Returns an empty mapping when nothing was collected for the node, so that
+        callers can always index by ``False`` (output) and ``True`` (error output)
+        without having to guard against missing keys or an uninitialized buffer.
+        """
+        if not self.node_output:
+            return {True: [], False: []}
+        return self.node_output.get(tuple(node_path), {True: [], False: []})
 
     @abc.abstractmethod
     def send_run_started_interactively_message(self, event: pipeline_events.RunStarted):

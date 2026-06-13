@@ -2,7 +2,7 @@ import requests
 from typing import List
 from .. import config
 from ..logging import pipeline_events
-from .notifier import ChatNotifier
+from .notifier import ChatNotifier, UNKNOWN_USER
 
 
 class Teams(ChatNotifier):
@@ -17,11 +17,14 @@ class Teams(ChatNotifier):
         self.token = token
 
     def send_run_started_interactively_message(self, event: pipeline_events.RunStarted):
-        text = ('<font size="4">&#x1F423;</font> ' + event.user
-                + ' manually triggered run of ' +
-                ('pipeline [_' + '/'.join(event.node_path).replace("_", "\\_") + '_]' +
-                 '(' + (config.base_url() + '/' + '/'.join(event.node_path) + ')'
-                        if not event.is_root_pipeline else 'root pipeline')))
+        user = event.user or UNKNOWN_USER
+        path = '/'.join(event.node_path)
+        if event.is_root_pipeline:
+            target = 'root pipeline'
+        else:
+            target = ('pipeline [_' + path.replace('_', '\\_') + '_]('
+                      + config.base_url() + '/' + path + ')')
+        text = '<font size="4">&#x1F423;</font> ' + user + ' manually triggered run of ' + target
         if event.node_ids:
             text += ', nodes ' + ', '.join([f'`{node}`' for node in event.node_ids])
         self._send_message({'text': text})
@@ -36,13 +39,13 @@ class Teams(ChatNotifier):
         text = '<font size="4">&#x1F424;</font> Ooops, a hiccup in [_' + '/'.join(event.node_path).replace("_", "\\_") \
                + '_](' + config.base_url() + '/' + '/'.join(event.node_path) + ')'
 
-        key = tuple(event.node_path)
+        output = self.collected_output(event.node_path)
 
-        if self.node_output[key][False]:
-            text += self._format_output(self.node_output[key][False])
+        if output[False]:
+            text += self._format_output(output[False])
 
-        if self.node_output[key][True]:
-            text += self._format_output(self.node_output[key][True])
+        if output[True]:
+            text += self._format_output(output[True])
 
         # Shortening message to 2000 because Teams does not display message greater than 28 KB.
         # https://docs.microsoft.com/en-us/microsoftteams/limits-specifications-teams#chat

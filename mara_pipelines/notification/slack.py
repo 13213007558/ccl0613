@@ -2,7 +2,7 @@ import requests
 from typing import List
 from .. import config
 from ..logging import pipeline_events
-from ..notification.notifier import ChatNotifier
+from ..notification.notifier import ChatNotifier, UNKNOWN_USER
 
 
 class Slack(ChatNotifier):
@@ -18,7 +18,8 @@ class Slack(ChatNotifier):
         self.token = token
 
     def send_run_started_interactively_message(self, event: pipeline_events.RunStarted):
-        text = (':hatching_chick: *' + event.user
+        user = event.user or UNKNOWN_USER
+        text = (':hatching_chick: *' + user
                 + '* manually triggered run of ' +
                 ('pipeline <' + config.base_url() + '/' + '/'.join(event.node_path) + '|'
                  + '/'.join(event.node_path) + ' >' if not event.is_root_pipeline else 'root pipeline'))
@@ -39,17 +40,17 @@ class Slack(ChatNotifier):
                + ' | ' + path + ' > _'
 
         attachments = []
-        key = tuple(event.node_path)
+        output = self.collected_output(event.node_path)
 
-        if self.node_output[key][False]:
+        if output[False]:
             attachments.append({
-                'text': self._format_output(self.node_output[key][False]),
+                'text': self._format_output(output[False]),
                 'mrkdwn_in': ['text']
             })
 
-        if self.node_output[key][True]:
+        if output[True]:
             attachments.append({
-                'text': self._format_output(self.node_output[key][True]),
+                'text': self._format_output(output[True]),
                 'color': '#eb4d5c',
                 'mrkdwn_in': ['text']
             })
