@@ -14,6 +14,7 @@ import requests
 from lxml import etree
 from queue import Queue
 from enum import Enum
+from collections import deque
 from cherrypy import _cpnative_server
 
 from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR
@@ -54,6 +55,14 @@ class Protocol:
     def reload(self):
         self.stop()
         self.start()
+
+    def get_subscription_status(self):
+        """Default: no event subscriptions to report.
+
+        Overridden by DLNAProtocol. Kept on the base class so the status API
+        works regardless of which protocol is currently active.
+        """
+        return {'count': 0, 'clients': [], 'recently_removed': []}
 
     def methods(self):
         return list(filter(lambda m: m.startswith('set_state_') and callable(getattr(self, m)), dir(self)))
@@ -220,6 +229,15 @@ class ObserveClient:
         self.path = re.findall(r"//[0-9:.]*(.*)$", url)[0]
         print("-----------------------------", self.host)
         self.error = 0
+        # Health tracking for diagnostics only. These do not change the
+        # SUBSCRIBE/UNSUBSCRIBE/NOTIFY behavior, they just record what happened
+        # so the subscription health view can explain why a control point
+        # stops receiving event updates.
+        self.success = 0
+        self.last_attempt_time = 0
+        self.last_success_time = 0
+        self.last_error_time = 0
+        self.last_error = None
 
     def is_timeout(self):
         return int(time.time()) - self.startTime > self.timeout
@@ -263,10 +281,51 @@ class ObserveClient:
         data = etree.tostring(root, encoding="UTF-8")
         logger.debug("Prop Change---------")
         logger.debug(data)
-        conn = http.client.HTTPConnection(self.host, timeout=5)
-        conn.request("NOTIFY", self.path, data, headers)
-        conn.close()
+        self.last_attempt_time = int(time.time())
+        try:
+            conn = http.client.HTTPConnection(self.host, timeout=5)
+            conn.request("NOTIFY", self.path, data, headers)
+            conn.close()
+        except Exception as e:
+            # Record the failure for the health view, then re-raise so the
+            # caller's existing error counting / removal logic still runs.
+            self.last_error = str(e)
+            self.last_error_time = int(time.time())
+            raise
+        self.last_success_time = int(time.time())
+        self.success = self.success + 1
         self.seq = self.seq + 1
+
+    def to_status(self):
+        """Read-only snapshot of this client's event-callback health.
+
+        Used by the subscription health view / API to explain why a control
+        point may not be receiving playback progress updates. Returns only
+        JSON-serializable values and has no side effects.
+        """
+        now = int(time.time())
+        return {
+            'sid': self.sid,
+            'service': self.service,
+            'url': self.url,
+            'host': self.host,
+            'seq': self.seq,
+            'success': self.success,
+            'error': self.error,
+            'subscribed_at': self.startTime,
+            'age': now - self.startTime,
+            'timeout': self.timeout,
+            'expires_in': self.timeout - (now - self.startTime),
+            'is_timeout': self.is_timeout(),
+            'last_attempt_time': self.last_attempt_time,
+            'last_success_time': self.last_success_time,
+            'last_error_time': self.last_error_time,
+            'seconds_since_success':
+                (now - self.last_success_time) if self.last_success_time else None,
+            'seconds_since_error':
+                (now - self.last_error_time) if self.last_error_time else None,
+            'last_error': self.last_error,
+        }
 
 
 class DataType(Enum):
@@ -361,6 +420,10 @@ class DLNAProtocol(Protocol):
         self.state_queue = Queue()  # states needed be send to subscribe devices
         self.removed_device_queue = Queue()  # devices needed be removed
         self.append_device_queue = Queue()  # devices needed be added
+        # Keep the last few removed / expired / errored clients so the health
+        # view can still explain why a control point dropped off. Diagnostics
+        # only; this does not change protocol behavior.
+        self.removed_subscribes_history = deque(maxlen=10)
         self.init_services()  # create services handle function from xml file
         self.init_state()  # set default value
 
@@ -504,6 +567,43 @@ class DLNAProtocol(Protocol):
             return 200
         return 412
 
+    def get_subscription_status(self):
+        """Read-only snapshot of DLNA event subscriptions for diagnostics.
+
+        Returns the currently subscribed control points together with a short
+        history of recently removed ones (timed out, dropped after repeated
+        send failures, or unsubscribed). This is what powers the subscription
+        health view / API and helps answer "why isn't the control point
+        getting playback progress updates". It is read-only and does not touch
+        the SUBSCRIBE/UNSUBSCRIBE/NOTIFY behavior.
+        """
+        # Snapshot the values first; the event thread may add/remove entries.
+        clients = [client.to_status()
+                   for client in list(self.event_subscribes.values())]
+        clients.sort(key=lambda c: (c['service'], c['host']))
+        return {
+            'count': len(clients),
+            'clients': clients,
+            'recently_removed': list(self.removed_subscribes_history),
+        }
+
+    def _record_removed_client(self, client):
+        """Save a snapshot of a removed client for the health view.
+
+        The reason is inferred from the client state at removal time: repeated
+        send failures, subscription timeout, or a normal UNSUBSCRIBE.
+        Diagnostics only; does not affect protocol behavior.
+        """
+        status = client.to_status()
+        if client.error > 10:
+            status['reason'] = 'send_error'
+        elif client.is_timeout():
+            status['reason'] = 'timeout'
+        else:
+            status['reason'] = 'unsubscribed'
+        status['removed_at'] = int(time.time())
+        self.removed_subscribes_history.append(status)
+
     def send_states_to_clients(self, state_change_list):
         """Sending the states in the stateChangeList to the clients which subscribe to them.
         :param state_change_list:
@@ -515,7 +615,9 @@ class DLNAProtocol(Protocol):
         while not self.removed_device_queue.empty():
             sid = self.removed_device_queue.get()
             logger.info("Remove client: {}".format(sid))
-            del self.event_subscribes[sid]
+            client = self.event_subscribes.pop(sid, None)
+            if client is not None:
+                self._record_removed_client(client)
             self.removed_device_queue.task_done()
         # add clients
         while not self.append_device_queue.empty():
@@ -902,6 +1004,7 @@ class Handler:
             res = {
                 'api?query=log': 'get logs of macast',
                 'api?query=settings': 'get settings of macast',
+                'api?query=subscriptions': 'get DLNA event subscription health status',
             }
             if query == 'log':
                 log_path = os.path.join(SETTING_DIR, 'macast.log')
@@ -914,6 +1017,8 @@ class Handler:
                 res = {"logs": data}
             elif query == 'launch-param':
                 res = Setting.setting
+            elif query == 'subscriptions':
+                res = self.protocol.get_subscription_status()
             elif query == 'plugin-info':
                 info = cherrypy_publish('get_plugin_info', [])
                 res = {

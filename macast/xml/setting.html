@@ -58,6 +58,79 @@
             <br/>
             <span v-html="macast_log"></span>
         </el-tab-pane>
+        <el-tab-pane label="Subscriptions" name="5">
+            <div class="macast-sub-toolbar">
+                <el-button size="small" icon="el-icon-refresh" :loading="sub_loading"
+                           v-on:click="get_subscriptions">Refresh
+                </el-button>
+                <span class="macast-sub-auto">
+                    <span>Auto refresh</span>
+                    <el-switch v-model="sub_auto" v-on:change="toggle_sub_auto"></el-switch>
+                </span>
+                <span class="macast-sub-count">Active subscribers: {{ subscriptions.count }}</span>
+            </div>
+
+            <p class="macast-sub-hint">
+                Each row is a DLNA control point that subscribed to receive event updates
+                (such as playback progress). If a control point shows no progress, check
+                whether it appears here, whether "Last OK" keeps advancing, and the error detail.
+            </p>
+
+            <p v-if="subscriptions.count === 0" class="macast-sub-empty">
+                No active event subscriptions. The control point may not have sent a SUBSCRIBE
+                request, or its event callback address may be unreachable from Macast.
+            </p>
+
+            <el-table v-if="subscriptions.count > 0" :data="subscriptions.clients"
+                      size="small" border style="width: 100%">
+                <el-table-column prop="service" label="Service" width="150"></el-table-column>
+                <el-table-column prop="host" label="Client" width="160"></el-table-column>
+                <el-table-column prop="seq" label="Events" width="80"></el-table-column>
+                <el-table-column prop="success" label="OK" width="70"></el-table-column>
+                <el-table-column label="Errors" width="80">
+                    <template slot-scope="s">
+                        <el-tag v-if="s.row.error > 0" type="danger" size="mini">{{ s.row.error }}</el-tag>
+                        <span v-else>0</span>
+                    </template>
+                </el-table-column>
+                <el-table-column label="Last OK" width="110">
+                    <template slot-scope="s">{{ fmt_ago(s.row.seconds_since_success) }}</template>
+                </el-table-column>
+                <el-table-column label="Last error" width="110">
+                    <template slot-scope="s">{{ fmt_ago(s.row.seconds_since_error) }}</template>
+                </el-table-column>
+                <el-table-column label="Expires in" width="110">
+                    <template slot-scope="s">{{ fmt_secs(s.row.expires_in) }}</template>
+                </el-table-column>
+                <el-table-column label="Error detail">
+                    <template slot-scope="s">
+                        <span class="macast-sub-err">{{ s.row.last_error || '—' }}</span>
+                    </template>
+                </el-table-column>
+            </el-table>
+
+            <div v-if="subscriptions.recently_removed && subscriptions.recently_removed.length > 0">
+                <h3>Recently removed</h3>
+                <el-table :data="subscriptions.recently_removed" size="small" border style="width: 100%">
+                    <el-table-column prop="service" label="Service" width="150"></el-table-column>
+                    <el-table-column prop="host" label="Client" width="160"></el-table-column>
+                    <el-table-column label="Reason" width="130">
+                        <template slot-scope="s">
+                            <el-tag :type="reason_tag(s.row.reason)" size="mini">{{ s.row.reason }}</el-tag>
+                        </template>
+                    </el-table-column>
+                    <el-table-column prop="error" label="Errors" width="80"></el-table-column>
+                    <el-table-column label="Removed" width="120">
+                        <template slot-scope="s">{{ fmt_ago_epoch(s.row.removed_at) }}</template>
+                    </el-table-column>
+                    <el-table-column label="Error detail">
+                        <template slot-scope="s">
+                            <span class="macast-sub-err">{{ s.row.last_error || '—' }}</span>
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </div>
+        </el-tab-pane>
         <el-tab-pane label="Help" name="4">
 
             <h1>FAQ</h1>
@@ -308,7 +381,13 @@
             DLNA_FriendlyName: "",
 
             //log
-            macast_log: ''
+            macast_log: '',
+
+            //subscriptions
+            subscriptions: {count: 0, clients: [], recently_removed: []},
+            sub_loading: false,
+            sub_auto: false,
+            sub_refresh_id: 0
 
         },
         mounted() {
@@ -355,11 +434,64 @@
                     this.$message.error('Error connecting to Macast');
                 });
             },
+            async get_subscriptions() {
+                this.sub_loading = true;
+                let url = '/api?query=subscriptions';
+                return this.$http.get(url).then(res => {
+                    this.subscriptions = res.data;
+                    this.sub_loading = false;
+                    return true;
+                }).catch(err => {
+                    console.log(err);
+                    this.sub_loading = false;
+                    this.$message.error('Error connecting to Macast');
+                    return false;
+                });
+            },
+            toggle_sub_auto(val) {
+                this.clear_sub_auto();
+                if (val) {
+                    this.sub_refresh_id = setInterval(() => {
+                        this.get_subscriptions();
+                    }, 2000);
+                }
+            },
+            clear_sub_auto() {
+                if (this.sub_refresh_id) {
+                    clearInterval(this.sub_refresh_id);
+                    this.sub_refresh_id = 0;
+                }
+            },
+            fmt_secs(v) {
+                if (v === null || v === undefined) return '—';
+                if (v < 0) v = 0;
+                if (v < 60) return `${v}s`;
+                if (v < 3600) return `${Math.floor(v / 60)}m ${v % 60}s`;
+                return `${Math.floor(v / 3600)}h ${Math.floor((v % 3600) / 60)}m`;
+            },
+            fmt_ago(v) {
+                if (v === null || v === undefined) return 'never';
+                return this.fmt_secs(v) + ' ago';
+            },
+            fmt_ago_epoch(epoch) {
+                if (!epoch) return '—';
+                let v = Math.floor(Date.now() / 1000) - epoch;
+                return this.fmt_secs(v) + ' ago';
+            },
+            reason_tag(reason) {
+                if (reason === 'send_error') return 'danger';
+                if (reason === 'timeout') return 'warning';
+                return 'info';
+            },
             async handleSelect(tab, event) {
                 this.switch_page(tab.name)
             },
             async switch_page(page_name) {
                 console.log('switch page:', page_name)
+                if (page_name !== '5') {
+                    this.sub_auto = false;
+                    this.clear_sub_auto();
+                }
                 switch (page_name) {
                     case '1':
                         this.load_local_plugin();
@@ -378,6 +510,10 @@
                         break;
                     case '4':
                         this.set_history(page_name);
+                        break;
+                    case '5':
+                        this.set_history(page_name);
+                        this.get_subscriptions();
                         break;
                 }
             },
@@ -654,6 +790,36 @@
     }
 
     /*plugin style end*/
+
+    /*subscription style*/
+    .macast-sub-toolbar {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 12px;
+    }
+
+    .macast-sub-auto {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .macast-sub-count {
+        color: #909399;
+    }
+
+    .macast-sub-hint,
+    .macast-sub-empty {
+        color: #909399;
+    }
+
+    .macast-sub-err {
+        word-break: break-all;
+        color: #f56c6c;
+    }
+
+    /*subscription style end*/
 
 
 </style>
