@@ -195,11 +195,27 @@ def get_style_guide(**kwargs: Any) -> StyleGuide:
 
     :param \*\*kwargs:
         Keyword arguments that provide some options for the StyleGuide.
+        The special keyword ``config`` can be used to specify an explicit
+        config file path (equivalent to ``--config``).  Likewise,
+        ``append_config`` accepts a list of extra config file paths
+        (equivalent to ``--append-config``), and ``isolated`` (a boolean)
+        disables config file loading entirely (equivalent to ``--isolated``).
+        These three keywords are consumed before the remaining kwargs are
+        applied as option overrides, so they can be freely combined with
+        any other options.
     :returns:
         An initialized StyleGuide
     """
+    # Extract config-loading keywords before the generic kwargs overlay,
+    # because they must be passed *into* parse_args rather than applied
+    # after the fact (the config file has already been loaded by then).
+    parse_kwargs: dict[str, Any] = {}
+    for key in ("config", "append_config", "isolated"):
+        if key in kwargs:
+            parse_kwargs[key] = kwargs.pop(key)
+
     application = app.Application()
-    application.plugins, application.options = parse_args([])
+    application.plugins, application.options = parse_args([], **parse_kwargs)
     # We basically want application.initialize to be called but with these
     # options set instead before we make our formatter, notifier, internal
     # style guide and file checker manager.

@@ -1,6 +1,7 @@
 """Tests for Flake8's legacy API."""
 from __future__ import annotations
 
+import textwrap
 from unittest import mock
 
 import pytest
@@ -110,3 +111,78 @@ def test_report_get_statistics():
     report = api.Report(app)
     assert report.get_statistics("E") == []
     stats.statistics_for.assert_called_once_with("E")
+
+
+def test_get_style_guide_with_config(tmp_path):
+    """Verify that an explicit config file is loaded via the config kwarg."""
+    cfg_file = tmp_path / ".flake8"
+    cfg_file.write_text(
+        textwrap.dedent("""\
+            [flake8]
+            max-line-length = 120
+        """),
+    )
+
+    style_guide = api.get_style_guide(config=str(cfg_file))
+    assert style_guide.options.max_line_length == 120
+
+
+def test_get_style_guide_config_with_kwargs_override(tmp_path):
+    """Verify that kwargs override values from the explicit config file."""
+    cfg_file = tmp_path / ".flake8"
+    cfg_file.write_text(
+        textwrap.dedent("""\
+            [flake8]
+            max-line-length = 120
+        """),
+    )
+
+    style_guide = api.get_style_guide(
+        config=str(cfg_file),
+        max_line_length=80,
+    )
+    assert style_guide.options.max_line_length == 80
+
+
+def test_get_style_guide_isolated(tmp_path):
+    """Verify that isolated=True ignores config files."""
+    cfg_file = tmp_path / ".flake8"
+    cfg_file.write_text(
+        textwrap.dedent("""\
+            [flake8]
+            max-line-length = 120
+        """),
+    )
+
+    # Even though we point at a config, isolated=True should suppress it.
+    style_guide = api.get_style_guide(
+        config=str(cfg_file),
+        isolated=True,
+    )
+    # Falls back to the default (79), not 120 from the config file.
+    assert style_guide.options.max_line_length == 79
+
+
+def test_get_style_guide_append_config(tmp_path):
+    """Verify that append_config layers on top of the primary config."""
+    primary = tmp_path / "primary.cfg"
+    primary.write_text(
+        textwrap.dedent("""\
+            [flake8]
+            max-line-length = 100
+        """),
+    )
+    extra = tmp_path / "extra.cfg"
+    extra.write_text(
+        textwrap.dedent("""\
+            [flake8]
+            max-line-length = 132
+        """),
+    )
+
+    style_guide = api.get_style_guide(
+        config=str(primary),
+        append_config=[str(extra)],
+    )
+    assert style_guide.options.max_line_length == 132
+

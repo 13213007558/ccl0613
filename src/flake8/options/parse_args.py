@@ -7,13 +7,17 @@ from collections.abc import Sequence
 import flake8
 from flake8.main import options
 from flake8.options import aggregator
-from flake8.options import config
+from flake8.options import config as config_mod
 from flake8.options import manager
 from flake8.plugins import finder
 
 
 def parse_args(
     argv: Sequence[str],
+    *,
+    config: str | None = None,
+    append_config: list[str] | None = None,
+    isolated: bool | None = None,
 ) -> tuple[finder.Plugins, argparse.Namespace]:
     """Procedure for parsing args, config, loading plugins."""
     prelim_parser = options.stage1_arg_parser()
@@ -26,7 +30,15 @@ def parse_args(
 
     flake8.configure_logging(args0.verbose, args0.output_file)
 
-    cfg, cfg_dir = config.load_config(
+    # Explicit keyword arguments take precedence over CLI flags.
+    if config is not None:
+        args0.config = config
+    if append_config is not None:
+        args0.append_config = append_config
+    if isolated is not None:
+        args0.isolated = isolated
+
+    cfg, cfg_dir = config_mod.load_config(
         config=args0.config,
         extra=args0.append_config,
         isolated=args0.isolated,
