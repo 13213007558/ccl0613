@@ -198,6 +198,54 @@ class PackerValidator(RenderedFilesValidator):
         return result
 
 
+class BashValidator(RenderedFilesValidator):
+    """Validate Bash scripts with syntax checking (bash -n)."""
+
+    validator_name = "bash -n"
+    unavailable_message = "Required command is unavailable: bash"
+
+    def is_available(self) -> bool:
+        if self._available is None:
+            self._available = self.command_available("bash")
+        return self._available
+
+    def validate_directory(self, workdir: Path) -> KindValidationResult:
+        result = KindValidationResult(validator=self.validator_name)
+        scripts = self._find_bash_scripts(workdir)
+        if not scripts:
+            result.skipped = True
+            result.warnings.append("No Bash scripts found")
+            return result
+
+        for script in scripts:
+            process = self.run_command(
+                ["bash", "-n", str(script.relative_to(workdir))],
+                workdir,
+            )
+            failure = self.failure_from_process(process, str(script.relative_to(workdir)))
+            if failure is not None:
+                result.failures.append(failure)
+        return result
+
+    @staticmethod
+    def _find_bash_scripts(workdir: Path) -> list[Path]:
+        scripts: list[Path] = []
+        for path in sorted(workdir.rglob("*")):
+            if not path.is_file():
+                continue
+            if path.suffix.lower() == ".sh" or BashValidator._has_bash_shebang(path):
+                scripts.append(path)
+        return scripts
+
+    @staticmethod
+    def _has_bash_shebang(path: Path) -> bool:
+        try:
+            first_line = path.read_text(encoding="utf-8").split("\n", 1)[0]
+        except (OSError, UnicodeDecodeError):
+            return False
+        return first_line.startswith("#!") and "bash" in first_line
+
+
 class AnsibleValidator(RenderedFilesValidator):
     """Validate Ansible playbooks with syntax-check."""
 
