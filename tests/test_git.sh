@@ -205,6 +205,48 @@ run ./check_git_checkout_up_to_date.py -d "$GIT_TMP2"
 
 
 
+# ============================================================================ #
+echo "Testing check_git_uncommitted_changes.py --exclude ignore patterns for build artifacts:"
+
+echo "creating build artifacts (.pyc, dist/, .cache/) in the checkout:"
+mkdir -p "$GIT_TMP/dist" "$GIT_TMP/.cache"
+touch "$GIT_TMP/app.pyc" "$GIT_TMP/dist/bundle.js" "$GIT_TMP/.cache/blob"
+hr
+
+echo "without --exclude the build artifacts trigger CRITICAL:"
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP"
+
+echo "excluding all build artifacts results in OK:"
+run ./check_git_uncommitted_changes.py -d "$GIT_TMP" -e '\.pyc$' -e 'dist/' -e '\.cache/'
+
+echo "perfdata reports zero untracked files when all artifacts are excluded:"
+run_grep 'untracked_files=0;0;0' ./check_git_uncommitted_changes.py -d "$GIT_TMP" -e '\.pyc$' -e 'dist/' -e '\.cache/'
+
+echo "a real untracked code change still alerts even with --exclude patterns:"
+touch "$GIT_TMP/real_code.py"
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP" -e '\.pyc$' -e 'dist/' -e '\.cache/'
+
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP" -e '\.pyc$' -e 'dist/' -e '\.cache/' -v
+
+echo "excluding the real file too results in OK:"
+run ./check_git_uncommitted_changes.py -d "$GIT_TMP" -e '\.pyc$' -e 'dist/' -e '\.cache/' -e 'real_code\.py'
+rm -f "$GIT_TMP/real_code.py"
+
+echo "modifying a tracked file is also excludable and must not false-alarm as staged changes:"
+echo build-generated >> "$GIT_TMP/$gitfile"
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP"
+
+run ./check_git_uncommitted_changes.py -d "$GIT_TMP" -e "$gitfile"
+pushd "$GIT_TMP"
+git checkout -- "$gitfile"
+popd
+
+echo "cleaning up build artifacts:"
+rm -fr "$GIT_TMP/dist" "$GIT_TMP/.cache" "$GIT_TMP/app.pyc"
+hr
+
+# ============================================================================ #
+
 rm -fr "$GIT_TMP" "$GIT_TMP2"
 trap '' EXIT
 

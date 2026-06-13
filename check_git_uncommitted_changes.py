@@ -28,6 +28,11 @@ Checks:
 - if neither of the above are detected
   - then checks for staged but uncommitted changes to catch this final edge condition
 
+Use --exclude (which may be given more than once) to ignore file paths matching a
+case-insensitive regex - for example generated build artifacts such as compiled files or
+build/cache directories left behind on deployment servers. Real code changes outside those
+patterns are still reported
+
 Requires the 'git' command in the $PATH, otherwise you can set the path to the git
 executable using the environment variable GIT_PYTHON_GIT_EXECUTABLE
 
@@ -42,6 +47,7 @@ from __future__ import print_function
 #from __future__ import unicode_literals
 
 import os
+import re
 import sys
 import traceback
 import git
@@ -50,14 +56,14 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import CriticalError, validate_directory, plural
+    from harisekhon.utils import CriticalError, validate_directory, validate_regex, plural
     from harisekhon import NagiosPlugin
 except ImportError:
     print(traceback.format_exc(), end='')
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.1.1'
+__version__ = '0.2.0'
 
 
 class CheckGitUncommittedChanges(NagiosPlugin):
@@ -68,25 +74,38 @@ class CheckGitUncommittedChanges(NagiosPlugin):
         # Python 3.x
         # super().__init__()
         self.msg = 'CheckGitUncommittedChanges msg not defined'
+        self.excludes = []
         self.ok()
 
     def add_options(self):
         self.add_opt('-d', '--directory', action='store', help='Path to git checkout directory')
+        self.add_opt('-e', '--exclude', metavar='regex', action='append',
+                     help='Exclude file paths matching this case-insensitive regex from the check. ' +
+                          'May be specified multiple times to ignore generated build artifacts such ' +
+                          "as compiled files or build/cache directories (e.g. -e '\\.pyc$' -e 'dist/' " +
+                          "-e '\\.cache/'). Real code changes outside these patterns are still reported")
 
     def run(self):
         self.no_args()
         directory = self.get_opt('directory')
         validate_directory(directory)
         directory = os.path.abspath(directory)
+        self.excludes = []
+        for regex in self.get_opt('exclude') or []:
+            validate_regex(regex, 'exclude')
+            self.excludes.append(re.compile(regex, re.I))
         try:
             repo = git.Repo(directory)
         except git.InvalidGitRepositoryError as _:
             raise CriticalError("directory '{}' does not contain a valid Git repository!".format(directory))
         try:
             untracked_files = repo.untracked_files
-            num_untracked_files = len(untracked_files)
             changed_files = [item.a_path for item in repo.index.diff(None)]
             changed_files = [filename for filename in changed_files if filename not in untracked_files]
+            if self.excludes:
+                untracked_files = [filename for filename in untracked_files if not self.is_excluded(filename)]
+                changed_files = [filename for filename in changed_files if not self.is_excluded(filename)]
+            num_untracked_files = len(untracked_files)
             num_changed_files = len(changed_files)
         except git.InvalidGitRepositoryError as _:
             raise CriticalError(_)
@@ -104,11 +123,29 @@ class CheckGitUncommittedChanges(NagiosPlugin):
                 if untracked_files:
                     self.msg += ' (untracked files: {})'.format(', '.join(untracked_files))
         elif repo.is_dirty():
-            self.msg += ', uncommitted staged changes detected!'
-            self.critical()
-            uncommitted_staged_changes = 1
+            if not self.excludes or self.has_staged_changes(repo):
+                self.msg += ', uncommitted staged changes detected!'
+                self.critical()
+                uncommitted_staged_changes = 1
         self.msg += ' | changed_files={};0;0 untracked_files={};0;0'.format(num_changed_files, num_untracked_files)
         self.msg += ' uncommitted_staged_changes={};0;0'.format(uncommitted_staged_changes)
+
+    def is_excluded(self, path):
+        for regex in self.excludes:
+            if regex.search(path):
+                return True
+        return False
+
+    def has_staged_changes(self, repo):
+        staged_files = [filename for filename in self.get_staged_files(repo) if not self.is_excluded(filename)]
+        return bool(staged_files)
+
+    @staticmethod
+    def get_staged_files(repo):
+        if repo.head.is_valid():
+            return [item.a_path or item.b_path for item in repo.index.diff(repo.head.commit)]
+        # no commits yet - every indexed file is a staged addition
+        return [path for path, _stage in repo.index.entries]
 
 
 if __name__ == '__main__':
