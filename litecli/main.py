@@ -44,22 +44,9 @@ from .packages.filepaths import dir_path_exists
 from .packages.prompt_utils import confirm, confirm_destructive_query
 from .packages.special.main import NO_QUERY
 from .sqlcompleter import SQLCompleter
-from .sqlexecute import SQLExecute
+from .sqlexecute import OperationalError, SQLExecute, sqlite3
 
-
-def _load_sqlite3() -> Any:
-    try:
-        import sqlean
-    except ImportError:
-        import sqlite3
-
-        return sqlite3
-    return sqlean
-
-
-_sqlite3 = _load_sqlite3()
-OperationalError = _sqlite3.OperationalError
-sqlite_version = _sqlite3.sqlite_version
+sqlite_version = sqlite3.sqlite_version
 
 # Query tuples are used for maintaining history
 Query = namedtuple("Query", ["query", "successful", "mutating"])

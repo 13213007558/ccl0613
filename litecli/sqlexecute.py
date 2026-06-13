@@ -8,20 +8,44 @@ from urllib.parse import urlparse
 
 import sqlparse
 
-try:
-    import sqlean as _sqlite3
-
-    _sqlite3.extensions.enable_all()
-except ImportError:
-    import sqlite3 as _sqlite3
-
 from litecli.packages import special
 from litecli.packages.special.utils import check_if_sqlitedotcommand
 
-sqlite3 = cast(Any, _sqlite3)
-OperationalError = sqlite3.OperationalError
-
 _logger = logging.getLogger(__name__)
+
+
+def _load_sqlite3() -> Any:
+    """Return a sqlite3-compatible module, preferring ``sqlean``.
+
+    ``sqlean`` is a drop-in replacement for ``sqlite3`` that bundles a number of
+    useful extensions. On some platforms it imports successfully but enabling its
+    extensions fails because of binary or shared-library issues. In that case --
+    and when ``sqlean`` is not installed at all -- fall back to the standard
+    library ``sqlite3`` so that LiteCli can still start.
+    """
+    try:
+        import sqlean
+    except ImportError:
+        import sqlite3
+
+        return sqlite3
+
+    try:
+        sqlean.extensions.enable_all()
+    except Exception:
+        import sqlite3
+
+        _logger.warning(
+            "Could not enable sqlean extensions; falling back to the standard library sqlite3. SQLite extensions will be unavailable.",
+            exc_info=True,
+        )
+        return sqlite3
+
+    return sqlean
+
+
+sqlite3 = cast(Any, _load_sqlite3())
+OperationalError = sqlite3.OperationalError
 
 # FIELD_TYPES = decoders.copy()
 # FIELD_TYPES.update({
