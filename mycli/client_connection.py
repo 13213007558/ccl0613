@@ -13,6 +13,7 @@ from pymysql.constants.ER import ACCESS_DENIED_ERROR, HANDSHAKE_ERROR
 
 from mycli.compat import WIN
 from mycli.config import str_to_bool
+from mycli.packages.sanitize import sanitize_message
 from mycli.constants import (
     DEFAULT_CHARSET,
     DEFAULT_HOST,
@@ -288,8 +289,8 @@ class ClientConnectionMixin:
                 except pymysql.OperationalError as e:
                     # These are "Can't open socket" and 2x "Can't connect"
                     if [code for code in (2001, 2002, 2003) if code == e.args[0]]:
-                        self.logger.debug("Database connection failed: %r.", e)
-                        self.logger.error("traceback: %r", traceback.format_exc())
+                        self.logger.debug("Database connection failed: %s.", sanitize_message(repr(e)))
+                        self.logger.error("traceback: %s", sanitize_message(traceback.format_exc()))
                         self.logger.debug("Retrying over TCP/IP")
                         self.echo(f"Failed to connect to local MySQL server through socket '{socket}':")
                         self.echo(str(e), err=True)
@@ -326,8 +327,8 @@ class ClientConnectionMixin:
                     fg='yellow',
                 )
         except Exception as e:  # Connecting to a database could fail.
-            self.logger.debug("Database connection failed: %r.", e)
-            self.logger.error("traceback: %r", traceback.format_exc())
+            self.logger.debug("Database connection failed: %s.", sanitize_message(repr(e)))
+            self.logger.error("traceback: %s", sanitize_message(traceback.format_exc()))
             self.echo(str(e), err=True, fg="red")
             sys.exit(1)
 
@@ -382,6 +383,6 @@ class ClientConnectionMixin:
             self.echo("Any session state was reset.", fg="red")
             return True
         except pymysql.OperationalError as e:
-            self.logger.debug("Reconnect failed. e: %r", e)
+            self.logger.debug("Reconnect failed: %s", sanitize_message(repr(e)))
             self.echo(str(e), err=True, fg="red")
             return False

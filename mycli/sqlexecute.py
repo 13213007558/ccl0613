@@ -17,6 +17,7 @@ from pymysql.cursors import Cursor
 from mycli.constants import ER_MUST_CHANGE_PASSWORD
 from mycli.packages.special import iocommands
 from mycli.packages.special.main import CommandNotFound, execute
+from mycli.packages.sanitize import sanitize_sql
 from mycli.packages.sqlresult import SQLResult
 
 try:
@@ -431,10 +432,10 @@ class SQLExecute:
             assert isinstance(self.conn, Connection)
             cur = self.conn.cursor()
             try:  # Special command
-                _logger.debug("Trying a dbspecial command. sql: %r", sql)
+                _logger.debug("Trying a dbspecial command. sql: %r", sanitize_sql(sql))
                 yield from execute(cur, sql)
             except CommandNotFound:  # Regular SQL
-                _logger.debug("Regular sql statement. sql: %r", sql)
+                _logger.debug("Regular sql statement. sql: %r", sanitize_sql(sql))
                 cur.execute(sql)
                 while True:
                     yield self.get_result(cur)

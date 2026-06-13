@@ -14,6 +14,7 @@ import logging
 import threading
 from typing import TYPE_CHECKING, Any, Iterable
 
+from mycli.packages.sanitize import sanitize_message
 from mycli.sqlexecute import SQLExecute
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -119,7 +120,7 @@ class SchemaPrefetcher:
         try:
             executor = self._make_executor()
         except Exception as e:  # pragma: no cover - defensive
-            _logger.error('schema prefetch could not open connection: %r', e)
+            _logger.error('schema prefetch could not open connection: %s', sanitize_message(repr(e)))
             self._invalidate_app()
             return
         try:
@@ -127,7 +128,7 @@ class SchemaPrefetcher:
                 try:
                     schemas = list(executor.databases())
                 except Exception as e:
-                    _logger.error('failed to list databases for prefetch: %r', e)
+                    _logger.error('failed to list databases for prefetch: %s', sanitize_message(repr(e)))
                     return
             current = self._current_schema()
             existing = set(self.mycli.completer.dbmetadata.get('tables', {}).keys())
@@ -139,7 +140,7 @@ class SchemaPrefetcher:
                     self._prefetch_one(executor, schema)
                     self._loaded.add(schema)
                 except Exception as e:
-                    _logger.error('prefetch failed for schema %r: %r', schema, e)
+                    _logger.error('prefetch failed for schema %r: %s', schema, sanitize_message(repr(e)))
         finally:
             try:
                 executor.close()

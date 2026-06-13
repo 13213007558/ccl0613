@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m pytest test/pytests/test_sanitize.py -v)",
+      "Bash(python3:*)"
+    ]
+  }
+}

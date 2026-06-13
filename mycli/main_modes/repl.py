@@ -55,6 +55,7 @@ from mycli.packages import special
 from mycli.packages.filepaths import dir_path_exists
 from mycli.packages.hybrid_redirection import get_redirect_components, is_redirect_command
 from mycli.packages.interactive_utils import confirm, confirm_destructive_query
+from mycli.packages.sanitize import sanitize_message, sanitize_sql
 from mycli.packages.key_binding_utils import (
     handle_clip_command,
     handle_editor_command,
@@ -619,8 +620,8 @@ def _one_iteration(
                 loaded_message_fn,
             )
         except RuntimeError as e:
-            mycli.logger.error('sql: %r, error: %r', text, e)
-            mycli.logger.error('traceback: %r', traceback.format_exc())
+            mycli.logger.error('sql: %r, error: %r', sanitize_sql(text), sanitize_message(repr(e)))
+            mycli.logger.error('traceback: %r', sanitize_message(traceback.format_exc()))
             mycli.echo(str(e), err=True, fg='red')
             return
 
@@ -628,8 +629,8 @@ def _one_iteration(
             if handle_clip_command(mycli, text):
                 return
         except RuntimeError as e:
-            mycli.logger.error('sql: %r, error: %r', text, e)
-            mycli.logger.error('traceback: %r', traceback.format_exc())
+            mycli.logger.error('sql: %r, error: %r', sanitize_sql(text), sanitize_message(repr(e)))
+            mycli.logger.error('traceback: %r', sanitize_message(traceback.format_exc()))
             mycli.echo(str(e), err=True, fg='red')
             return
 
@@ -664,8 +665,8 @@ def _one_iteration(
                     _output_results(mycli, state, e.results, start)
                 return
             except RuntimeError as e:
-                mycli.logger.error('sql: %r, error: %r', text, e)
-                mycli.logger.error('traceback: %r', traceback.format_exc())
+                mycli.logger.error('sql: %r, error: %r', sanitize_sql(text), sanitize_message(repr(e)))
+                mycli.logger.error('traceback: %r', sanitize_message(traceback.format_exc()))
                 mycli.echo(str(e), err=True, fg='red')
                 return
 
@@ -679,8 +680,8 @@ def _one_iteration(
         try:
             special.set_redirect(command_part, file_operator_part, file_part)
         except (FileNotFoundError, OSError, RuntimeError) as e:
-            mycli.logger.error('sql: %r, error: %r', text, e)
-            mycli.logger.error('traceback: %r', traceback.format_exc())
+            mycli.logger.error('sql: %r, error: %r', sanitize_sql(text), sanitize_message(repr(e)))
+            mycli.logger.error('traceback: %r', sanitize_message(traceback.format_exc()))
             mycli.echo(str(e), err=True, fg='red')
             return
 
@@ -704,7 +705,7 @@ def _one_iteration(
 
     successful = False
     try:
-        mycli.logger.debug('sql: %r', text)
+        mycli.logger.debug('sql: %r', sanitize_sql(text))
         special.write_tee(mycli.last_prompt_message, nl=False)
         special.write_tee(text)
         mycli.log_query(text)
@@ -733,13 +734,13 @@ def _one_iteration(
                 for kill_result in sqlexecute.run(f'kill {connection_id_to_kill}'):
                     status_str = str(kill_result.status_plain).lower()
                     if status_str.find('ok') > -1:
-                        mycli.logger.debug('cancelled query, connection id: %r, sql: %r', connection_id_to_kill, text)
+                        mycli.logger.debug('cancelled query, connection id: %r, sql: %r', connection_id_to_kill, sanitize_sql(text))
                         mycli.echo(f'Cancelled query id: {connection_id_to_kill}', err=True, fg='blue')
                     else:
                         mycli.logger.debug(
                             'Failed to confirm query cancellation, connection id: %r, sql: %r',
                             connection_id_to_kill,
-                            text,
+                            sanitize_sql(text),
                         )
                         mycli.echo(f'Failed to confirm query cancellation, id: {connection_id_to_kill}', err=True, fg='red')
             except Exception as e2:
@@ -764,12 +765,12 @@ def _one_iteration(
             _one_iteration(mycli, state, text)
             return
         else:
-            mycli.logger.error('sql: %r, error: %r', text, e1)
-            mycli.logger.error('traceback: %r', traceback.format_exc())
+            mycli.logger.error('sql: %r, error: %r', sanitize_sql(text), sanitize_message(repr(e1)))
+            mycli.logger.error('traceback: %r', sanitize_message(traceback.format_exc()))
             mycli.echo(str(e1), err=True, fg='red')
     except Exception as e:
-        mycli.logger.error('sql: %r, error: %r', text, e)
-        mycli.logger.error('traceback: %r', traceback.format_exc())
+        mycli.logger.error('sql: %r, error: %r', sanitize_sql(text), sanitize_message(repr(e)))
+        mycli.logger.error('traceback: %r', sanitize_message(traceback.format_exc()))
         mycli.echo(str(e), err=True, fg='red')
     else:
         if mycli.sandbox_mode and is_password_change(text):
