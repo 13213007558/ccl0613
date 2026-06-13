@@ -70,6 +70,7 @@ from __future__ import print_function
 #from __future__ import unicode_literals
 
 import hashlib
+import json
 import itertools
 import logging
 import os
@@ -100,6 +101,7 @@ class FindDuplicateFiles(CLI):
         # super().__init__()
         self.failed = False
         self.quiet = False
+        self.json = False
         self.timeout_default = 86400
         self.regex = None
         self.re_compiled = None
@@ -138,6 +140,8 @@ class FindDuplicateFiles(CLI):
                      + 'of small files)')
         self.add_opt('-q', '--quiet', action='store_true', default=False,
                      help='Only output file paths with duplicates (for use in shell scripts)')
+        self.add_opt('-j', '--json', action='store_true', default=False,
+                     help='Output duplicates in JSON format (for programmatic consumption in CI/CD pipelines)')
 
     # @override, must use instance method, not static method, in order to match
     def setup(self):  # pylint: disable=no-self-use
@@ -157,6 +161,7 @@ class FindDuplicateFiles(CLI):
         self.compare_by_checksum = self.get_opt('checksum')
         self.regex = self.get_opt('regex')
         self.quiet = self.get_opt('quiet')
+        self.json = self.get_opt('json')
         self.no_short_circuit = self.get_opt('no_short_circuit')
         self.include_dot_dirs = self.get_opt('include_dot_dirs')
         if self.regex:
@@ -217,6 +222,9 @@ class FindDuplicateFiles(CLI):
                 for filepath in sorted(self.dup_filepaths):
                     print(filepath)
                 sys.exit(4)
+            if self.json:
+                print(self._build_json_report())
+                sys.exit(4)
             print('# Duplicates detected!')
             if self.dups_by_name:
                 print('\n# Duplicates by name:\n')
@@ -246,7 +254,10 @@ class FindDuplicateFiles(CLI):
         elif self.failed:
             sys.exit(2)
         else:
-            print('# No Duplicates Found')
+            if self.json:
+                print(json.dumps({"duplicates_found": False}, indent=2))
+            else:
+                print('# No Duplicates Found')
             sys.exit(0)
 
 #    def check_path(self, path):
@@ -420,6 +431,51 @@ class FindDuplicateFiles(CLI):
                 return True
             self.regex_captures[capture] = filepath
         return False
+
+    @staticmethod
+    def _dup_groups(dups_dict):
+        """Convert a {key: set(filepaths)} dict into a sorted list of group dicts."""
+        groups = []
+        for key in sorted(dups_dict.keys(), key=str):
+            groups.append({
+                "key": key,
+                "files": sorted(dups_dict[key])
+            })
+        return groups
+
+    def _build_json_report(self):
+        """Build a JSON string describing which detection method found each duplicate group."""
+        methods_used = []
+        duplicates = {}
+
+        if self.dups_by_name:
+            methods_used.append("name")
+            duplicates["by_name"] = self._dup_groups(self.dups_by_name)
+
+        if self.dups_by_hash:
+            methods_used.append("checksum")
+            duplicates["by_checksum"] = self._dup_groups(self.dups_by_hash)
+
+        if self.dups_by_size:
+            methods_used.append("size")
+            duplicates["by_size"] = self._dup_groups(self.dups_by_size)
+
+        if self.dups_by_regex:
+            methods_used.append("regex")
+            duplicates["by_regex"] = self._dup_groups(self.dups_by_regex)
+
+        all_paths = set()
+        for groups in duplicates.values():
+            for group in groups:
+                all_paths.update(group["files"])
+
+        report = {
+            "duplicates_found": True,
+            "methods_used": methods_used,
+            "duplicates": duplicates,
+            "duplicate_filepaths": sorted(all_paths)
+        }
+        return json.dumps(report, indent=2, sort_keys=False)
 
 
 if __name__ == '__main__':
