@@ -4,6 +4,15 @@
 		{{> app/_common/sidebar/header/header}}
 
 		<nav class="menu">
+			<!-- Favorites section (rendered dynamically via JS) -->
+			<div class="sidebar-favorites" id="sidebar-favorites" style="display:none;">
+				<div class="favorites-header">
+					<span><i class="fa fa-star"></i> Favorites</span>
+				</div>
+				<ul class="sidebar-favorites-list" id="sidebar-favorites-list">
+				</ul>
+			</div>
+
 			<ul class="sidebar-menu metismenu" id="sidebar-menu">
 
 				<li {{#is pagename "===" "dashboard"}}class="active"{{/is}} >

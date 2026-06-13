@@ -61,8 +61,14 @@
     "handlebars-layouts": "^3.1.0",
     "handlebars-registrar": "^1.5.2",
     "main-bower-files": "^2.9.0",
+    "sass": "^1.101.0",
     "through2": "^2.0.0",
     "vinyl": "^2.0.2"
+  },
+  "overrides": {
+    "gulp-sass": {
+      "node-sass": "npm:sass@^1.101.0"
+    }
   },
   "scripts": {
     "start": "npm run gulp",

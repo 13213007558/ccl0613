@@ -53,6 +53,114 @@
 		background-color: #6769d4;
 	}
 
+	// =====================
+	// Favorites section
+	// =====================
+	.sidebar-favorites {
+		border-bottom: 1px solid darken($sidebar-color-primary, 8%);
+		padding-bottom: 5px;
+		margin-bottom: 5px;
+
+		.favorites-header {
+			padding: 12px 20px 6px;
+			font-size: 12px;
+			text-transform: uppercase;
+			letter-spacing: 0.5px;
+			color: fade-out(#fff, 0.65);
+			font-weight: 600;
+
+			i {
+				color: #f0c040;
+				margin-right: 4px;
+			}
+		}
+
+		.sidebar-favorites-list {
+			list-style: none;
+			margin: 0;
+			padding: 0;
+
+			li {
+				position: relative;
+
+				a {
+					display: block;
+					padding: 8px 20px 8px 20px;
+					color: $sidebar-color-text;
+					text-decoration: none;
+					font-size: 13px;
+					transition: color 0.2s, background-color 0.2s;
+
+					&:hover {
+						color: $sidebar-color-text-active;
+						background-color: $sidebar-color-secondary;
+					}
+
+					i:first-child {
+						margin-right: 6px;
+						font-size: 14px;
+						width: 18px;
+						text-align: center;
+					}
+				}
+
+				&.active a {
+					color: $sidebar-color-text-active;
+					background-color: $sidebar-color-secondary;
+				}
+
+				.fav-remove {
+					position: absolute;
+					right: 12px;
+					top: 50%;
+					transform: translateY(-50%);
+					opacity: 0;
+					color: fade-out(#fff, 0.5);
+					cursor: pointer;
+					padding: 4px;
+					transition: opacity 0.2s, color 0.2s;
+
+					i {
+						font-size: 12px;
+					}
+				}
+
+				&:hover .fav-remove {
+					opacity: 1;
+				}
+
+				.fav-remove:hover {
+					color: #ff6b6b;
+				}
+			}
+		}
+	}
+
+	// Star toggle button in menu items
+	.fav-star {
+		float: right;
+		opacity: 0;
+		color: fade-out(#fff, 0.6);
+		cursor: pointer;
+		padding: 2px 4px;
+		transition: opacity 0.2s, color 0.2s;
+
+		i {
+			font-size: 12px !important;
+			margin-right: 0 !important;
+		}
+
+		&.is-fav {
+			opacity: 1;
+			color: #f0c040;
+		}
+	}
+
+	li:hover > a > .fav-star,
+	li a:hover .fav-star {
+		opacity: 1;
+	}
+
 	.sidebar-menu {
 
 		font-size: 14px;
