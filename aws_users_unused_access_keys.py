@@ -65,7 +65,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2.1'
+__version__ = '0.3.0'
 
 
 class AWSUnusedAccessKeys(CLI):
@@ -78,6 +78,7 @@ class AWSUnusedAccessKeys(CLI):
         self.age = None
         self.now = None
         self.only_active = False
+        self.grace_period = None
         self.timeout_default = 300
         self.msg = 'AWSUnusedAccessKeys msg not defined'
 
@@ -86,12 +87,19 @@ class AWSUnusedAccessKeys(CLI):
                      help='Show only access keys not used in the last N days (default: 30)')
         self.add_opt('-o', '--only-active', action='store_true',
                      help='Only show access keys that are active')
+        self.add_opt('-g', '--grace-period', type=float, default=7,
+                     help='Suppress never-used keys created within the last N days (default: 7), '
+                          'only applies to keys that have never been used, '
+                          'prevents newly rotated keys from appearing before applications pick them up')
 
     def process_args(self):
         self.no_args()
         self.age = self.get_opt('age')
         if self.age is not None:
             validate_int(self.age, 'age')
+        self.grace_period = self.get_opt('grace_period')
+        if self.grace_period is not None:
+            validate_int(self.grace_period, 'grace_period')
 
     def run(self):
         iam = boto3.client('iam')
@@ -155,6 +163,14 @@ class AWSUnusedAccessKeys(CLI):
             if last_used == 'N/A':
                 if created == 'N/A':
                     continue
+                if self.grace_period is not None:
+                    _created_datetime = datetime.strptime(created.split('+')[0], '%Y-%m-%dT%H:%M:%S')
+                    key_age_timedelta = self.now - _created_datetime.replace(tzinfo=None)
+                    key_age_days = int(floor(key_age_timedelta.total_seconds() / 86400.0))
+                    if key_age_days <= self.grace_period:
+                        log.debug('never-used key %s age %s days <= grace period %s, skipping',
+                                  key, key_age_days, self.grace_period)
+                        continue
                 self.print_key(user, key, active, 'N/A', last_used, created)
                 continue
             # %z not working in Python 2.7 but we already know it's +00:00
