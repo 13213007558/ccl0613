@@ -25,6 +25,15 @@ on:
         default: 'false'
 
 jobs:
+  check-resources:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v2
+
+      - name: Resource integrity self-check
+        run: python3 scripts/check_resources.py
+
   release:
     needs: [ build-nt, build-darwin, build-amd64, build-armv7 ]
     runs-on: ubuntu-latest
@@ -61,6 +70,7 @@ jobs:
           artifacts: ${{ env.DIST_DMG }}/${{ env.DIST_DMG }},${{ env.DIST_EXE }}/${{ env.DIST_EXE }},${{ env.DIST_EXE_DEBUG }}/${{ env.DIST_EXE_DEBUG }},${{ env.DIST_AMD64 }}/${{ env.DIST_AMD64 }},${{ env.DIST_AMD64_DEB }}/${{ env.DIST_AMD64_DEB }},${{ env.DIST_ARMV7_DEB }}/${{ env.DIST_ARMV7_DEB }}
 
   build-amd64:
+    needs: [ check-resources ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -131,6 +141,7 @@ jobs:
           path: ${{ env.DIST_AMD64_DEB }}
 
   build-nt:
+    needs: [ check-resources ]
     runs-on: windows-2019
     steps:
       - name: Checkout
@@ -175,6 +186,7 @@ jobs:
           path: ${{ env.DIST_EXE_DEBUG }}
 
   build-darwin:
+    needs: [ check-resources ]
     runs-on: macos-11
     steps:
       - name: Checkout
@@ -222,6 +234,7 @@ jobs:
           path: ${{ env.DIST_DMG }}
 
   build-armv7:
+    needs: [ check-resources ]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
