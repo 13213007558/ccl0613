@@ -24,7 +24,10 @@ from flake8.discover_files import expand_paths
 from flake8.options.parse_args import parse_args
 from flake8.plugins.finder import Checkers
 from flake8.plugins.finder import LoadedPlugin
+from flake8.style_guide import Decision
+from flake8.style_guide import DecisionEngine
 from flake8.style_guide import StyleGuideManager
+from flake8.violation import Violation
 
 Results = list[tuple[str, int, int, str, Optional[str]]]
 
@@ -493,9 +496,56 @@ class FileChecker:
             self.report(code, row, column, f"{type(e).__name__}: {e.args[0]}")
             return self.display_name, self.results, self.statistics
 
+        self.run_unused_noqa_checks()
+
         logical_lines = self.processor.statistics["logical lines"]
         self.statistics["logical lines"] = logical_lines
         return self.display_name, self.results, self.statistics
+
+    def run_unused_noqa_checks(self) -> None:
+        """Report inline ``# noqa`` comments that silence nothing.
+
+        This is only run when ``--unused-noqa`` is enabled and has no
+        effect when ``--disable-noqa`` is also provided.
+        """
+        assert self.processor is not None
+        if not self.options.unused_noqa or self.options.disable_noqa:
+            return
+
+        decider = DecisionEngine(self.options)
+        # The line(s) searched for ``# noqa`` for every violation that was
+        # both reportable (selected) and actually silenced by the comment.
+        # A comment that appears here did real work and is therefore used.
+        used_noqa_lines: set[str] = set()
+        for code, line_number, _, text, noqa_line in self.results:
+            if noqa_line is None:
+                continue
+            if decider.decision_for(code) is not Decision.Selected:
+                continue
+            violation = Violation(
+                code, self.filename, line_number, 0, text, noqa_line,
+            )
+            if violation.is_inline_ignored(False):
+                used_noqa_lines.add(noqa_line)
+
+        for line_number, line in enumerate(self.processor.lines, start=1):
+            match = defaults.NOQA_INLINE_REGEXP.search(line)
+            if match is None:
+                continue
+            # ``noqa_line_for`` joins continuation lines, so an unused
+            # ``# noqa`` is matched against the same line a violation would
+            # have been silenced on.
+            noqa_line = self.processor.noqa_line_for(line_number)
+            if noqa_line is None:
+                noqa_line = line
+            if noqa_line in used_noqa_lines:
+                continue
+            self.report(
+                defaults.NOQA_UNUSED_CODE,
+                line_number,
+                match.start(),
+                "unused 'noqa' directive",
+            )
 
     def handle_newline(self, token_type: int) -> None:
         """Handle the logic when encountering a newline token."""

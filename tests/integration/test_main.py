@@ -259,6 +259,93 @@ x = """
     assert out == err == ""
 
 
+def test_unused_noqa_is_disabled_by_default(tmpdir, capsys):
+    """An unused ``# noqa`` is not reported unless --unused-noqa is given."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa\n")
+        assert cli.main(["t.py"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_unused_noqa_blanket(tmpdir, capsys):
+    """A blanket ``# noqa`` silencing nothing is reported as E904."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa\n")
+        assert cli.main(["t.py", "--unused-noqa"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == "t.py:1:8: E904 unused 'noqa' directive\n"
+
+
+def test_unused_noqa_specific_code(tmpdir, capsys):
+    """A ``# noqa: CODE`` whose code never fires is reported as E904."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa: E501\n")
+        assert cli.main(["t.py", "--unused-noqa"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == "t.py:1:8: E904 unused 'noqa' directive\n"
+
+
+def test_unused_noqa_specific_code_that_is_used(tmpdir, capsys):
+    """A ``# noqa: CODE`` that silences its code is not reported."""
+    src = "x = " + "1" * 80 + "  # noqa: E501\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(src)
+        assert cli.main(["t.py", "--unused-noqa"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_unused_noqa_keeps_unrelated_error(tmpdir, capsys):
+    """An unused ``# noqa: CODE`` does not hide a different real error."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("test = ('ABC' == None)  # noqa: E501\n")
+        assert cli.main(["t.py", "--unused-noqa"]) == 1
+
+    expected = (
+        "t.py:1:15: E711 comparison to None should be 'if cond is None:'\n"
+        "t.py:1:25: E904 unused 'noqa' directive\n"
+    )
+    out, err = capsys.readouterr()
+    assert out == expected
+
+
+def test_unused_noqa_on_line_with_continuation_used(tmpdir, capsys):
+    """A used ``# noqa`` on a continuation line is not reported."""
+    t_py_src = "from os \\\n    import path  # noqa: F401\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(t_py_src)
+        assert cli.main(["t.py", "--unused-noqa"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_unused_noqa_on_line_with_continuation_unused(tmpdir, capsys):
+    """An unused ``# noqa`` is reported on the physical line it sits on."""
+    t_py_src = "x = (1 +\n     2)  # noqa: E501\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(t_py_src)
+        assert cli.main(["t.py", "--unused-noqa"]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == "t.py:2:10: E904 unused 'noqa' directive\n"
+
+
+def test_unused_noqa_is_ignored_when_noqa_disabled(tmpdir, capsys):
+    """--disable-noqa turns the unused-noqa check off entirely."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa\n")
+        assert cli.main(["t.py", "--unused-noqa", "--disable-noqa"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
 def test_physical_line_file_not_ending_in_newline(tmpdir, capsys):
     """See https://github.com/PyCQA/pycodestyle/issues/960."""
     t_py_src = "def f():\n\tpass"

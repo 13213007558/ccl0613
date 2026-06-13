@@ -128,6 +128,7 @@ def register_default_options(option_manager: OptionManager) -> None:
     - ``--select``
     - ``--extend-select``
     - ``--disable-noqa``
+    - ``--unused-noqa``
     - ``--show-source``
     - ``--statistics``
     - ``--exit-zero``
@@ -325,6 +326,16 @@ def register_default_options(option_manager: OptionManager) -> None:
         action="store_true",
         help='Disable the effect of "# noqa". This will report errors on '
         'lines with "# noqa" at the end.',
+    )
+
+    add_option(
+        "--unused-noqa",
+        default=False,
+        parse_from_config=True,
+        action="store_true",
+        help='Report inline "# noqa" comments that do not silence any error '
+        "(reported as E904). This has no effect when combined with "
+        "--disable-noqa.",
     )
 
     # TODO(sigmavirus24): Decide what to do about --show-pep8

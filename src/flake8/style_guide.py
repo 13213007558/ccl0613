@@ -417,7 +417,15 @@ class StyleGuide:
         error_is_selected = (
             self.should_report_error(error.code) is Decision.Selected
         )
-        is_not_inline_ignored = error.is_inline_ignored(disable_noqa) is False
+        # An unused-``noqa`` (E904) is reported on the very line carrying the
+        # ``# noqa`` it complains about, so it must never be silenced by that
+        # comment. Select/ignore rules still apply to it as normal.
+        if error.code == defaults.NOQA_UNUSED_CODE:
+            is_not_inline_ignored = True
+        else:
+            is_not_inline_ignored = (
+                error.is_inline_ignored(disable_noqa) is False
+            )
         if error_is_selected and is_not_inline_ignored:
             self.formatter.handle(error)
             self.stats.record(error)
