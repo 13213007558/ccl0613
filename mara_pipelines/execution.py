@@ -358,11 +358,51 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
         events.notify_configured_event_handlers(event)
 
     # process messages from forked child processes
+    yield from _consume_events(event_queue=event_queue, run_process=run_process, runlogger=runlogger,
+                               pipeline_path=pipeline.path(), notify_all=_notify_all,
+                               ensure_closed_run_on_abort=ensure_closed_run_on_abort)
+
+
+def _consume_events(event_queue, run_process, runlogger, pipeline_path, notify_all, ensure_closed_run_on_abort):
+    """
+    Consumes the events emitted by the (forked) executor process and yields them.
+
+    This generator also owns the run-logger shutdown/cleanup logic. It is extracted
+    from `run_pipeline` so that the shutdown timing (a normally finished executor vs.
+    an aborted one) can be exercised with a fake event queue and a fake process,
+    without actually forking.
+
+    The executor emits `RunFinished` as its very last event and then exits. Because
+    `multiprocessing.Queue.empty()` is unreliable and the queue feeder thread flushes
+    asynchronously, that final `RunFinished` may not yet be visible when we notice the
+    process has died. We therefore do one last *reliable* drain (via `get()`) before
+    deciding whether the process was aborted, and we only run the abort cleanup when
+    the run did not finish normally. Otherwise a run that actually succeeded would be
+    wrongly recorded as failed.
+
+    Args:
+        event_queue: queue receiving events from the executor (duck-typed: needs
+                     `empty()` and `get()`)
+        run_process: the executor process (duck-typed: needs `is_alive()` and
+                     `terminate()`)
+        runlogger: the run logger (needs `run_id` and `handle_event()`)
+        pipeline_path: the path of the pipeline, used for exception output events
+        notify_all: callback that forwards an event to the run logger and the
+                    configured event handlers
+        ensure_closed_run_on_abort: callback that closes the still-open run as failed
+    Yields:
+        Events consumed from the queue
+    """
+    # whether the executor emitted its final RunFinished event (i.e. the run ended
+    # normally). Used to avoid running the abort cleanup on a healthy completion.
+    run_finished = False
     while True:
         try:
             while not event_queue.empty():
                 event = event_queue.get(False)
-                _notify_all(event)
+                if isinstance(event, pipeline_events.RunFinished):
+                    run_finished = True
+                notify_all(event)
                 yield event
         except queues.Empty:
             pass
@@ -374,14 +414,14 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
             return
         except:
             def _create_exception_output_event(msg: str = None):
-                return pipeline_events.Output(node_path=pipeline.path(),
+                return pipeline_events.Output(node_path=pipeline_path,
                                               message=(msg + '\n' if msg else '') + traceback.format_exc(),
                                               format=logger.Format.ITALICS, is_error=True)
 
             output_event = _create_exception_output_event()
             exception_events = []
             try:
-                _notify_all(output_event)
+                notify_all(output_event)
             except BaseException as e:
                 # we are already in the generic exception handler, so we cannot do anything
                 # if we still fail, as we have to get to the final close_open_run_after_error()
@@ -405,8 +445,27 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
                 pass
             return
         if not run_process.is_alive():
-            # If we are here it might be that the executor dies without sending the necessary run finished events
-            ensure_closed_run_on_abort()
+            # The executor process has exited. The final events it emitted (most
+            # importantly RunFinished) might not have been visible to the drain above
+            # yet, even though a dead child has already flushed everything it put() to
+            # the pipe. `empty()` is unreliable, so do one last *reliable* drain via
+            # get() before we conclude this was an abort. Without this, a normally
+            # finished run intermittently gets recorded as failed.
+            if not run_finished:
+                while True:
+                    try:
+                        event = event_queue.get(block=True, timeout=0.1)
+                    except Empty:
+                        break
+                    if isinstance(event, pipeline_events.RunFinished):
+                        run_finished = True
+                    notify_all(event)
+                    yield event
+            # Only run the abort cleanup when the run did NOT finish normally. A
+            # finished run already stored its (succeeded) end state via the
+            # RunFinished event; running the cleanup here would overwrite it as failed.
+            if not run_finished:
+                ensure_closed_run_on_abort()
             break
         time.sleep(0.001)
 
