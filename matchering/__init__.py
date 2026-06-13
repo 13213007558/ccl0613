@@ -33,4 +33,15 @@ from .results import Result, pcm16, pcm24
 from .defaults import Config
 from .core import process
 from .loader import load
-from .checker import check
+from .checker import check, diagnose, diagnose_pair
+from .diagnostics import (
+    Severity,
+    LengthFinding,
+    ChannelFinding,
+    SampleRateFinding,
+    ClippingFinding,
+    EqualityFinding,
+    CompoundFinding,
+    DiagnosticResult,
+    PairDiagnosticResult,
+)
