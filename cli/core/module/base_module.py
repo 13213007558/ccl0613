@@ -184,6 +184,21 @@ class Module(ABC):
                 help="Remote target directory (defaults to ~/<slug> when --remote is used)",
             ),
         ] = None,
+        ssh_port: Annotated[
+            int | None,
+            Option(
+                "--ssh-port",
+                help="SSH port for the remote host when it is not on the default port (requires --remote)",
+            ),
+        ] = None,
+        ssh_identity: Annotated[
+            str | None,
+            Option(
+                "--ssh-identity",
+                "-i",
+                help="Path to the SSH identity (private key) file to use (requires --remote)",
+            ),
+        ] = None,
         interactive: Annotated[
             bool,
             Option(
@@ -241,6 +256,8 @@ class Module(ABC):
             output=output,
             remote=remote,
             remote_path=remote_path,
+            ssh_port=ssh_port,
+            ssh_identity=ssh_identity,
             interactive=interactive,
             var=var,
             var_file=var_file,

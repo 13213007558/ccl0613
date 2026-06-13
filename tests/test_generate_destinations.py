@@ -9,12 +9,28 @@ import pytest
 
 from cli.core.input import InputManager
 from cli.core.module.generation_destination import (
+    SSHConnectionOptions,
     build_remote_shell_path,
     build_scp_remote_target,
     prompt_generation_destination,
     resolve_cli_destination,
+    resolve_remote_home_directory,
     resolve_remote_upload_target,
+    write_rendered_files_remote,
 )
+
+
+class _CompletedProcess:
+    """Minimal stand-in for subprocess.CompletedProcess used in monkeypatching."""
+
+    def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+        self.returncode = returncode
+        self.stdout = stdout
+        self.stderr = stderr
+
+
+# A remote upload issues three subprocess calls: home probe + mkdir + scp.
+EXPECTED_REMOTE_COMMAND_COUNT = 3
 
 
 def test_resolve_cli_destination_uses_remote_defaults() -> None:
@@ -171,4 +187,158 @@ def test_prompt_generation_destination_asks_for_remote_host_and_path(monkeypatch
         ("numbered_choice", ("Store generated template in", ("local", "remote")), {"default": "local"}),
         ("text", ("Remote server host or IP address",), {"default": None}),
         ("text", ("Remote target directory",), {"default": "~/dockhand"}),
+    ]
+
+
+def test_ssh_connection_options_use_distinct_port_flags_for_ssh_and_scp() -> None:
+    """ssh uses a lowercase -p port flag while scp uses an uppercase -P flag."""
+    options = SSHConnectionOptions(port=2222, identity_file="/keys/id_ed25519")
+
+    assert options.ssh_args() == ["-p", "2222", "-i", "/keys/id_ed25519"]
+    assert options.scp_args() == ["-P", "2222", "-i", "/keys/id_ed25519"]
+
+
+def test_ssh_connection_options_emit_no_args_when_unset() -> None:
+    """Default connection options should not inject any extra ssh/scp flags."""
+    options = SSHConnectionOptions()
+
+    assert options.ssh_args() == []
+    assert options.scp_args() == []
+
+
+def test_resolve_cli_destination_attaches_ssh_options() -> None:
+    """Remote destinations should carry the resolved SSH connection options."""
+    destination = resolve_cli_destination(
+        output=None,
+        remote="homelab",
+        remote_path=None,
+        slug="app",
+        ssh_options=SSHConnectionOptions(port=2222, identity_file="/keys/id_ed25519"),
+    )
+
+    assert destination is not None
+    assert destination.ssh_options == SSHConnectionOptions(port=2222, identity_file="/keys/id_ed25519")
+
+
+def test_resolve_cli_destination_rejects_ssh_options_without_remote() -> None:
+    """SSH connection flags are only meaningful together with --remote."""
+    with pytest.raises(ValueError, match="require --remote"):
+        resolve_cli_destination(
+            output=None,
+            remote=None,
+            remote_path=None,
+            slug="app",
+            ssh_options=SSHConnectionOptions(port=2222),
+        )
+
+
+def test_resolve_remote_home_directory_uses_ssh_connection_options(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The home-directory probe should honor the configured port and identity file."""
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(args: list[str], check: bool, capture_output: bool, text: bool) -> _CompletedProcess:
+        del check, capture_output, text
+        captured["args"] = list(args)
+        return _CompletedProcess(returncode=0, stdout="/home/pi")
+
+    monkeypatch.setattr("cli.core.module.generation_destination.subprocess.run", fake_run)
+
+    options = SSHConnectionOptions(port=2222, identity_file="/keys/id_ed25519")
+    assert resolve_remote_home_directory("homelab", options) == "/home/pi"
+    assert captured["args"] == [
+        "ssh",
+        "-p",
+        "2222",
+        "-i",
+        "/keys/id_ed25519",
+        "homelab",
+        "printf '%s' \"$HOME\"",
+    ]
+
+
+def test_write_rendered_files_remote_uses_same_ssh_options_for_all_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Home probe, remote mkdir, and scp upload must all use the same connection params."""
+    options = SSHConnectionOptions(port=2222, identity_file="/keys/id_ed25519")
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], check: bool, capture_output: bool, text: bool) -> _CompletedProcess:
+        del check, capture_output, text
+        calls.append(list(args))
+        if args[0] == "ssh" and args[-1].startswith("printf"):
+            return _CompletedProcess(returncode=0, stdout="/home/pi")
+        return _CompletedProcess(returncode=0)
+
+    monkeypatch.setattr("cli.core.module.generation_destination.subprocess.run", fake_run)
+
+    write_rendered_files_remote("homelab", "~/app", {"main.tf": "x"}, options)
+
+    assert len(calls) == EXPECTED_REMOTE_COMMAND_COUNT
+    home_probe, mkdir_call, scp_call = calls
+
+    # Home probe goes over ssh with the lowercase -p port flag.
+    assert home_probe[:5] == ["ssh", "-p", "2222", "-i", "/keys/id_ed25519"]
+    assert home_probe[5] == "homelab"
+    assert home_probe[-1] == "printf '%s' \"$HOME\""
+
+    # Remote mkdir reuses the exact same ssh connection params.
+    assert mkdir_call[:5] == ["ssh", "-p", "2222", "-i", "/keys/id_ed25519"]
+    assert mkdir_call[5] == "homelab"
+    assert mkdir_call[-1] == 'mkdir -p -- "$HOME"/app'
+
+    # scp upload reuses the params but with the uppercase -P port flag,
+    # and targets the path resolved from the probed home directory.
+    assert scp_call[:5] == ["scp", "-P", "2222", "-i", "/keys/id_ed25519"]
+    assert scp_call[5] == "-r"
+    assert scp_call[6].endswith("/.")
+    assert scp_call[7] == "homelab:/home/pi/app/"
+
+
+def test_write_rendered_files_remote_without_options_adds_no_ssh_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Without connection options the commands stay flag-free (backwards compatible)."""
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], check: bool, capture_output: bool, text: bool) -> _CompletedProcess:
+        del check, capture_output, text
+        calls.append(list(args))
+        if args[0] == "ssh" and args[-1].startswith("printf"):
+            return _CompletedProcess(returncode=0, stdout="/home/pi")
+        return _CompletedProcess(returncode=0)
+
+    monkeypatch.setattr("cli.core.module.generation_destination.subprocess.run", fake_run)
+
+    write_rendered_files_remote("homelab", "~/app", {"main.tf": "x"})
+
+    assert len(calls) == EXPECTED_REMOTE_COMMAND_COUNT
+    for call in calls:
+        assert "-p" not in call
+        assert "-P" not in call
+        assert "-i" not in call
+    assert calls[0][:2] == ["ssh", "homelab"]
+    assert calls[1][:2] == ["ssh", "homelab"]
+    assert calls[2][:2] == ["scp", "-r"]
+
+
+def test_resolve_remote_upload_target_threads_ssh_options_into_home_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Resolving an scp target should probe the remote home using the given options."""
+    captured: dict[str, list[str]] = {}
+
+    def fake_run(args: list[str], check: bool, capture_output: bool, text: bool) -> _CompletedProcess:
+        del check, capture_output, text
+        captured["args"] = list(args)
+        return _CompletedProcess(returncode=0, stdout="/home/deploy")
+
+    monkeypatch.setattr("cli.core.module.generation_destination.subprocess.run", fake_run)
+
+    options = SSHConnectionOptions(port=2200, identity_file="/keys/deploy")
+    target = resolve_remote_upload_target("deploy", "~/dockhand", trailing_slash=True, ssh_options=options)
+
+    assert target == "deploy:/home/deploy/dockhand/"
+    assert captured["args"] == [
+        "ssh",
+        "-p",
+        "2200",
+        "-i",
+        "/keys/deploy",
+        "deploy",
+        "printf '%s' \"$HOME\"",
     ]

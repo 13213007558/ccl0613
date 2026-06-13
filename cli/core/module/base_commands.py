@@ -21,6 +21,7 @@ from ..validation import DependencyMatrixBuilder, MatrixOptions, ValidationRunne
 from ..validators import get_validator_registry
 from .generation_destination import (
     GenerationDestination,
+    SSHConnectionOptions,
     format_remote_destination,
     prompt_generation_destination,
     resolve_cli_destination,
@@ -48,6 +49,8 @@ class GenerationConfig:
     output: str | None = None
     remote: str | None = None
     remote_path: str | None = None
+    ssh_port: int | None = None
+    ssh_identity: str | None = None
     interactive: bool = True
     var: list[str] | None = None
     var_file: str | None = None
@@ -485,7 +488,13 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
     used_implicit_dry_run_destination = False
 
     try:
-        destination = resolve_cli_destination(config.output, config.remote, config.remote_path, slug)
+        destination = resolve_cli_destination(
+            config.output,
+            config.remote,
+            config.remote_path,
+            slug,
+            ssh_options=SSHConnectionOptions(port=config.ssh_port, identity_file=config.ssh_identity),
+        )
     except ValueError as e:
         display.error(str(e), context="template generation")
         raise Exit(code=1) from None
@@ -536,7 +545,7 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
                         display,
                     )
             else:
-                write_rendered_files_remote(remote_host, remote_path, rendered_files)
+                write_rendered_files_remote(remote_host, remote_path, rendered_files, destination.ssh_options)
         else:
             output_dir = destination.local_output_dir or (Path.cwd() / slug)
             if config.dry_run:
