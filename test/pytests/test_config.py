@@ -371,3 +371,154 @@ def test_strip_quotes_with_quotes():
 
     s2 = '"Darth Vader said, "Luke, I am your father.""'
     assert s2[1:-1] == strip_matching_quotes(s2)
+
+
+def test_get_included_configs_sorted(tmp_path) -> None:
+    """!includedir files must be returned in sorted (alphabetical) order,
+    matching the official MySQL client behaviour."""
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+
+    # Create files in deliberately non-alphabetical order.
+    (include_dir / 'c.cnf').write_text('[client]\nport=3308\n', encoding='utf8')
+    (include_dir / 'a.cnf').write_text('[client]\nport=3306\n', encoding='utf8')
+    (include_dir / 'b.cnf').write_text('[client]\nport=3307\n', encoding='utf8')
+    (include_dir / 'skip.txt').write_text('ignored', encoding='utf8')
+
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(f'!includedir {include_dir}\n', encoding='utf8')
+
+    result = get_included_configs(str(config_path))
+    assert result == [
+        str(include_dir / 'a.cnf'),
+        str(include_dir / 'b.cnf'),
+        str(include_dir / 'c.cnf'),
+    ]
+
+
+def test_get_included_configs_expands_tilde(tmp_path, monkeypatch) -> None:
+    """!includedir paths containing ~ must be expanded."""
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    (include_dir / 'a.cnf').write_text('[client]\nport=3306\n', encoding='utf8')
+
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text('!includedir ~/conf.d\n', encoding='utf8')
+
+    # Pretend tmp_path is the user's home directory.
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('USERPROFILE', str(tmp_path))
+
+    result = get_included_configs(str(config_path))
+    assert result == [str(include_dir / 'a.cnf')]
+
+
+def test_get_included_configs_skips_unreadable_dir_continues(tmp_path) -> None:
+    """An unreadable include directory must not prevent other directories from
+    being processed."""
+    good_dir = tmp_path / 'good'
+    good_dir.mkdir()
+    (good_dir / 'a.cnf').write_text('[client]\nport=3306\n', encoding='utf8')
+
+    bad_dir = tmp_path / 'bad'
+    bad_dir.mkdir()
+    (bad_dir / 'b.cnf').write_text('[client]\nport=3307\n', encoding='utf8')
+    # Remove read+execute permission so os.listdir() fails.
+    bad_dir.chmod(0o000)
+
+    config_path = tmp_path / 'my.cnf'
+    config_path.write_text(
+        f'!includedir {bad_dir}\n!includedir {good_dir}\n',
+        encoding='utf8',
+    )
+
+    try:
+        result = get_included_configs(str(config_path))
+        assert result == [str(good_dir / 'a.cnf')]
+    finally:
+        bad_dir.chmod(0o755)
+
+
+def test_read_config_files_includedir_merge_order(tmp_path) -> None:
+    """Files inside an !includedir must be merged in alphabetical order so
+    that later files override earlier ones (matching the MySQL client)."""
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    # a.cnf sets port; c.cnf overrides it.
+    (include_dir / 'a.cnf').write_text('[client]\nport = 3306\n', encoding='utf8')
+    (include_dir / 'c.cnf').write_text('[client]\nport = 3309\n', encoding='utf8')
+
+    root = tmp_path / 'my.cnf'
+    root.write_text(
+        f'[client]\nhost = localhost\n!includedir {include_dir}\n',
+        encoding='utf8',
+    )
+
+    merged = read_config_files([str(root)], list_values=False, ignore_package_defaults=True)
+
+    # host from the root file is preserved.
+    assert merged['client']['host'] == 'localhost'
+    # c.cnf comes after a.cnf alphabetically and wins the override.
+    assert merged['client']['port'] == '3309'
+
+
+def test_read_config_files_password_with_comma_in_includedir(tmp_path) -> None:
+    """list_values=False must prevent commas inside password values from being
+    misinterpreted as list separators, including in !includedir files."""
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    (include_dir / 'override.cnf').write_text(
+        '[client]\npassword = "s3cr3t,with,commas"\n', encoding='utf8',
+    )
+
+    root = tmp_path / 'my.cnf'
+    root.write_text(
+        f'[client]\npassword = "old"\n!includedir {include_dir}\n',
+        encoding='utf8',
+    )
+
+    merged = read_config_files([str(root)], list_values=False, ignore_package_defaults=True)
+    # With list_values=False, the surrounding quotes are NOT stripped by
+    # ConfigObj; the value round-trips intact.
+    assert merged['client']['password'] == '"s3cr3t,with,commas"'
+
+
+def test_read_config_files_no_includes_for_unreadable_file(tmp_path, monkeypatch) -> None:
+    """If a file can't be read at all (OSError), its !includedir directives
+    must NOT be processed — the include expansion was previously guarded by
+    the wrong variable (config instead of _config)."""
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    (include_dir / 'a.cnf').write_text('[client]\nport = 9999\n', encoding='utf8')
+
+    unreadable = tmp_path / 'unreadable.cnf'
+    unreadable.write_text(f'!includedir {include_dir}\n', encoding='utf8')
+
+    # Force read_config_file to return None (simulating OSError).
+    monkeypatch.setattr(config_module, 'read_config_file', lambda f, list_values=True: None)
+
+    merged = read_config_files([str(unreadable)], ignore_package_defaults=True)
+    # The included file's content must NOT appear in the merged config.
+    assert 'client' not in merged
+
+
+def test_read_config_files_later_top_level_file_overrides_includedir(tmp_path) -> None:
+    """A top-level config file listed after another one in the file list must
+    override values that came from the first file's !includedir."""
+    include_dir = tmp_path / 'conf.d'
+    include_dir.mkdir()
+    (include_dir / 'a.cnf').write_text('[client]\nport = 3306\n', encoding='utf8')
+
+    first = tmp_path / 'first.cnf'
+    first.write_text(f'[client]\nhost = first\n!includedir {include_dir}\n', encoding='utf8')
+
+    second = tmp_path / 'second.cnf'
+    second.write_text('[client]\nport = 3310\n', encoding='utf8')
+
+    merged = read_config_files(
+        [str(first), str(second)], list_values=False, ignore_package_defaults=True,
+    )
+
+    # Included a.cnf set port=3306, but second.cnf overrides it to 3310.
+    assert merged['client']['port'] == '3310'
+    assert merged['client']['host'] == 'first'

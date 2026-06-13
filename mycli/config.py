@@ -59,6 +59,10 @@ def get_included_configs(config_file: str | IO[str]) -> list[str | IO[str]]:
     contains include directives and so will be ignored by this
     function.
 
+    Files within each included directory are returned in sorted order,
+    matching the behaviour of the official MySQL client (which processes
+    them alphabetically so later files override earlier ones).
+
     """
     if not isinstance(config_file, str) or not os.path.isfile(config_file):
         return []
@@ -68,9 +72,15 @@ def get_included_configs(config_file: str | IO[str]) -> list[str | IO[str]]:
         with open(config_file) as f:
             include_directives = filter(lambda s: s.startswith("!includedir"), f)
             dirs_split = (s.strip().split()[-1] for s in include_directives)
+            # Expand ~ so paths like !includedir ~/etc/mysql/conf.d work.
+            dirs_split = (os.path.expanduser(d) for d in dirs_split)
             dirs = filter(os.path.isdir, dirs_split)
             for dir_ in dirs:
-                for filename in os.listdir(dir_):
+                try:
+                    filenames = sorted(os.listdir(dir_))
+                except OSError:
+                    continue
+                for filename in filenames:
                     if filename.endswith(".cnf"):
                         included_configs.append(os.path.join(dir_, filename))
     except (PermissionError, UnicodeDecodeError):
@@ -101,9 +111,8 @@ def read_config_files(
 
         # expand includes only if we were able to parse config
         # (otherwise we'll just encounter the same errors again)
-        if config is not None:
-            _files = get_included_configs(_file) + _files
         if _config is not None:
+            _files = get_included_configs(_file) + _files
             config.merge(_config)
             config.filename = _config.filename
 
