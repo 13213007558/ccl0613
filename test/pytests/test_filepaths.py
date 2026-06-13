@@ -127,3 +127,79 @@ def test_guess_socket_location_prunes_dirs_and_returns_none(monkeypatch: pytest.
     monkeypatch.setattr(filepaths.os, 'walk', fake_walk)
     assert filepaths.guess_socket_location() is None
     assert walked_dirs[0] == ['mysql-data', 'mysqlx']
+
+
+def test_list_path_resolves_entries_relative_to_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / 'migrations'
+    target.mkdir()
+    (target / '001_init.sql').write_text('select 1\n', encoding='utf-8')
+    (target / '002_more.SQL').write_text('select 1\n', encoding='utf-8')
+    (target / '.hidden.sql').write_text('select 1\n', encoding='utf-8')
+    (target / 'notes.txt').write_text('ignored\n', encoding='utf-8')
+    (target / 'archive').mkdir()
+
+    # Operate from a different cwd so entries must be resolved relative to
+    # root_dir. Regression: the subdirectory used to be dropped (and the file
+    # below misclassified as a dir) because isdir() checked names against cwd.
+    work = tmp_path / 'elsewhere'
+    work.mkdir()
+    (work / '001_init.sql').mkdir()  # cwd dir colliding with a target *file*
+    monkeypatch.chdir(work)
+
+    assert filepaths.list_path(str(target)) == ['001_init.sql', '002_more.SQL', 'archive/']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_suggest_path_lists_relative_directory_contents(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    migrations = tmp_path / 'migrations'
+    migrations.mkdir()
+    (migrations / '001_init.sql').write_text('select 1\n', encoding='utf-8')
+    (migrations / '002_more.SQL').write_text('select 1\n', encoding='utf-8')
+    (migrations / '.secret.sql').write_text('select 1\n', encoding='utf-8')
+    (migrations / 'README.md').write_text('x\n', encoding='utf-8')
+    (migrations / 'archive').mkdir()
+
+    expected = ['001_init.sql', '002_more.SQL', 'archive/']
+    # The reported case: an explicit relative prefix.
+    assert filepaths.suggest_path('./migrations/') == expected
+    # A relative path without the leading ./ should behave the same.
+    assert filepaths.suggest_path('migrations/') == expected
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_suggest_path_relative_partial_path_splits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    migrations = tmp_path / 'migrations'
+    migrations.mkdir()
+    (migrations / '001_init.sql').write_text('select 1\n', encoding='utf-8')
+    (migrations / '002_more.sql').write_text('select 1\n', encoding='utf-8')
+
+    # A partial (non-existent) path splits off the last component so the
+    # parent directory is listed for the completer to match against.
+    assert filepaths.suggest_path('./migrations/001') == ['001_init.sql', '002_more.sql']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_relative_source_path_completion_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    migrations = tmp_path / 'migrations'
+    migrations.mkdir()
+    (migrations / '001_init.sql').write_text('select 1\n', encoding='utf-8')
+    (migrations / '002_more.sql').write_text('select 1\n', encoding='utf-8')
+    (migrations / 'archive').mkdir()
+
+    def complete(word: str) -> list[str]:
+        # Mirrors SQLCompleter.find_files: parse, suggest, then filter.
+        _base, last, _pos = filepaths.parse_path(word)
+        results = []
+        for name in filepaths.suggest_path(word):
+            suggestion = filepaths.complete_path(name, last)
+            if suggestion:
+                results.append(suggestion)
+        return results
+
+    # `source ./migrations/` -> all sql files plus the subdirectory.
+    assert complete('./migrations/') == ['001_init.sql', '002_more.sql', 'archive/']
+    # `source ./migrations/001` -> narrowed to the matching sql file.
+    assert complete('./migrations/001') == ['001_init.sql']
