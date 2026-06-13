@@ -18,8 +18,11 @@
 
 Nagios Plugin to check a Consul service's leader election for a specific leader key in the KV store using API v1
 
-Optional regex check applies to the elected leader to ensure one of the nodes we expect is actually what is elected as
-the leader for the service
+Optional --regex check applies to the elected leader's node/hostname (looked up via the Consul session) to ensure one
+of the nodes we expect is actually what is elected as the leader for the service
+
+Optional --value-regex check applies to the decoded KV value itself (eg. the leader name recorded in the value) to
+ensure the leader recorded in the KV store matches what we expect
 
 Tested on Consul 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4
 
@@ -30,6 +33,7 @@ from __future__ import division
 from __future__ import print_function
 from __future__ import unicode_literals
 
+import base64
 import json
 import os
 import re
@@ -48,7 +52,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2'
+__version__ = '0.3'
 
 
 class CheckConsulServiceLeaderElected(RestNagiosPlugin):
@@ -61,6 +65,7 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
         self.key = None
         self.auth = False
         self.regex = None
+        self.value_regex = None
         self.msg = 'Consul message not defined yet'
 
     # closure factory
@@ -80,17 +85,23 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
         self.add_opt('-r', '--regex',
                      help="Regex to compare the service's elected leader's hostname value against" + \
                           "(optional - this will incur an extra query against the session info)")
+        self.add_opt('--value-regex',
+                     help="Regex to compare the decoded KV value against, eg. the leader name recorded in the " + \
+                          "value itself (optional - checks the KV value rather than the session's node)")
 
     def process_options(self):
         super(CheckConsulServiceLeaderElected, self).process_options()
         self.key = self.get_opt('key')
         self.regex = self.get_opt('regex')
+        self.value_regex = self.get_opt('value_regex')
         if not self.key:
             self.usage('--key not defined')
         self.key = self.key.lstrip('/')
         validate_chars(self.key, 'key', r'\w\/-')
         if self.regex:
             validate_regex(self.regex, 'key')
+        if self.value_regex:
+            validate_regex(self.value_regex, 'value')
         self.path += '{}'.format(self.key)
 
     def parse_consul_json(self, name, content):
@@ -133,6 +144,31 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
             self.critical()
             self.msg += " (doesn't match expected regex '{}')".format(self.regex)
 
+    def extract_value(self, req):
+        json_data = self.parse_consul_json('key', req.content)
+        for item in json_data:
+            if 'Value' in item:
+                value = item['Value']
+                # a key holding a lock with no body is returned as null by Consul
+                if value is None:
+                    return ''
+                try:
+                    value = base64.b64decode(value)
+                except (TypeError, ValueError):
+                    raise UnknownError("invalid data returned for key '{0}', failed to base64 decode value '{1}'"
+                                       .format(self.key, value))
+                if not isStr(value):
+                    value = value.decode('utf-8')
+                return value
+        raise UnknownError("no 'Value' field returned by consul for key '{0}'. {1}"
+                           .format(self.key, support_msg_api()))
+
+    def validate_value(self, value):
+        self.msg += ", value='{}'".format(value)
+        if not re.match(self.value_regex, value):
+            self.critical()
+            self.msg += " (value doesn't match expected regex '{}')".format(self.value_regex)
+
     def run(self):
         self.request.check_response_code = \
             self.check_response_code("failed to retrieve Consul key '{0}'".format(self.key))
@@ -145,6 +181,10 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
         self.msg = 'Consul service leader found'
         #if self.verbose:
         #    self.msg += " for service at key '{}'".format(self.key)
+        # extract the value from the original KV response before re-querying for the session info below
+        if self.value_regex:
+            value = self.extract_value(req)
+            self.validate_value(value)
         if self.regex:
             self.path = '/v1/session/info/{}'.format(session)
             req = self.query()
