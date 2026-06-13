@@ -14,6 +14,11 @@ try:
     _sqlite3.extensions.enable_all()
 except ImportError:
     import sqlite3 as _sqlite3
+except Exception:
+    # sqlean is installed but failed to initialise (e.g. missing native
+    # library or binary incompatibility).  Fall back to stdlib sqlite3 so
+    # that LiteCli can still start.
+    import sqlite3 as _sqlite3
 
 from litecli.packages import special
 from litecli.packages.special.utils import check_if_sqlitedotcommand

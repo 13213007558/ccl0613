@@ -50,7 +50,11 @@ from .sqlexecute import SQLExecute
 def _load_sqlite3() -> Any:
     try:
         import sqlean
-    except ImportError:
+
+        # Verify the module is actually usable (binary / dylib may be
+        # broken even though the import itself succeeded).
+        _ = sqlean.sqlite_version
+    except Exception:
         import sqlite3
 
         return sqlite3

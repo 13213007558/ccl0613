@@ -11,7 +11,9 @@ from .utils import assert_result_equal, dbtest, is_expanded_output, run, set_exp
 def _load_sqlite3() -> Any:
     try:
         import sqlean
-    except ImportError:
+
+        _ = sqlean.sqlite_version
+    except Exception:
         import sqlite3
 
         return sqlite3

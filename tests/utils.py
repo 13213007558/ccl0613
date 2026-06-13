@@ -14,6 +14,8 @@ try:
     import sqlean as sqlite3
 except ImportError:
     import sqlite3
+except Exception:
+    import sqlite3
 
 from litecli.main import special
 
