@@ -2,9 +2,23 @@
 
 import click
 import sys
-from typing import Set
+from typing import List, Optional, Set
 
 from . import config, pipelines
+
+
+def _parse_csv_arg(value: Optional[str]) -> List[str]:
+    """
+    Parse a comma-separated CLI argument into a clean list of tokens.
+
+    Handles common user-input issues:
+    - Whitespace around tokens: ``"a, b, c"`` → ``['a', 'b', 'c']``
+    - Duplicate / trailing / leading commas: ``"a,,b,"`` → ``['a', 'b']``
+    - ``None`` or empty string → ``[]``
+    """
+    if not value:
+        return []
+    return [token.strip() for token in value.split(',') if token.strip()]
 
 
 def run_pipeline(pipeline: pipelines.Pipeline, nodes: Set[pipelines.Node] = None,
@@ -77,26 +91,31 @@ def run(path, nodes, with_upstreams, disable_colors: bool = False):
     """Runs a pipeline or a sub-set of its nodes"""
 
     # the pipeline to run
-    path = path.split(',')
-    pipeline, found = pipelines.find_node(path)
+    path_segments = _parse_csv_arg(path)
+    pipeline, found = pipelines.find_node(path_segments)
     if not found:
-        print(f'Pipeline {path} not found', file=sys.stderr)
+        print(f'Pipeline {path_segments} not found', file=sys.stderr)
         sys.exit(-1)
     if not isinstance(pipeline, pipelines.Pipeline):
-        print(f'Node {path} is not a pipeline, but a {pipeline.__class__.__name__}', file=sys.stderr)
+        print(f'Node {path_segments} is not a pipeline, but a {pipeline.__class__.__name__}', file=sys.stderr)
         sys.exit(-1)
 
     # a list of nodes to run selectively in the pipeline
-    _nodes = set()
-    for id in (nodes.split(',') if nodes else []):
+    node_ids = _parse_csv_arg(nodes)
+    _nodes: Set[pipelines.Node] = set()
+    seen_ids: set = set()
+    for id in node_ids:
+        if id in seen_ids:
+            continue
+        seen_ids.add(id)
         node = pipeline.nodes.get(id)
         if not node:
-            print(f'Node "{id}" not found in pipeline {path}', file=sys.stderr)
+            print(f'Node "{id}" not found in pipeline {path_segments}', file=sys.stderr)
             sys.exit(-1)
         else:
             _nodes.add(node)
 
-    if not run_pipeline(pipeline, _nodes, with_upstreams, interactively_started=False, disable_colors=disable_colors):
+    if not run_pipeline(pipeline, _nodes or None, with_upstreams, interactively_started=False, disable_colors=disable_colors):
         sys.exit(-1)
 
 
@@ -145,7 +164,7 @@ def reset_incremental_processing(path):
     """Reset status of incremental processing for a node"""
     from .incremental_processing import reset
 
-    path = path.split(',') if path else []
+    path = _parse_csv_arg(path)
     node, found = pipelines.find_node(path)
     if not found:
         print(f'Node {path} not found', file=sys.stderr)
