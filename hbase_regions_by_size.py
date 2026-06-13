@@ -84,6 +84,9 @@ class HBaseRegionsBySize(CLI):
                                                       '(default: 100, may return more regions ' + \
                                                       'than N if multiple have the same size)')
         self.add_opt('-s', '--smallest', action='store_true', help='Sort by smallest (default: largest)')
+        self.add_opt('-j', '--json', action='store_true',
+                     help='Output as JSON array with fields: host, table, region, size ' +
+                     '(raw numeric bytes, ignores --human)')
 
     def process_args(self):
         self.host_list = self.args
@@ -143,31 +146,62 @@ class HBaseRegionsBySize(CLI):
                     stats[size] = []
                 stats[size].append((host, table, region))
 
+    def _sorted_size_list(self):
+        size_list = sorted(self.stats)
+        if not self.get_opt('smallest'):
+            size_list = list(reversed(size_list))
+        return size_list
+
+    def _collect_entries(self):
+        entries = []
+        for size in self._sorted_size_list():
+            for _ in self.stats[size]:
+                host = _[0]
+                table = _[1]
+                region = _[2]
+                entries.append((host, table, region, size))
+        return entries
+
     def print_stats(self):
         stats = self.stats
         if not stats:
             print("No table regions found for table '{}'. Did you specify the correct table name?".format(self.table))
             sys.exit(1)
-        size_list = sorted(stats)
-        if not self.get_opt('smallest'):
-            size_list = list(reversed(size_list))
+        if self.get_opt('json'):
+            self._print_json()
+        else:
+            self._print_text()
+        print()
+
+    def _print_text(self):
+        entries = self._collect_entries()
         human = self.get_opt('human')
         if human:
             import humanize
-        for size in size_list:
-            for _ in stats[size]:
-                if self.top_n and self.count > self.top_n:
-                    sys.exit(0)
-                self.count += 1
-                host = _[0]
-                table = _[1]
-                region = _[2]
-                size_human = size
-                if human:
-                    size_human = humanize.naturalsize(size_human)
-                print('{:20s}\t{:20s}\t{:20s}\t{:>10}'\
-                      .format(host, table, region, size_human))
-        print()
+        for host, table, region, size in entries:
+            if self.top_n and self.count > self.top_n:
+                sys.exit(0)
+            self.count += 1
+            size_display = size
+            if human:
+                size_display = humanize.naturalsize(size_display)
+            print('{:20s}\t{:20s}\t{:20s}\t{:>10}'\
+                  .format(host, table, region, size_display))
+
+    def _print_json(self):
+        entries = self._collect_entries()
+        if self.top_n:
+            entries = entries[:self.top_n]
+        result = [
+            {
+                'host': host,
+                'table': table,
+                'region': region,
+                'size': size,
+            }
+            for host, table, region, size in entries
+        ]
+        print(json.dumps(result, indent=2))
 
     # some extra effort to make it look the same as HBase presents it as
     #def encode_char(self, char):
