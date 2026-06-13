@@ -133,7 +133,8 @@ class TestMigrationContext(TestBase):
         updater.update_to_step(_up(None, "b", True))
         assert_raises_message(
             CommandError,
-            "Version table 'version_table' has more than one head present; "
+            "Version table 'version_table' has more than one head present: "
+            "'a', 'b'. "
             "please use get_current_heads()",
             context.get_current_revision,
         )
@@ -147,6 +148,95 @@ class TestMigrationContext(TestBase):
         updater.update_to_step(_up(None, "a", True))
         updater.update_to_step(_up(None, "b", True))
         eq_(context.get_current_heads(), ("a", "b"))
+
+    def test_get_heads_stable_order(self):
+        """get_current_heads should return results in a stable sorted
+        order regardless of insertion order."""
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        # insert in reverse-alphabetical order
+        self.connection.execute(
+            version_table.insert().values(version_num="z_rev")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="a_rev")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="m_rev")
+        )
+        eq_(context.get_current_heads(), ("a_rev", "m_rev", "z_rev"))
+
+    def test_get_current_heads_duplicate_rows_warns(self):
+        """Duplicate rows in the version table should produce a warning
+        and be de-duplicated in the returned result."""
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        # Insert duplicate rows (version_table has no PK in tests)
+        self.connection.execute(
+            version_table.insert().values(version_num="a")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="a")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="b")
+        )
+
+        with mock.patch("alembic.runtime.migration.log") as mock_log:
+            heads = context.get_current_heads()
+            eq_(heads, ("a", "b"))
+            eq_(mock_log.warning.call_count, 1)
+            call_args = mock_log.warning.call_args[0]
+            warning_msg = call_args[0] % call_args[1:]
+            assert "duplicate" in warning_msg.lower()
+            assert "version_table" in warning_msg
+
+    def test_get_current_revision_duplicate_rows_warns(self):
+        """Duplicate rows of the same single revision should still
+        return that revision (after de-duplication), with a warning."""
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="rev1")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="rev1")
+        )
+
+        with mock.patch("alembic.runtime.migration.log") as mock_log:
+            eq_(context.get_current_revision(), "rev1")
+            eq_(mock_log.warning.call_count, 1)
+
+    def test_get_current_revision_multiple_heads_error_lists_revs(self):
+        """The CommandError raised for multiple heads should list the
+        offending revision identifiers to help diagnose dirty data."""
+        version_table.create(self.connection)
+        context = self.make_one(
+            connection=self.connection, opts={"version_table": "version_table"}
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="x")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="y")
+        )
+        self.connection.execute(
+            version_table.insert().values(version_num="z")
+        )
+
+        assert_raises_message(
+            CommandError,
+            "Version table 'version_table' has more than one head present: "
+            "'x', 'y', 'z'. "
+            "please use get_current_heads()",
+            context.get_current_revision,
+        )
 
     def test_get_heads_offline(self):
         version_table.create(self.connection)

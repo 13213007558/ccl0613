@@ -490,8 +490,12 @@ class MigrationContext:
             return None
         elif len(heads) > 1:
             raise util.CommandError(
-                "Version table '%s' has more than one head present; "
-                "please use get_current_heads()" % self.version_table
+                "Version table '%s' has more than one head present: %s. "
+                "please use get_current_heads()"
+                % (
+                    self.version_table,
+                    ", ".join("'%s'" % h for h in heads),
+                )
             )
         else:
             return heads[0]
@@ -534,12 +538,37 @@ class MigrationContext:
             if not self._has_version_table():
                 return ()
         assert self.connection is not None
-        return tuple(
+        raw_rows = tuple(
             row[0]
             for row in self.connection.execute(
-                select(self._version.c.version_num)
+                select(self._version.c.version_num).order_by(
+                    self._version.c.version_num
+                )
             )
         )
+        # Detect duplicate rows that should not exist in a well-formed
+        # version table.  This can happen if the primary key constraint
+        # was dropped or the table was populated by external tooling.
+        seen: Dict[str, int] = {}
+        for rev in raw_rows:
+            seen[rev] = seen.get(rev, 0) + 1
+        duplicates = {rev: cnt for rev, cnt in seen.items() if cnt > 1}
+        if duplicates:
+            dup_desc = ", ".join(
+                "'%s' (x%d)" % (rev, cnt)
+                for rev, cnt in sorted(duplicates.items())
+            )
+            log.warning(
+                "Version table '%s' contains duplicate rows: %s. "
+                "This is likely caused by a missing primary key "
+                "constraint or manual data manipulation. "
+                "Duplicates will be de-duplicated in the returned "
+                "result.",
+                self.version_table,
+                dup_desc,
+            )
+        # Return unique, sorted revisions.
+        return tuple(sorted(seen))
 
     def _ensure_version_table(self, purge: bool = False) -> None:
         with sqla_compat._ensure_scope_for_ddl(self.connection):
