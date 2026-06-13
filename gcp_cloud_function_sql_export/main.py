@@ -17,7 +17,7 @@
 
 """
 
-GCP Cloud Function to export a given Cloud SQL database to GCS via PubSub notifications from Cloud Scheduler
+GCP Cloud Function to export Cloud SQL database(s) to GCS via PubSub notifications from Cloud Scheduler
 
 Solution Documentation:
 
@@ -25,12 +25,26 @@ Solution Documentation:
 
 GCP Cloud PubSub should be sent payloads like this by Cloud Scheduler (replacing the env vars with your literals):
 
+Single database (legacy format — still fully supported):
+
 {
     "project":  "${GOOGLE_PROJECT_ID}",
     "instance": "${SQL_INSTANCE_HOST}",
     "database": "${DATABASE}",
     "bucket":   "${BUCKET_NAME}"
 }
+
+Multiple databases (new format — one Cloud Scheduler job exports several databases):
+
+{
+    "project":   "${GOOGLE_PROJECT_ID}",
+    "instance":  "${SQL_INSTANCE_HOST}",
+    "databases": ["${DATABASE_1}", "${DATABASE_2}", "${DATABASE_3}"],
+    "bucket":    "${BUCKET_NAME}"
+}
+
+Each database is exported as an independent SQL dump to its own GCS object so that
+exports can proceed (or fail) in isolation.
 
 Tested on GCP Cloud Functions with Python 3.7
 
@@ -53,6 +67,35 @@ from googleapiclient.errors import HttpError
 from oauth2client.client import GoogleCredentials
 
 
+def _resolve_databases(data):
+    """Return the list of database names from a Pub/Sub payload dict.
+
+    Supports two payload shapes:
+      - legacy:  {"database": "mydb", ...}
+      - new:     {"databases": ["db1", "db2"], ...}
+
+    If both keys are present the explicit ``databases`` list takes precedence
+    so that callers can migrate without ambiguity.
+
+    Raises ``ValueError`` when neither key yields at least one database.
+    """
+    databases = data.get('databases')
+    if databases:
+        if not isinstance(databases, list):
+            raise ValueError(
+                "'databases' must be a list of database name strings, got: {!r}".format(databases)
+            )
+        return databases
+
+    database = data.get('database')
+    if database:
+        return [database]
+
+    raise ValueError(
+        "Pub/Sub payload must contain either 'database' (string) or 'databases' (list of strings)"
+    )
+
+
 # pylint: disable=unused-argument
 def main(event, context):
 #    if os.getenv("DEBUG"):
@@ -71,40 +114,54 @@ def main(event, context):
     bucket = data['bucket']
     bucket = bucket.lstrip('gs://')
     instance = data['instance']
-    database = data['database']
+
+    databases = _resolve_databases(data)
     timestamp = datetime.now().strftime("%Y-%m-%d_%H%M")
 
-    # .gz extension so it is auto-compressed, saving storage space + billing
-    backup_uri = "gs://{bucket}/backups/sql/{instance}--{database}--{timestamp}.sql.gz".format(
-        bucket=bucket,
-        instance=instance,
-        database=database,
-        timestamp=timestamp)
+    logging.info(
+        "Received export request for %d database(s) on instance '%s' in project '%s': %s",
+        len(databases),
+        instance,
+        project,
+        databases,
+    )
 
-    instances_export_request_body = {
-        "exportContext": {
-            "kind": "sql#exportContext",
-            "fileType": "SQL",
-            "uri": backup_uri,
-            "databases": [
-                database
-            ]
-        }
-    }
-
-    try:
-        logging.info("Requesting project '%s' database instance '%s' runs a backup export to bucket '%s' path '%s'",
-                     project,
-                     instance,
-                     bucket,
-                     backup_uri)
-        request = service.instances().export(
-            project=project,
+    for database in databases:
+        # .gz extension so it is auto-compressed, saving storage space + billing
+        backup_uri = "gs://{bucket}/backups/sql/{instance}--{database}--{timestamp}.sql.gz".format(
+            bucket=bucket,
             instance=instance,
-            body=instances_export_request_body
-        )
-        response = request.execute()
-    except HttpError as err:
-        logging.error("Backup FAILED. Reason: %s", err)
-    else:
-        logging.info("Backup Task triggered: %s", response)
+            database=database,
+            timestamp=timestamp)
+
+        instances_export_request_body = {
+            "exportContext": {
+                "kind": "sql#exportContext",
+                "fileType": "SQL",
+                "uri": backup_uri,
+                "databases": [
+                    database
+                ]
+            }
+        }
+
+        try:
+            logging.info(
+                "Requesting project '%s' database instance '%s' runs a backup export "
+                "to bucket '%s' path '%s' for database '%s'",
+                project,
+                instance,
+                bucket,
+                backup_uri,
+                database,
+            )
+            request = service.instances().export(
+                project=project,
+                instance=instance,
+                body=instances_export_request_body
+            )
+            response = request.execute()
+        except HttpError as err:
+            logging.error("Backup FAILED for database '%s'. Reason: %s", database, err)
+        else:
+            logging.info("Backup Task triggered for database '%s': %s", database, response)

@@ -10,11 +10,71 @@ https://cloud.google.com/solutions/scheduling-cloud-sql-database-exports-using-c
 - `main.py` - the code
 - `requirements.txt` - the pip modules to bootstrap
 - `deploy.sh` - upload the code and deps
+- `test_main.py` - unit tests (no GCP credentials required)
 
 Upload the function to GCF in the current GCP project - this script will call `gcloud functions deploy` with the required switches:
 
 ```
 ./deploy.sh
+```
+
+### Pub/Sub Payload Formats
+
+#### Single database (legacy — still fully supported)
+
+```json
+{
+    "project":  "my-gcp-project",
+    "instance": "my-sql-instance",
+    "database": "my_database",
+    "bucket":   "my-backup-bucket"
+}
+```
+
+#### Multiple databases (one Cloud Scheduler job exports several databases)
+
+```json
+{
+    "project":   "my-gcp-project",
+    "instance":  "my-sql-instance",
+    "databases": ["database_alpha", "database_beta", "database_gamma"],
+    "bucket":    "my-backup-bucket"
+}
+```
+
+Each database is exported as an **independent** SQL dump to its own GCS object, so one
+export failure does not block the others. The resulting backup URIs follow the pattern:
+
+```
+gs://<bucket>/backups/sql/<instance>--<database>--<YYYY-MM-dd_HHmm>.sql.gz
+```
+
+If both `database` and `databases` are present in the same payload, the `databases`
+array takes precedence.
+
+#### Example Cloud Scheduler configuration (gcloud CLI)
+
+```bash
+# Single database per job (legacy)
+gcloud scheduler jobs create pubsub sql-backup-mydb \
+    --schedule="0 2 * * *" \
+    --topic=cloud-sql-backups \
+    --message-body='{"project":"my-gcp-project","instance":"my-sql-instance","database":"my_database","bucket":"my-backup-bucket"}'
+
+# Multiple databases in a single job
+gcloud scheduler jobs create pubsub sql-backup-multi \
+    --schedule="0 3 * * *" \
+    --topic=cloud-sql-backups \
+    --message-body='{"project":"my-gcp-project","instance":"my-sql-instance","databases":["db_alpha","db_beta","db_gamma"],"bucket":"my-backup-bucket"}'
+```
+
+### Running Tests Locally
+
+The tests mock all GCP dependencies so no credentials or network access are required:
+
+```
+cd gcp_cloud_function_sql_export
+python3 -m pytest test_main.py -v
 ```
 
 ### Solution Dependencies
