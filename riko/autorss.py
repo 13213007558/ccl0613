@@ -9,6 +9,7 @@ import pygogo as gogo
 
 from itertools import chain
 from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 from meza.compat import decode
 from riko.utils import fetch
@@ -20,6 +21,10 @@ logger = gogo.Gogo(__name__, monolog=True).logger
 
 
 class LinkParser(HTMLParser):
+    def __init__(self, base_url="", **kwargs):
+        super().__init__(**kwargs)
+        self.base_url = base_url
+
     def reset(self):
         HTMLParser.reset(self)
         self.entry = iter([])
@@ -30,6 +35,7 @@ class LinkParser(HTMLParser):
         rss = "rss" in entry.get("type", "")
 
         if (alternate or rss) and "href" in entry:
+            entry["href"] = urljoin(self.base_url, entry["href"])
             entry["link"] = entry["href"]
             entry["tag"] = tag
             self.entry = chain(self.entry, [entry])
@@ -43,7 +49,7 @@ def file2entries(f, parser):
             yield entry
 
 
-def doc2entries(document):
+def doc2entries(document, base_url=""):
     for node in document.childNodes:
         if hasattr(node, "attributes") and node.attributes:
             entry = node.attributes
@@ -53,12 +59,13 @@ def doc2entries(document):
             alternate = rss = None
 
         if (alternate or rss) and "href" in entry:
+            entry["href"] = urljoin(base_url, entry["href"])
             entry["link"] = entry["href"]
             entry["tag"] = node.nodeName
             yield entry
 
     for node in document.childNodes:
-        for entry in doc2entries(node):
+        for entry in doc2entries(node, base_url):
             yield entry
 
 
@@ -70,14 +77,14 @@ def async_get_rss(url, convert_charrefs=False):
         f = filter(None, url.splitlines())
 
     document = microdom.parse(f, lenient=True)
-    return_value(doc2entries(document))
+    return_value(doc2entries(document, base_url=url))
 
 
 def get_rss(url, convert_charrefs=False):
     try:
-        parser = LinkParser(convert_charrefs=convert_charrefs)
+        parser = LinkParser(base_url=url, convert_charrefs=convert_charrefs)
     except TypeError:
-        parser = LinkParser()
+        parser = LinkParser(base_url=url)
 
     try:
         f = fetch(url, timeout=TIMEOUT)
