@@ -260,3 +260,48 @@ class AnsibleValidator(RenderedFilesValidator):
     @staticmethod
     def _is_dependency_resolution_failure(message: str) -> bool:
         return ("the role" in message and "was not found" in message) or "couldn't resolve module/action" in message
+
+
+class PythonValidator(RenderedFilesValidator):
+    """Validate Python files by compiling them without execution."""
+
+    validator_name = "python compile"
+    unavailable_message = ""
+
+    def is_available(self) -> bool:
+        return True
+
+    def validate_directory(self, workdir: Path) -> KindValidationResult:
+        result = KindValidationResult(validator=self.validator_name)
+        py_files = sorted(workdir.rglob("*.py"))
+
+        if not py_files:
+            result.skipped = True
+            result.warnings.append("No Python files found")
+            return result
+
+        for py_file in py_files:
+            try:
+                source = py_file.read_text(encoding="utf-8")
+            except OSError as exc:
+                result.failures.append(
+                    KindValidationFailure(
+                        file_path=str(py_file.relative_to(workdir)),
+                        validator=self.validator_name,
+                        message=str(exc),
+                    )
+                )
+                continue
+
+            try:
+                compile(source, str(py_file.relative_to(workdir)), "exec")
+            except SyntaxError as exc:
+                result.failures.append(
+                    KindValidationFailure(
+                        file_path=str(py_file.relative_to(workdir)),
+                        validator=self.validator_name,
+                        message=f"SyntaxError: {exc.msg} (line {exc.lineno})",
+                    )
+                )
+
+        return result

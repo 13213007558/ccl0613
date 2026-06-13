@@ -2,6 +2,7 @@
 
 from ...core.module import Module
 from ...core.registry import registry
+from ...core.validation import PythonValidator
 
 
 class PythonModule(Module):
@@ -9,6 +10,7 @@ class PythonModule(Module):
 
     name = "python"
     description = "Manage Python project and automation templates"
+    kind_validator_class = PythonValidator
 
 
 registry.register(PythonModule)

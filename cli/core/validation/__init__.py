@@ -6,6 +6,7 @@ from .kind_validators import (
     HelmValidator,
     KubernetesValidator,
     PackerValidator,
+    PythonValidator,
     TerraformValidator,
 )
 from .validation_runner import (
@@ -26,6 +27,7 @@ __all__ = [
     "MatrixOptions",
     "MatrixValidationSummary",
     "PackerValidator",
+    "PythonValidator",
     "TerraformValidator",
     "ValidationCase",
     "ValidationFailure",
