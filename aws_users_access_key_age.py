@@ -18,11 +18,19 @@
 
 Lists all AWS IAM users keys along with their ages, optionally filtering any older than a given number of days
 
-Output format is:
+Default output format (human readable, unchanged):
 
-<user>      <status>    <created_date>
+<user>      <status>    <created_date>    (<age> days)
 
 Status is Active or Inactive
+
+For automation / governance pipelines structured output can be selected with --format:
+
+    --format json   # JSON array of objects: {user, status, create_date, age_days}
+    --format csv    # CSV with header row: user,status,create_date,age_days
+
+create_date is ISO 8601 in the json/csv formats. The --age day filtering and the
+--only-active filtering behave identically regardless of the output format.
 
 Validated compared to xls report download from Trusted Advisor -> Security -> IAM Access Key Rotation
 
@@ -49,7 +57,9 @@ from __future__ import division
 from __future__ import print_function
 from __future__ import unicode_literals
 
+import csv
 import datetime
+import json
 import os
 import sys
 from math import ceil
@@ -67,7 +77,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3.0'
+__version__ = '0.4.0'
 
 class AWSUsersAccessKeysAge(CLI):
 
@@ -76,14 +86,19 @@ class AWSUsersAccessKeysAge(CLI):
         self.age = None
         self.now = None
         self.only_active_keys = False
+        self.output_format = 'text'
+        self.results = []
         self.timeout_default = 300
 
     def add_options(self):
         self.add_opt('-a', '--age', help='Return keys older than N days')
         self.add_opt('-o', '--only-active', action='store_true', help='Return only keys with Active status')
+        self.add_opt('-f', '--format', default='text', choices=('text', 'json', 'csv'),
+                     help='Output format: text (default, human readable), json or csv')
 
     def process_args(self):
         self.only_active_keys = self.get_opt('only_active')
+        self.output_format = self.get_opt('format')
         self.age = self.get_opt('age')
         if self.age:
             validate_float(self.age, 'age')
@@ -99,6 +114,7 @@ class AWSUsersAccessKeysAge(CLI):
                 key_paginator = iam.get_paginator('list_access_keys')
                 for keys_response in key_paginator.paginate(UserName=username):
                     self.process_key(keys_response, username)
+        self.output()
         log.info('Completed')
 
     def process_key(self, keys_response, username):
@@ -119,11 +135,50 @@ class AWSUsersAccessKeysAge(CLI):
             if self.age:
                 if age_days < self.age:
                     continue
+            self.results.append({
+                'user': username,
+                'status': status,
+                'create_date': create_date,
+                'age_days': age_days,
+            })
+
+    def output(self):
+        if self.output_format == 'json':
+            self.output_json()
+        elif self.output_format == 'csv':
+            self.output_csv()
+        else:
+            self.output_text()
+
+    def output_text(self):
+        for record in self.results:
             print('{user:20}\t{status:8}\t{date}\t({days:>3} days)'.format(
-                user=username,
-                status=status,
-                date=create_date,
-                days=age_days))
+                user=record['user'],
+                status=record['status'],
+                date=record['create_date'],
+                days=record['age_days']))
+
+    def output_json(self):
+        print(json.dumps([
+            {
+                'user': record['user'],
+                'status': record['status'],
+                'create_date': record['create_date'].isoformat(),
+                'age_days': record['age_days'],
+            }
+            for record in self.results
+        ], indent=2))
+
+    def output_csv(self):
+        writer = csv.writer(sys.stdout)
+        writer.writerow(['user', 'status', 'create_date', 'age_days'])
+        for record in self.results:
+            writer.writerow([
+                record['user'],
+                record['status'],
+                record['create_date'].isoformat(),
+                record['age_days'],
+            ])
 
 
 if __name__ == '__main__':
