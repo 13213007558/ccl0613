@@ -18,11 +18,39 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import json
 import math
+import inspect
 from .log import debug
 
 
-class LimiterConfig:
+class _Snapshot:
+    """Mixin adding stable, reproducible text/file (de)serialization.
+
+    Subclasses only implement ``to_dict`` / ``from_dict``. Snapshots are written
+    as JSON with sorted keys, so the output is deterministic and diff-friendly -
+    suitable for storing a reproducible experiment configuration that can be
+    reloaded later and processed again.
+    """
+
+    def to_json(self, indent: int = 2) -> str:
+        return json.dumps(self.to_dict(), indent=indent, sort_keys=True) + "\n"
+
+    @classmethod
+    def from_json(cls, text: str):
+        return cls.from_dict(json.loads(text))
+
+    def save(self, path) -> None:
+        with open(path, "w", encoding="utf-8") as file:
+            file.write(self.to_json())
+
+    @classmethod
+    def load(cls, path):
+        with open(path, "r", encoding="utf-8") as file:
+            return cls.from_json(file.read())
+
+
+class LimiterConfig(_Snapshot):
     def __init__(
         self,
         attack: float = 1,
@@ -57,8 +85,26 @@ class LimiterConfig:
 
         self.release_filter_coefficient = release_filter_coefficient
 
+    def to_dict(self) -> dict:
+        names = inspect.signature(self.__init__).parameters
+        return {name: getattr(self, name) for name in names}
 
-class Config:
+    @classmethod
+    def from_dict(cls, data: dict) -> "LimiterConfig":
+        return cls(**data)
+
+
+class Config(_Snapshot):
+    # These constructor arguments are given in seconds but stored internally as
+    # sample counts (value * internal_sample_rate). The originals are kept in
+    # self._seconds_source so a snapshot round-trips without changing values.
+    _SECONDS_PARAMS = (
+        "max_piece_size",
+        "preview_size",
+        "preview_analysis_step",
+        "preview_fade_size",
+    )
+
     def __init__(
         self,
         internal_sample_rate: int = 44100,
@@ -153,3 +199,31 @@ class Config:
 
         assert isinstance(limiter, LimiterConfig)
         self.limiter = limiter
+
+        # Keep the original seconds-based inputs so snapshots reproduce the exact
+        # same sample counts after a reload (no floating-point drift).
+        self._seconds_source = {
+            "max_piece_size": max_piece_size,
+            "preview_size": preview_size,
+            "preview_analysis_step": preview_analysis_step,
+            "preview_fade_size": preview_fade_size,
+        }
+
+    def to_dict(self) -> dict:
+        snapshot = {}
+        for name in inspect.signature(self.__init__).parameters:
+            if name == "limiter":
+                snapshot[name] = self.limiter.to_dict()
+            elif name in self._SECONDS_PARAMS:
+                snapshot[name] = self._seconds_source[name]
+            else:
+                snapshot[name] = getattr(self, name)
+        return snapshot
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Config":
+        data = dict(data)
+        limiter = data.get("limiter")
+        if isinstance(limiter, dict):
+            data["limiter"] = LimiterConfig.from_dict(limiter)
+        return cls(**data)
