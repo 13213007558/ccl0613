@@ -11,6 +11,9 @@ configure:
 	./scripts/configure
 	git status
 
+configure-dry-run:
+	./scripts/configure --dry-run
+
 metal:
 	make -C metal
 

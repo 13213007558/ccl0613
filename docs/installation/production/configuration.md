@@ -6,6 +6,32 @@ Open the [development shell](../../concepts/development-shell.md), which include
 nix develop
 ```
 
+## Preview changes (optional)
+
+Before applying any modifications you can preview which files will be affected:
+
+```sh
+./scripts/configure --dry-run
+```
+
+This runs the same interactive prompts but does **not** edit any files. It prints a human-readable summary grouped by category (domain, seed repo URL, time zone, etc.), listing every tracked file that would be touched.
+
+For machine-readable output — useful for CI validation or scripting — add `--format json`:
+
+```sh
+./scripts/configure --dry-run --format json
+```
+
+The JSON output contains one entry per replacement category with the pattern, replacement value, and affected file list, plus a `total_files` count.
+
+There is also a Makefile shortcut:
+
+```sh
+make configure-dry-run
+```
+
+## Apply configuration
+
 Run the following script to configure the homelab:
 
 ```sh

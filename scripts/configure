@@ -4,14 +4,22 @@
 # TODO clean this up
 
 """
-Basic configure script for new users
+Basic configure script for new users.
+
+Supports a dry-run preview mode:
+    ./scripts/configure --dry-run              # human-readable summary
+    ./scripts/configure --dry-run --format json  # machine-readable JSON
 """
 
+import argparse
 import fileinput
+import json
 import subprocess
 import sys
 
+from rich.console import Console
 from rich.prompt import Confirm, Prompt
+from rich.table import Table
 
 upstream_config = {
     "seed_repo": "https://github.com/khuedoan/homelab",
@@ -27,86 +35,193 @@ def check_python_version(required_version: str) -> None:
         raise Exception(f"Must be using Python >= {required_version}")
 
 
-def find_and_replace(pattern: str, replacement: str, paths: list[str]) -> None:
-    files_with_matches = subprocess.run(
+def find_affected_files(pattern: str, paths: list[str]) -> list[str]:
+    """Return tracked files under *paths* that contain *pattern* (no modifications)."""
+    result = subprocess.run(
         ["git", "grep", "--files-with-matches", pattern, "--"] + paths,
         capture_output=True,
-        text=True
-    ).stdout.splitlines()
+        text=True,
+    )
+    return result.stdout.splitlines() if result.stdout.strip() else []
 
-    for file_with_maches in files_with_matches:
-        with fileinput.FileInput(file_with_maches, inplace=True) as file:
+
+def apply_replacement(pattern: str, replacement: str, paths: list[str]) -> list[str]:
+    """Replace *pattern* with *replacement* in-place; return the list of touched files."""
+    affected_files = find_affected_files(pattern, paths)
+
+    for file_path in affected_files:
+        with fileinput.FileInput(file_path, inplace=True) as file:
             for line in file:
                 print(line.replace(pattern, replacement), end='')
 
+    return affected_files
 
-def main() -> None:
-    check_python_version(
-        required_version='3.10.0'
+
+def print_dry_run_human(replacements: list[dict]) -> None:
+    """Pretty-print a human-readable preview of all pending changes."""
+    console = Console()
+
+    console.print()
+    console.print(
+        "[bold]Preview of changes[/bold] (no files will be modified):",
+        highlight=False,
+    )
+    console.print()
+
+    total_files: set[str] = set()
+
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    table.add_column("style", no_wrap=True, width=2)
+    table.add_column("content")
+
+    for entry in replacements:
+        files = entry["files"]
+        total_files.update(files)
+
+        table.add_row(
+            "",
+            f"[bold cyan]{entry['label']}[/]: "
+            f"[yellow]{entry['pattern']}[/] → [green]{entry['replacement']}[/]",
+        )
+        for f in files:
+            table.add_row("", f"  [dim]{f}[/]")
+        if not files:
+            table.add_row("", "  [dim italic](no matching files)[/]")
+        table.add_row("", "")  # blank row between groups
+
+    console.print(table)
+    console.print(
+        f"[bold]Summary:[/] {len(replacements)} categories, "
+        f"{len(total_files)} files affected"
     )
 
+
+def print_dry_run_json(replacements: list[dict]) -> None:
+    """Print a JSON summary of all pending changes to stdout."""
+    all_files: set[str] = set()
+    output = {"replacements": []}
+
+    for entry in replacements:
+        all_files.update(entry["files"])
+        output["replacements"].append({
+            "label": entry["label"],
+            "pattern": entry["pattern"],
+            "replacement": entry["replacement"],
+            "files": entry["files"],
+        })
+
+    output["total_files"] = len(all_files)
+    print(json.dumps(output, indent=2))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Configure the homelab",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  ./scripts/configure                         interactive setup (default)\n"
+            "  ./scripts/configure --dry-run               preview changes (human-readable)\n"
+            "  ./scripts/configure --dry-run --format json  preview changes (JSON)\n"
+        ),
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview changes without modifying any files",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["human", "json"],
+        default="human",
+        dest="output_format",
+        help="Output format for --dry-run (default: human)",
+    )
+    args = parser.parse_args()
+
+    check_python_version(required_version='3.10.0')
+
+    # ------------------------------------------------------------------
+    # Gather user input (interactive prompts run in both modes so that the
+    # preview reflects the user's actual intended values).
+    # ------------------------------------------------------------------
     editor = Prompt.ask("Select text editor", default='nvim')
     domain = Prompt.ask("Enter your domain", default=upstream_config['domain'])
     seed_repo = Prompt.ask("Enter seed repo", default=upstream_config['seed_repo'])
     timezone = Prompt.ask("Enter time zone", default=upstream_config['timezone'])
-    loadbalancer_ip_range = Prompt.ask("Enter IP range for load balancer", default=upstream_config['loadbalancer_ip_range'])
-
-    find_and_replace(
-        pattern=upstream_config['domain'],
-        replacement=domain,
-        paths=[
-            ".ci",
-            "apps",
-            "platform",
-            "system",
-            "external"
-        ]
+    loadbalancer_ip_range = Prompt.ask(
+        "Enter IP range for load balancer",
+        default=upstream_config['loadbalancer_ip_range'],
     )
 
-    find_and_replace(
-        pattern=upstream_config['seed_repo'],
-        replacement=seed_repo,
-        paths=[
-            "system",
-            "platform"
-        ]
-    )
+    # ------------------------------------------------------------------
+    # Build the ordered list of replacement operations.
+    # ------------------------------------------------------------------
+    replacements: list[dict] = [
+        {
+            "label": "Domain",
+            "pattern": upstream_config["domain"],
+            "replacement": domain,
+            "paths": [".ci", "apps", "platform", "system", "external"],
+        },
+        {
+            "label": "Seed repo URL",
+            "pattern": upstream_config["seed_repo"],
+            "replacement": seed_repo,
+            "paths": ["system", "platform"],
+        },
+        {
+            "label": "Time zone",
+            "pattern": upstream_config["timezone"],
+            "replacement": timezone,
+            "paths": ["apps", "system", "metal"],
+        },
+        {
+            "label": "Load balancer IP range",
+            "pattern": upstream_config["loadbalancer_ip_range"],
+            "replacement": loadbalancer_ip_range,
+            "paths": [
+                "metal/inventories/prod.yml",
+                "apps/tailscale/values.yaml",
+            ],
+        },
+    ]
 
-    find_and_replace(
-        pattern=upstream_config['timezone'],
-        replacement=timezone,
-        paths=[
-            "apps",
-            "system",
-            "metal"
-        ]
-    )
+    # Terraform workspace is only relevant when the user opts into managed services.
+    terraform_workspace: str | None = None
+    if Confirm.ask("Do you want to use managed services?"):
+        terraform_workspace = Prompt.ask(
+            "Enter Terraform Workspace",
+            default=upstream_config["terraform_workspace"],
+        )
+        replacements.append({
+            "label": "Terraform workspace",
+            "pattern": upstream_config["terraform_workspace"],
+            "replacement": terraform_workspace,
+            "paths": ["external/versions.tf"],
+        })
 
-    find_and_replace(
-        pattern=upstream_config['loadbalancer_ip_range'],
-        replacement=loadbalancer_ip_range,
-        paths=[
-            "metal/inventories/prod.yml",
-            "apps/tailscale/values.yaml",
-        ]
-    )
+    # ------------------------------------------------------------------
+    # Dry-run: report what would change, then exit.
+    # ------------------------------------------------------------------
+    if args.dry_run:
+        for entry in replacements:
+            entry["files"] = find_affected_files(entry["pattern"], entry["paths"])
+
+        if args.output_format == "json":
+            print_dry_run_json(replacements)
+        else:
+            print_dry_run_human(replacements)
+        return
+
+    # ------------------------------------------------------------------
+    # Normal (interactive) mode: apply all replacements in-place.
+    # ------------------------------------------------------------------
+    for entry in replacements:
+        apply_replacement(entry["pattern"], entry["replacement"], entry["paths"])
 
     if Confirm.ask("Update server list?", default=True):
-        subprocess.run(
-            [editor, 'metal/inventories/prod.yml']
-        )
-
-
-    if Confirm.ask("Do you want to use managed services?"):
-        terraform_workspace = Prompt.ask("Enter Terraform Workspace", default=upstream_config['terraform_workspace'])
-
-        find_and_replace(
-            pattern=upstream_config['terraform_workspace'],
-            replacement=terraform_workspace,
-            paths=[
-                "external/versions.tf"
-            ]
-        )
+        subprocess.run([editor, 'metal/inventories/prod.yml'])
 
 
 if __name__ == '__main__':

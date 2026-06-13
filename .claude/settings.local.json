@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make:*)",
+      "Bash(printf '\\\\nexample.com\\\\nhttps://github.com/example/homelab\\\\nEurope/Berlin\\\\n10.0.0.0/24\\\\ny\\\\nmy-workspace\\\\n')",
+      "Bash(python3 /Users/guo/cc_pro/L1/workspace/zy12755/runs/qwen/repo/scripts/configure --dry-run --format json)"
+    ]
+  }
+}
