@@ -808,3 +808,131 @@ async def test_client_list_v2_paginated(
         assert all(f.name.startswith(file.bucket_path) for f in result.objects)
         pages += 1
     assert pages == 4
+
+
+# ---------------------------------------------------------------------------
+# Unit tests for list_v2 request body construction (no real service required)
+# ---------------------------------------------------------------------------
+
+_EMPTY_LIST_V2_RESPONSE = b'{"hasNext": false, "folders": [], "objects": []}'
+
+
+def _make_proxy(mock_client: AsyncMock) -> AsyncBucketProxy:
+    from httpx import Headers
+    from yarl import URL
+
+    return AsyncBucketProxy(
+        id="test-bucket",
+        _base_url=URL("http://localhost"),
+        _headers=Headers(),
+        _client=mock_client,
+    )
+
+
+async def test_list_v2_no_options_sends_empty_body() -> None:
+    """Calling list_v2() without options should send an empty JSON body."""
+    mock_client = AsyncMock()
+    mock_response = Mock(spec=Response)
+    mock_response.content = _EMPTY_LIST_V2_RESPONSE
+    mock_response.raise_for_status = Mock()
+    mock_client.request.return_value = mock_response
+
+    proxy = _make_proxy(mock_client)
+    await proxy.list_v2()
+
+    mock_client.request.assert_called_once()
+    _, kwargs = mock_client.request.call_args
+    assert kwargs["json"] == {}
+
+
+async def test_list_v2_none_options_sends_empty_body() -> None:
+    """Calling list_v2(None) should send an empty JSON body."""
+    mock_client = AsyncMock()
+    mock_response = Mock(spec=Response)
+    mock_response.content = _EMPTY_LIST_V2_RESPONSE
+    mock_response.raise_for_status = Mock()
+    mock_client.request.return_value = mock_response
+
+    proxy = _make_proxy(mock_client)
+    await proxy.list_v2(None)
+
+    mock_client.request.assert_called_once()
+    _, kwargs = mock_client.request.call_args
+    assert kwargs["json"] == {}
+
+
+async def test_list_v2_none_cursor_is_stripped() -> None:
+    """A cursor=None value must NOT be included in the request body."""
+    mock_client = AsyncMock()
+    mock_response = Mock(spec=Response)
+    mock_response.content = _EMPTY_LIST_V2_RESPONSE
+    mock_response.raise_for_status = Mock()
+    mock_client.request.return_value = mock_response
+
+    proxy = _make_proxy(mock_client)
+    await proxy.list_v2({"limit": 10, "cursor": None})
+
+    mock_client.request.assert_called_once()
+    _, kwargs = mock_client.request.call_args
+    body = kwargs["json"]
+    assert body == {"limit": 10}
+    assert "cursor" not in body
+
+
+async def test_list_v2_all_none_values_produces_empty_body() -> None:
+    """When all option values are None the body should be empty."""
+    mock_client = AsyncMock()
+    mock_response = Mock(spec=Response)
+    mock_response.content = _EMPTY_LIST_V2_RESPONSE
+    mock_response.raise_for_status = Mock()
+    mock_client.request.return_value = mock_response
+
+    proxy = _make_proxy(mock_client)
+    await proxy.list_v2({"cursor": None, "prefix": None, "limit": None})  # type: ignore[typeddict-item]
+
+    mock_client.request.assert_called_once()
+    _, kwargs = mock_client.request.call_args
+    assert kwargs["json"] == {}
+
+
+async def test_list_v2_valid_options_sent_correctly() -> None:
+    """Non-None options should be forwarded as-is."""
+    mock_client = AsyncMock()
+    mock_response = Mock(spec=Response)
+    mock_response.content = _EMPTY_LIST_V2_RESPONSE
+    mock_response.raise_for_status = Mock()
+    mock_client.request.return_value = mock_response
+
+    proxy = _make_proxy(mock_client)
+    opts = {
+        "limit": 5,
+        "prefix": "folder/",
+        "cursor": "abc123",
+        "with_delimiter": True,
+        "sortBy": {"column": "name", "order": "asc"},
+    }
+    await proxy.list_v2(opts)
+
+    mock_client.request.assert_called_once()
+    _, kwargs = mock_client.request.call_args
+    assert kwargs["json"] == opts
+
+
+async def test_list_v2_sortby_with_none_cursor() -> None:
+    """sortBy should be kept while a None cursor is stripped."""
+    mock_client = AsyncMock()
+    mock_response = Mock(spec=Response)
+    mock_response.content = _EMPTY_LIST_V2_RESPONSE
+    mock_response.raise_for_status = Mock()
+    mock_client.request.return_value = mock_response
+
+    proxy = _make_proxy(mock_client)
+    await proxy.list_v2(
+        {"sortBy": {"column": "updated_at", "order": "desc"}, "cursor": None}
+    )
+
+    mock_client.request.assert_called_once()
+    _, kwargs = mock_client.request.call_args
+    body = kwargs["json"]
+    assert "cursor" not in body
+    assert body["sortBy"] == {"column": "updated_at", "order": "desc"}

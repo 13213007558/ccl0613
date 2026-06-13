@@ -450,7 +450,7 @@ class AsyncBucketActionsMixin:
         self,
         options: Optional[SearchV2Options] = None,
     ) -> SearchV2Result:
-        body = {**options} if options else {}
+        body = {k: v for k, v in options.items() if v is not None} if options else {}
         response = await self._request(
             "POST",
             ["object", "list-v2", self.id],
