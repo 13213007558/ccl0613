@@ -20,6 +20,10 @@ Nagios Plugin to check for the existence of a Jenkins job via the Rest API
 
 This is a subset of the checks done in check_jenkins_job.py
 
+Checks either an exact job name via --job, or, alternatively, that at least one job fullname matches
+a --regex. The regex form is useful for Jenkins folders / multibranch jobs whose fullnames look like
+'team/service/release-2026'. Returns CRITICAL if the exact job, or a regex match, is not found.
+
 The --password switch accepts either a password or an API token
 
 Tested on Jenkins 2.60.1
@@ -33,6 +37,7 @@ from __future__ import unicode_literals
 
 import logging
 import os
+import re
 import sys
 import time
 import traceback
@@ -54,7 +59,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.1'
+__version__ = '0.2'
 
 
 class CheckJenkinsJobExists(RestNagiosPlugin):
@@ -68,11 +73,15 @@ class CheckJenkinsJobExists(RestNagiosPlugin):
         self.default_port = 8080
         self.msg = self.name + ' job '
         self.job = None
+        self.regex = None
         self.list_jobs = False
 
     def add_options(self):
         super(CheckJenkinsJobExists, self).add_options()
-        self.add_opt('-j', '--job', help='Job name to check')
+        self.add_opt('-j', '--job', help='Job name to check (exact match)')
+        self.add_opt('-r', '--regex', help='Regex to match against job fullnames, ' +
+                     'eg. for folders / multibranch jobs like team/service/release-2026 ' +
+                     '(alternative to --job; CRITICAL if nothing matches)')
         self.add_opt('-l', '--list', action='store_true', help='List jobs and exit')
 
     # can inherently accept AUTH token for password, see:
@@ -82,10 +91,22 @@ class CheckJenkinsJobExists(RestNagiosPlugin):
     def process_options(self):
         super(CheckJenkinsJobExists, self).process_options()
         self.job = self.get_opt('job')
+        self.regex = self.get_opt('regex')
         self.list_jobs = self.get_opt('list')
         if not self.list_jobs:
-            validate_chars(self.job, 'job', r'A-Za-z0-9\s\._-')
-            self.msg += "'{job}' ".format(job=self.job)
+            if self.job and self.regex:
+                self.usage('--job and --regex are mutually exclusive')
+            if self.regex:
+                try:
+                    re.compile(self.regex)
+                except re.error as exc:
+                    self.usage('invalid --regex supplied: {0}'.format(exc))
+                self.msg += "matching regex '{regex}' ".format(regex=self.regex)
+            elif self.job:
+                validate_chars(self.job, 'job', r'A-Za-z0-9\s\._-')
+                self.msg += "'{job}' ".format(job=self.job)
+            else:
+                self.usage('--job or --regex is required')
 
     def run(self):
         server_url = '{proto}://{host}:{port}'.format(proto=self.protocol, host=self.host, port=self.port)
@@ -134,12 +155,23 @@ class CheckJenkinsJobExists(RestNagiosPlugin):
                     print(job['fullname'])
                 sys.exit(ERRORS['UNKNOWN'])
 
-            log.debug('checking job exists')
-            if server.job_exists(self.job):
-                self.msg += 'exists'
+            if self.regex:
+                log.debug('checking for at least one job matching regex')
+                jobs = server.get_all_jobs()
+                regex = re.compile(self.regex)
+                matches = [job['fullname'] for job in jobs if regex.search(job['fullname'])]
+                if matches:
+                    self.msg += 'exists ({0} matching)'.format(len(matches))
+                else:
+                    self.critical()
+                    self.msg += 'does not exist!'
             else:
-                self.critical()
-                self.msg += 'does not exist!'
+                log.debug('checking job exists')
+                if server.job_exists(self.job):
+                    self.msg += 'exists'
+                else:
+                    self.critical()
+                    self.msg += 'does not exist!'
         except jenkins.JenkinsException as _:
             raise CriticalError(_)
 
