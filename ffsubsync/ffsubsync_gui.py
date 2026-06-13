@@ -93,6 +93,19 @@ def make_parser():
         help="Merge reference subtitles with synced output subtitles.",
     )
     advanced_group.add_argument(
+        "--merge-reference-order",
+        "--merge-order",
+        default="reference",
+        choices=["reference", "output"],
+        help=(
+            "When using --merge-with-reference, which subtitles to place first "
+            "(on top) in each merged entry. 'reference' (the default) keeps the "
+            "existing behavior with reference subtitles on top; 'output' places "
+            "the synced output subtitles on top. The merged entry inherits the "
+            "timestamps of whichever subtitles are placed first."
+        ),
+    )
+    advanced_group.add_argument(
         "--make-test-case",
         "--create-test-case",
         action="store_true",

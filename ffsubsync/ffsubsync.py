@@ -274,7 +274,13 @@ def try_sync(
             ]
             if args.merge_with_reference:
                 output_steps.append(
-                    ("merge", SubtitleMerger(reference_pipe.named_steps["parse"].subs_))
+                    (
+                        "merge",
+                        SubtitleMerger(
+                            reference_pipe.named_steps["parse"].subs_,
+                            first=args.merge_reference_order,
+                        ),
+                    )
                 )
             output_pipe = Pipeline(output_steps)
             out_subs = output_pipe.fit_transform(scale_step.subs_)
@@ -754,6 +760,19 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
         "--merge",
         action="store_true",
         help="Merge reference subtitles with synced output subtitles.",
+    )
+    parser.add_argument(
+        "--merge-reference-order",
+        "--merge-order",
+        default="reference",
+        choices=["reference", "output"],
+        help=(
+            "When using --merge-with-reference, which subtitles to place first "
+            "(on top) in each merged entry. 'reference' (the default) keeps the "
+            "existing behavior with reference subtitles on top; 'output' places "
+            "the synced output subtitles on top. The merged entry inherits the "
+            "timestamps of whichever subtitles are placed first."
+        ),
     )
     parser.add_argument(
         "--make-test-case",
