@@ -1,0 +1,23 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m pip --version)",
+      "Bash(python3 -m pip install --user uv)",
+      "Bash(MYCLI_LLM_OFF=1 python3 -m pytest test/pytests/test_hybrid_redirection.py -q -p no:cacheprovider)",
+      "Bash(MYCLI_LLM_OFF=1 python3 -m pytest test/pytests/test_special_iocommands.py -q -p no:cacheprovider -k \"redirect_overwrite or redirect_append or pipe_redirect or parseargfile\")",
+      "Bash(MYCLI_LLM_OFF=1 python3 -m uv run -- python -c 'import sqlglot')",
+      "Bash(MYCLI_LLM_OFF=1 python3 -m pytest test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py test/pytests/test_main_modes_repl.py -q -p no:cacheprovider)",
+      "Bash(FILES=\"mycli/packages/hybrid_redirection.py test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py\")",
+      "Bash(python3 -m ruff check $FILES)",
+      "Bash(python3 -m ruff format --diff $FILES)",
+      "Bash(python3 -m ruff check --fix mycli/packages/hybrid_redirection.py test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py)",
+      "Bash(python3 -m ruff format mycli/packages/hybrid_redirection.py test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py)",
+      "Bash(python3 -m ruff check mycli/packages/hybrid_redirection.py test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py)",
+      "Bash(python3 -m ruff format --diff mycli/packages/hybrid_redirection.py test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py)",
+      "Bash(python3 -m mypy --install-types --non-interactive mycli/packages/hybrid_redirection.py test/pytests/test_hybrid_redirection.py)",
+      "Bash(MYCLI_LLM_OFF=1 python3 -m pytest test/pytests/test_hybrid_redirection.py test/pytests/test_special_iocommands.py -q -p no:cacheprovider)",
+      "Bash(git --no-pager diff --stat)",
+      "Bash(git --no-pager diff -- mycli/packages/hybrid_redirection.py)"
+    ]
+  }
+}

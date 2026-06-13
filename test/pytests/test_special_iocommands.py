@@ -15,6 +15,7 @@ from unittest.mock import patch
 from pymysql import ProgrammingError
 import pytest
 
+from mycli.packages.hybrid_redirection import get_redirect_components
 import mycli.packages.special
 from mycli.packages.special import iocommands
 from mycli.packages.sqlresult import SQLResult
@@ -334,6 +335,69 @@ def test_parseargfile_no_file():
 
     with pytest.raises(TypeError):
         mycli.packages.special.iocommands.parseargfile("-o ")
+
+
+def test_redirect_overwrite_to_quoted_filename_with_spaces(tmp_path):
+    """A `$>` redirect to a quoted filename with spaces writes the file.
+
+    Drives the real chain: get_redirect_components -> set_redirect -> set_once
+    -> parseargfile -> open -> write_once -> unset_once_if_written.
+    """
+    target = tmp_path / "month end.csv"
+    command = f'select 1 $> "{target}"'
+
+    sql_part, command_part, file_operator_part, file_part = get_redirect_components(command)
+    assert sql_part == "select 1"
+    assert file_operator_part == ">"
+    assert file_part == str(target)
+
+    try:
+        mycli.packages.special.set_redirect(command_part, file_operator_part, file_part)
+        mycli.packages.special.write_once("row-1")
+    finally:
+        mycli.packages.special.unset_once_if_written(None)
+
+    assert target.read_text() == "row-1\n"
+
+
+def test_redirect_append_to_quoted_filename_with_spaces(tmp_path):
+    """A `$>>` redirect to a quoted filename with spaces appends to the file."""
+    target = tmp_path / "month end.csv"
+    target.write_text("existing\n")
+    command = f'select 1 $>> "{target}"'
+
+    _sql_part, command_part, file_operator_part, file_part = get_redirect_components(command)
+    assert file_operator_part == ">>"
+    assert file_part == str(target)
+
+    try:
+        mycli.packages.special.set_redirect(command_part, file_operator_part, file_part)
+        mycli.packages.special.write_once("appended")
+    finally:
+        mycli.packages.special.unset_once_if_written(None)
+
+    assert target.read_text() == "existing\nappended\n"
+
+
+def test_pipe_redirect_to_quoted_filename_with_spaces(tmp_path):
+    """A `$| cmd $>` redirect to a quoted filename with spaces writes the file.
+
+    Drives the pipe branch of set_redirect, where file_part is opened directly
+    as PIPE_ONCE['stdout_file'].
+    """
+    target = tmp_path / "piped out.txt"
+    command = f'select 1 $| cat $> "{target}"'
+
+    _sql_part, command_part, file_operator_part, file_part = get_redirect_components(command)
+    assert command_part == "cat"
+    assert file_part == str(target)
+
+    mycli.packages.special.set_redirect(command_part, file_operator_part, file_part)
+    mycli.packages.special.write_pipe_once("piped-row")
+    mycli.packages.special.flush_pipe_once_if_written(None)
+
+    assert target.exists()
+    assert target.read_text().strip() == "piped-row"
 
 
 @dbtest

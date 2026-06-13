@@ -116,7 +116,11 @@ def test_get_redirect_components_rejects_invalid_forms() -> None:
     assert hybrid_redirection.get_redirect_components('select 1 $> out.txt $> other.txt') == (None, None, None, None)
     assert hybrid_redirection.get_redirect_components('select 1 $> out.txt $| cat') == (None, None, None, None)
     assert hybrid_redirection.get_redirect_components('select from $> out.txt') == (None, None, None, None)
-    assert hybrid_redirection.get_redirect_components('select 1 $> "two words.txt"') == (None, None, None, None)
+    # Unquoted spaces and extra '>' injection forms stay rejected, including a
+    # '>' that hides inside a quoted filename.
+    assert hybrid_redirection.get_redirect_components('select 1 $> two words.txt') == (None, None, None, None)
+    assert hybrid_redirection.get_redirect_components('select 1 $> out.txt > evil') == (None, None, None, None)
+    assert hybrid_redirection.get_redirect_components('select 1 $> "two>words.txt"') == (None, None, None, None)
 
 
 def test_get_redirect_components_rejects_multiple_pipes_on_windows(monkeypatch) -> None:
@@ -133,3 +137,52 @@ def test_get_redirect_components_rejects_multiple_pipes_on_windows(monkeypatch) 
 def test_is_redirect_command_reflects_component_parsing() -> None:
     assert hybrid_redirection.is_redirect_command('select 1 $| cat') is True
     assert hybrid_redirection.is_redirect_command('select 1') is False
+
+
+def test_assemble_file_part_unquotes_single_token_and_flags_quoting() -> None:
+    double_quoted = tokenize('select 1 $> "month end.csv"')[4:]
+    single_quoted = tokenize("select 1 $> 'month end.csv'")[4:]
+    unquoted = tokenize('select 1 $> out.txt')[4:]
+
+    assert hybrid_redirection.assemble_file_part(double_quoted) == ('month end.csv', True)
+    assert hybrid_redirection.assemble_file_part(single_quoted) == ('month end.csv', True)
+    assert hybrid_redirection.assemble_file_part(unquoted) == ('out.txt', False)
+
+
+def test_get_redirect_components_allows_quoted_filename_with_spaces() -> None:
+    assert hybrid_redirection.get_redirect_components('select 1 $> "reports/month end.csv"') == (
+        'select 1',
+        None,
+        '>',
+        'reports/month end.csv',
+    )
+    assert hybrid_redirection.get_redirect_components("select 1 $>> 'month end.csv'") == (
+        'select 1',
+        None,
+        '>>',
+        'month end.csv',
+    )
+    assert hybrid_redirection.get_redirect_components('select 1 $| cat $> "month end.csv"') == (
+        'select 1',
+        'cat',
+        '>',
+        'month end.csv',
+    )
+
+
+@pytest.mark.parametrize(
+    ('file_part', 'command_part', 'file_part_quoted', 'expected'),
+    [
+        ('month end.csv', None, True, False),
+        ('month end.csv', None, False, True),
+        ('a>b.csv', None, True, True),
+        ('out.txt', None, True, False),
+    ],
+)
+def test_invalid_shell_part_respects_quoting(
+    file_part: str | None,
+    command_part: str | None,
+    file_part_quoted: bool,
+    expected: bool,
+) -> None:
+    assert hybrid_redirection.invalid_shell_part(file_part, command_part, file_part_quoted) is expected

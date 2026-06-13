@@ -109,13 +109,32 @@ def assemble_tokens(tokens: list[sqlglot.Token]) -> str:
     return assembled_string.strip().removesuffix(delimiter_command.current).rstrip()
 
 
+def assemble_file_part(tokens: list[sqlglot.Token]) -> tuple[str, bool]:
+    """Assemble the redirect target into a filename.
+
+    A single quoted token (a double-quoted identifier or a single-quoted
+    string) is returned as its literal inner text, so a quoted filename may
+    contain spaces. The boolean flag reports whether the filename came from
+    such a quoted token. Any other shape is reassembled verbatim and reported
+    as unquoted, so word-splitting and operator checks still apply.
+    """
+    if len(tokens) == 1 and tokens[0].token_type in (sqlglot.TokenType.IDENTIFIER, sqlglot.TokenType.STRING):
+        return tokens[0].text, True
+    return assemble_tokens(tokens), False
+
+
 def invalid_shell_part(
     file_part: str | None,
     command_part: str | None,
+    file_part_quoted: bool = False,
 ) -> bool:
-    if file_part and ' ' in file_part:
+    # An unquoted space implies shell-style word splitting, which we refuse;
+    # a single quoted filename token may legitimately contain spaces.
+    if file_part and ' ' in file_part and not file_part_quoted:
         return True
 
+    # Reject '>' anywhere in the target to avoid extra redirection-injection
+    # forms, even when it appears inside quotes.
     if file_part and '>' in file_part:
         return True
 
@@ -174,16 +193,16 @@ def get_redirect_components(command: str) -> tuple[str | None, str | None, str |
     )
 
     if file_part_tokens:
-        file_part = assemble_tokens(file_part_tokens)
+        file_part, file_part_quoted = assemble_file_part(file_part_tokens)
     else:
-        file_part = None
+        file_part, file_part_quoted = None, False
 
     if command_part_tokens:
         command_part = assemble_tokens(command_part_tokens)
     else:
         command_part = None
 
-    if invalid_shell_part(file_part, command_part):
+    if invalid_shell_part(file_part, command_part, file_part_quoted):
         return None, None, None, None
 
     logger.debug('redirect parse sql_part: "{}"'.format(sql_part))
