@@ -612,6 +612,55 @@ async def test_patch_pod_json(example_pod_spec):
     await pod.delete()
 
 
+async def test_apply_pod(example_pod_spec):
+    pod = await Pod(example_pod_spec)
+    await pod.create()
+    assert "applied" not in pod.labels
+    pod.raw["metadata"]["labels"]["applied"] = "true"
+    await pod.apply()
+    assert pod.labels.get("applied") == "true"
+    await pod.delete()
+
+
+async def test_apply_pod_field_manager(example_pod_spec):
+    pod = await Pod(example_pod_spec)
+    await pod.create()
+    pod.raw["metadata"]["labels"]["ssa"] = "yes"
+    await pod.apply(field_manager="test-manager")
+    assert pod.labels.get("ssa") == "yes"
+    await pod.refresh()
+    managed_fields = pod.raw["metadata"].get("managedFields", [])
+    managers = [mf.get("manager") for mf in managed_fields]
+    assert "test-manager" in managers
+    await pod.delete()
+
+
+async def test_apply_pod_force_conflict(example_pod_spec):
+    pod = await Pod(example_pod_spec)
+    await pod.create()
+    pod.raw["metadata"]["labels"]["conflict"] = "first"
+    await pod.apply(field_manager="manager-a")
+    assert pod.labels.get("conflict") == "first"
+
+    pod2 = await Pod(example_pod_spec)
+    pod2.raw["metadata"]["labels"]["conflict"] = "second"
+    await pod2.apply(field_manager="manager-b", force=True)
+    assert pod2.labels.get("conflict") == "second"
+    await pod.delete()
+
+
+def test_apply_pod_sync(example_pod_spec):
+    pod = SyncPod(example_pod_spec)
+    pod.create()
+    while not pod.exists():
+        time.sleep(0.1)
+    assert "applied" not in pod.labels
+    pod.raw["metadata"]["labels"]["applied"] = "true"
+    pod.apply(field_manager="sync-test")
+    assert pod.labels.get("applied") == "true"
+    pod.delete()
+
+
 async def test_all_v1_objects_represented():
     api = await kr8s.asyncio.api()
     k8s_objects = await api.api_resources()

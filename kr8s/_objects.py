@@ -485,6 +485,71 @@ class APIObject:
                 ) from e
             raise e
 
+    async def apply(
+        self,
+        *,
+        field_manager: str | None = None,
+        force: bool = False,
+    ) -> None:
+        """Server-side apply this object in Kubernetes."""
+        await self.async_apply(field_manager=field_manager, force=force)
+
+    async def async_apply(
+        self,
+        *,
+        field_manager: str | None = None,
+        force: bool = False,
+    ) -> None:
+        """Server-side apply this object in Kubernetes.
+
+        Args:
+            field_manager: The name of the field manager to use. If not set, the
+                API server will use the default manager name.
+            force: If True, forcefully take ownership of fields that conflict
+                with other managers. This allows you to apply changes even when
+                another field manager owns those fields.
+
+        Example:
+            Apply a ConfigMap with a named field manager:
+
+            .. code-block:: python
+
+                from kr8s.asyncio.objects import ConfigMap
+
+                cm = await ConfigMap({
+                    "apiVersion": "v1",
+                    "kind": "ConfigMap",
+                    "metadata": {"name": "my-config", "namespace": "default"},
+                    "data": {"key": "value"},
+                })
+                await cm.apply(field_manager="my-controller")
+        """
+        url = f"{self.endpoint}/{self.name}"
+        headers = {"Content-Type": "application/apply-patch+yaml"}
+        params: dict[str, str] = {}
+        if field_manager is not None:
+            params["fieldManager"] = field_manager
+        if force:
+            params["force"] = "true"
+        try:
+            assert self.api
+            async with self.api.call_api(
+                "PATCH",
+                version=self.version,
+                url=url,
+                namespace=self.namespace,
+                content=json.dumps(self.raw),
+                headers=headers,
+                params=params,
+            ) as resp:
+                self.raw = resp.json()
+        except ServerError as e:
+            if e.response and e.response.status_code == 404:
+                raise NotFoundError(
+                    f"Object {self.name} does not exist in {self.namespace}"
+                ) from e
+            raise e
+
     async def scale(self, replicas: int | None = None) -> None:
         """Scale this object in Kubernetes."""
         return await self.async_scale(replicas=replicas)
@@ -983,6 +1048,14 @@ class APIObjectSyncMixin(APIObject):
 
     def patch(self, patch, *, subresource=None, type=None) -> None:  # type: ignore[override]
         return as_sync_func(self.async_patch)(patch, subresource=subresource, type=type)
+
+    def apply(  # type: ignore[override]
+        self,
+        *,
+        field_manager: str | None = None,
+        force: bool = False,
+    ) -> None:
+        return as_sync_func(self.async_apply)(field_manager=field_manager, force=force)
 
     def scale(self, replicas=None) -> None:  # type: ignore[override]
         return as_sync_func(self.async_scale)(replicas=replicas)
