@@ -19,6 +19,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 from .explanations import get_explanation_handler
+from .codes import Code
+from .event import make_event
 
 
 class __LogHandlers:
@@ -30,6 +32,7 @@ class __LogHandlers:
     info_handler = __dummy
     debug_handler = __dummy
     explanation_handler = __dummy
+    code_handler = __dummy
 
     @staticmethod
     def __check_empty(explicit_handler, default_handler):
@@ -43,12 +46,16 @@ class __LogHandlers:
         info_handler=None,
         debug_handler=None,
         show_codes=False,
+        code_handler=None,
     ):
         default_handler = cls.__check_empty(default_handler, cls.__dummy)
         cls.warning_handler = cls.__check_empty(warning_handler, default_handler)
         cls.info_handler = cls.__check_empty(info_handler, default_handler)
         cls.debug_handler = cls.__check_empty(debug_handler, default_handler)
         cls.explanation_handler = get_explanation_handler(show_codes=show_codes)
+        # The structured event callback defaults to a no-op (NOT default_handler)
+        # so that classic usages like mg.log(print) keep receiving only strings.
+        cls.code_handler = cls.__check_empty(code_handler, cls.__dummy)
 
 
 def set_handlers(
@@ -57,6 +64,7 @@ def set_handlers(
     info_handler=None,
     debug_handler=None,
     show_codes=False,
+    code_handler=None,
 ):
     __LogHandlers.set_handlers(
         default_handler=default_handler,
@@ -64,15 +72,23 @@ def set_handlers(
         info_handler=info_handler,
         debug_handler=debug_handler,
         show_codes=show_codes,
+        code_handler=code_handler,
     )
+
+
+def __emit_event(level, *args, **kwargs):
+    if args and isinstance(args[0], Code):
+        __LogHandlers.code_handler(make_event(level, args[0]))
 
 
 def warning(*args, **kwargs):
     __LogHandlers.warning_handler(__LogHandlers.explanation_handler(*args, **kwargs))
+    __emit_event("warning", *args, **kwargs)
 
 
 def info(*args, **kwargs):
     __LogHandlers.info_handler(__LogHandlers.explanation_handler(*args, **kwargs))
+    __emit_event("info", *args, **kwargs)
 
 
 def debug(*args, **kwargs):

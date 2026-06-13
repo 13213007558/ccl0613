@@ -12,5 +12,6 @@ Internal Matchering logging module that can be bound to any text stream.
 """
 
 from .codes import Code
+from .event import LogEvent
 from .handlers import warning, info, debug, debug_line
 from .exceptions import ModuleError
