@@ -462,6 +462,26 @@ def request_response_with_csv_data(csv_api_response: str) -> Response:
     )
 
 
+@pytest.fixture
+def content_range_header_with_unknown_count() -> str:
+    return "*/*"
+
+
+@pytest.fixture
+def request_response_with_prefer_header_with_count_and_unknown_content_range(
+    prefer_header_with_count: str, content_range_header_with_unknown_count: str
+) -> Response:
+    return Response(
+        status_code=200,
+        headers={"content-range": content_range_header_with_unknown_count},
+        request=Request(
+            method="GET",
+            url="http://example.com",
+            headers={"prefer": prefer_header_with_count},
+        ),
+    )
+
+
 class TestApiResponse:
     def test_response_raises_when_api_error(self, api_response_with_error: List[JSON]):
         with pytest.raises(ValueError):
@@ -560,3 +580,31 @@ class TestApiResponse:
         )
         assert isinstance(result.data, str)
         assert result.data == csv_api_response
+
+    @pytest.mark.parametrize("content_range_header", ["*/*", "0-9/*"])
+    def test_get_count_from_content_range_header_with_unknown_count(
+        self, content_range_header: str
+    ):
+        # PostgREST signals an unknown total with "*" (e.g. "*/*" or "0-9/*").
+        # This must be parsed as no count rather than raising ValueError.
+        assert (
+            APIResponse._get_count_from_content_range_header(content_range_header)
+            is None
+        )
+
+    def test_get_count_from_content_range_header_with_zero_count(self):
+        # A real total of 0 ("*/0") must still be parsed as an exact count.
+        assert APIResponse._get_count_from_content_range_header("*/0") == 0
+
+    def test_get_count_from_http_request_response_with_unknown_count(
+        self,
+        request_response_with_prefer_header_with_count_and_unknown_content_range: Response,
+    ):
+        # Count was requested via the prefer header, but PostgREST returned an
+        # unknown total in content-range; this should be None, not a crash.
+        assert (
+            APIResponse._get_count_from_http_request_response(
+                request_response_with_prefer_header_with_count_and_unknown_content_range
+            )
+            is None
+        )

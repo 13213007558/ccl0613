@@ -225,7 +225,14 @@ class APIResponse(BaseModel):
         content_range_header: str,
     ) -> Optional[int]:
         content_range = content_range_header.split("/")
-        return None if len(content_range) < 2 else int(content_range[1])
+        if len(content_range) < 2:
+            return None
+        total = content_range[1]
+        # PostgREST returns "*" as the total (e.g. "*/*" or "0-9/*") when the
+        # total count is unknown; treat that as no count instead of crashing.
+        if not total.isdigit():
+            return None
+        return int(total)
 
     @staticmethod
     def _is_count_in_prefer_header(prefer_header: str) -> bool:
