@@ -1,7 +1,283 @@
-#!/bin/sh
+#!/usr/bin/env python3
+"""Homelab health report — ArgoCD Apps, ApplicationSets, and Ingress status."""
 
-export KUBECONFIG=./metal/kubeconfig.yaml
+from __future__ import annotations
 
-kubectl get applicationsets --namespace argocd
-kubectl get applications --namespace argocd
-kubectl get ingress --all-namespaces
+import argparse
+import json
+import os
+import subprocess
+import sys
+from typing import Any
+
+
+# ---------------------------------------------------------------------------
+# kubectl helpers
+# ---------------------------------------------------------------------------
+
+def kubectl(resource: str, namespace: str | None, kubeconfig: str) -> dict[str, Any]:
+    """Run ``kubectl get <resource> -o json`` and return parsed JSON."""
+    cmd = ["kubectl", "get", resource, "-o", "json"]
+    if namespace:
+        cmd += ["--namespace", namespace]
+    else:
+        cmd += ["--all-namespaces"]
+    env = {**os.environ, "KUBECONFIG": kubeconfig}
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    except FileNotFoundError:
+        print("[error] kubectl not found — is it installed and on $PATH?", file=sys.stderr)
+        sys.exit(1)
+    if result.returncode != 0:
+        stderr = result.stderr.strip()
+        print(f"[error] kubectl get {resource}: {stderr}", file=sys.stderr)
+        return {"items": []}
+    return json.loads(result.stdout)
+
+
+# ---------------------------------------------------------------------------
+# Data extraction
+# ---------------------------------------------------------------------------
+
+def fetch_applicationsets(kubeconfig: str) -> list[dict[str, Any]]:
+    raw = kubectl("applicationsets", "argocd", kubeconfig)
+    rows: list[dict[str, Any]] = []
+    for item in raw.get("items", []):
+        meta = item.get("metadata", {})
+        status = item.get("status", {})
+        resources = status.get("resources", [])
+        # Derive an aggregate health from child resources
+        health_values = {r.get("health", {}).get("status", "Unknown") for r in resources}
+        if not health_values:
+            health = "Unknown"
+        elif "Degraded" in health_values:
+            health = "Degraded"
+        elif "Suspended" in health_values:
+            health = "Suspended"
+        elif "Progressing" in health_values:
+            health = "Progressing"
+        elif health_values == {"Healthy"}:
+            health = "Healthy"
+        else:
+            health = "Unknown"
+        rows.append({
+            "name": meta.get("name", "?"),
+            "health": health,
+            "resources": len(resources),
+        })
+    return rows
+
+
+def fetch_applications(kubeconfig: str) -> list[dict[str, Any]]:
+    raw = kubectl("applications", "argocd", kubeconfig)
+    rows: list[dict[str, Any]] = []
+    for item in raw.get("items", []):
+        meta = item.get("metadata", {})
+        status = item.get("status", {})
+        sync = status.get("sync", {})
+        health = status.get("health", {})
+        operation = status.get("operationState", {})
+        rows.append({
+            "name": meta.get("name", "?"),
+            "sync_status": sync.get("status", "Unknown"),
+            "health": health.get("status", "Unknown"),
+            "operation_phase": operation.get("phase", "-"),
+        })
+    return rows
+
+
+def fetch_ingresses(kubeconfig: str, namespace: str | None) -> list[dict[str, Any]]:
+    raw = kubectl("ingress", namespace, kubeconfig)
+    rows: list[dict[str, Any]] = []
+    for item in raw.get("items", []):
+        meta = item.get("metadata", {})
+        spec = item.get("spec", {})
+        status_lb = item.get("status", {}).get("loadBalancer", {})
+        hosts = []
+        for rule in spec.get("rules", []):
+            h = rule.get("host")
+            if h:
+                hosts.append(h)
+        addresses = []
+        for ing in status_lb.get("ingress", []):
+            ip = ing.get("ip")
+            hostname = ing.get("hostname")
+            addresses.append(ip or hostname or "?")
+        tls_enabled = bool(spec.get("tls"))
+        rows.append({
+            "namespace": meta.get("namespace", "?"),
+            "name": meta.get("name", "?"),
+            "hosts": hosts,
+            "addresses": addresses,
+            "tls": tls_enabled,
+        })
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# Rendering — Table (rich)
+# ---------------------------------------------------------------------------
+
+HEALTH_STYLES: dict[str, str] = {
+    "Healthy":     "green",
+    "Progressing": "yellow",
+    "Degraded":    "red bold",
+    "Suspended":   "magenta",
+    "OutOfSync":   "red",
+    "Synced":      "green",
+    "Unknown":     "dim",
+    "-":           "dim",
+}
+
+
+def _styled(value: str) -> str:
+    style = HEALTH_STYLES.get(value, "white")
+    return f"[{style}]{value}[/{style}]"
+
+
+def render_table(
+    appsets: list[dict],
+    apps: list[dict],
+    ingresses: list[dict],
+) -> None:
+    from rich.console import Console
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+
+    console = Console()
+
+    # --- Summary ---
+    total_apps = len(apps)
+    unhealthy_apps = sum(1 for a in apps if a["health"] in ("Degraded", "Suspended", "Unknown"))
+    total_appsets = len(appsets)
+    unhealthy_appsets = sum(1 for a in appsets if a["health"] in ("Degraded", "Suspended", "Unknown"))
+    total_ingress = len(ingresses)
+
+    summary_parts = [
+        f"ApplicationSets: {total_appsets}",
+        f"Applications: {total_apps}",
+        f"Ingress: {total_ingress}",
+    ]
+    summary_text = "  |  ".join(summary_parts)
+    unhealthy_total = unhealthy_apps + unhealthy_appsets
+    if unhealthy_total:
+        summary_text += f"  |  [red bold]{unhealthy_total} unhealthy[/red bold]"
+    else:
+        summary_text += "  |  [green]all healthy[/green]"
+
+    console.print(Panel(summary_text, title="[bold]Homelab Health[/bold]", expand=False))
+    console.print()
+
+    # --- ApplicationSets ---
+    if appsets:
+        t = Table(title="ApplicationSets", show_lines=False, pad_edge=False)
+        t.add_column("Name", style="cyan", no_wrap=True)
+        t.add_column("Health", justify="center")
+        t.add_column("Resources", justify="right")
+        for row in appsets:
+            t.add_row(row["name"], _styled(row["health"]), str(row["resources"]))
+        console.print(t)
+        console.print()
+
+    # --- Applications ---
+    if apps:
+        t = Table(title="Applications", show_lines=False, pad_edge=False)
+        t.add_column("Name", style="cyan", no_wrap=True)
+        t.add_column("Sync", justify="center")
+        t.add_column("Health", justify="center")
+        t.add_column("Operation", justify="center")
+        for row in apps:
+            t.add_row(
+                row["name"],
+                _styled(row["sync_status"]),
+                _styled(row["health"]),
+                _styled(row["operation_phase"]),
+            )
+        console.print(t)
+        console.print()
+
+    # --- Ingress ---
+    if ingresses:
+        t = Table(title="Ingress", show_lines=False, pad_edge=False)
+        t.add_column("Namespace", style="cyan", no_wrap=True)
+        t.add_column("Name", style="cyan", no_wrap=True)
+        t.add_column("Hosts")
+        t.add_column("Addresses")
+        t.add_column("TLS", justify="center")
+        for row in ingresses:
+            hosts_str = ", ".join(row["hosts"]) if row["hosts"] else "-"
+            addr_str = ", ".join(row["addresses"]) if row["addresses"] else "-"
+            tls_str = _styled("Synced") if row["tls"] else _styled("Unknown")
+            # Re-use styles: green for TLS on, dim for off
+            tls_str = "[green]Yes[/green]" if row["tls"] else "[dim]No[/dim]"
+            t.add_row(row["namespace"], row["name"], hosts_str, addr_str, tls_str)
+        console.print(t)
+        console.print()
+
+    if not appsets and not apps and not ingresses:
+        console.print(Text("No resources found.", style="yellow"))
+
+
+# ---------------------------------------------------------------------------
+# Rendering — JSON
+# ---------------------------------------------------------------------------
+
+def render_json(
+    appsets: list[dict],
+    apps: list[dict],
+    ingresses: list[dict],
+) -> None:
+    report = {
+        "applicationsets": appsets,
+        "applications": apps,
+        "ingresses": ingresses,
+    }
+    json.dump(report, sys.stdout, indent=2, ensure_ascii=False)
+    print()
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(
+        description="Homelab health report — ArgoCD & Ingress at a glance.",
+    )
+    p.add_argument(
+        "--json",
+        action="store_true",
+        dest="json_output",
+        help="Emit machine-readable JSON instead of a table.",
+    )
+    p.add_argument(
+        "--kubeconfig",
+        default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                             "metal", "kubeconfig.yaml"),
+        help="Path to kubeconfig (default: ./metal/kubeconfig.yaml relative to repo root).",
+    )
+    p.add_argument(
+        "--namespace",
+        default=None,
+        help="Limit Ingress query to a single namespace (default: all namespaces).",
+    )
+    return p.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    kubeconfig: str = args.kubeconfig
+
+    appsets = fetch_applicationsets(kubeconfig)
+    apps = fetch_applications(kubeconfig)
+    ingresses = fetch_ingresses(kubeconfig, args.namespace)
+
+    if args.json_output:
+        render_json(appsets, apps, ingresses)
+    else:
+        render_table(appsets, apps, ingresses)
+
+
+if __name__ == "__main__":
+    main()
