@@ -23,3 +23,11 @@ repos:
     rev: v2.1.0
     hooks:
       - id: tofu_fmt
+  - repo: local
+    hooks:
+      - id: check-metal-inventory
+        name: check-metal-inventory
+        entry: scripts/check-metal-inventory
+        language: python
+        additional_dependencies: [netaddr, pyyaml]
+        files: ^metal/inventories/.*\.ya?ml$

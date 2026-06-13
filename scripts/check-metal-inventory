@@ -1,0 +1,307 @@
+#!/usr/bin/env python
+"""Static pre-flight validation for the bare-metal Ansible inventories.
+
+Catches the inventory mistakes that otherwise only surface (expensively) during
+PXE provisioning or cluster bring-up: bad/duplicate MACs (the MAC is used as the
+kickstart filename), wrong disk device names (the kickstart wipes /dev/<disk>),
+duplicate or malformed IPs, and a control-plane VIP / load-balancer pool that
+collide with each other or with node IPs.
+
+Usage:
+    check-metal-inventory <inventory.yml> [<inventory.yml> ...] [--strict]
+
+Exit status:
+    0  no errors (warnings may be present)
+    1  one or more errors found (or warnings, with --strict)
+    2  bad command-line usage (argparse)
+"""
+
+import argparse
+import sys
+from collections import Counter, defaultdict
+
+import yaml
+from netaddr import AddrFormatError, EUI, IPAddress, IPNetwork
+
+REQUIRED_HOST_FIELDS = ("ansible_host", "mac", "disk", "network_interface")
+MASTER_GROUP = "masters"
+
+
+# --- output -----------------------------------------------------------------
+
+try:
+    from rich.console import Console
+
+    _console = Console()
+
+    def _print(message, style=None):
+        _console.print(message, style=style, highlight=False)
+except Exception:  # rich is only in the dev shell; degrade gracefully
+
+    def _print(message, style=None):
+        print(message)
+
+
+def report(path, errors, warnings):
+    _print(f"\n{path}", style="bold")
+    for message in warnings:
+        _print(f"  WARN   {message}", style="yellow")
+    for message in errors:
+        _print(f"  ERROR  {message}", style="bold red")
+    summary = f"  {len(errors)} error(s), {len(warnings)} warning(s)"
+    if errors:
+        _print(summary, style="bold red")
+    elif warnings:
+        _print(summary, style="yellow")
+    else:
+        _print("  OK", style="green")
+
+
+# --- helpers ----------------------------------------------------------------
+
+def is_ipv4(value):
+    try:
+        return IPAddress(str(value)).version == 4
+    except (AddrFormatError, ValueError):
+        return False
+
+
+def normalize_mac(value):
+    """Return a canonical MAC string, or None if not a valid MAC."""
+    try:
+        return str(EUI(str(value)))
+    except (AddrFormatError, ValueError):
+        return None
+
+
+def networks_overlap(a, b):
+    return a.first <= b.last and b.first <= a.last
+
+
+def iter_hosts(group, group_name=None):
+    """Yield (group_name, hostname, attrs) for a group node and its children."""
+    if not isinstance(group, dict):
+        return
+    hosts = group.get("hosts") or {}
+    if isinstance(hosts, dict):
+        for hostname, attrs in hosts.items():
+            yield group_name, hostname, attrs
+    children = group.get("children") or {}
+    if isinstance(children, dict):
+        for child_name, child in children.items():
+            yield from iter_hosts(child, child_name)
+
+
+# --- validation -------------------------------------------------------------
+
+def validate(data):
+    errors = []
+    warnings = []
+
+    host_entries = []
+    for top_name, top_node in data.items():
+        host_entries.extend(iter_hosts(top_node, top_name))
+
+    group_vars = (data.get("all") or {}).get("vars") or {}
+    control_plane_endpoint = group_vars.get("control_plane_endpoint")
+    load_balancer_ip_pool = group_vars.get("load_balancer_ip_pool")
+
+    # Per-host field presence and format.
+    for group_name, hostname, attrs in host_entries:
+        if not isinstance(attrs, dict):
+            errors.append(f"host '{hostname}': entry is not a mapping of attributes")
+            continue
+
+        for field in REQUIRED_HOST_FIELDS:
+            value = attrs.get(field)
+            if value is None or (isinstance(value, str) and not value.strip()):
+                errors.append(f"host '{hostname}': missing required field '{field}'")
+
+        ansible_host = attrs.get("ansible_host")
+        if ansible_host is not None and not is_ipv4(ansible_host):
+            errors.append(
+                f"host '{hostname}': ansible_host '{ansible_host}' is not a valid IPv4 address"
+            )
+
+        mac = attrs.get("mac")
+        if mac is not None and normalize_mac(mac) is None:
+            errors.append(f"host '{hostname}': mac '{mac}' is not a valid MAC address")
+
+        disk = attrs.get("disk")
+        if isinstance(disk, str) and disk.strip():
+            if disk.startswith("/dev/"):
+                errors.append(
+                    f"host '{hostname}': disk '{disk}' must be a bare device name "
+                    f"(e.g. sda, nvme0n1); the kickstart template prepends /dev/"
+                )
+            elif "/" in disk:
+                errors.append(f"host '{hostname}': disk '{disk}' must not contain '/'")
+
+    # Uniqueness across all hosts.
+    _check_unique(
+        errors,
+        label="ansible_host",
+        pairs=[
+            (h, str(a["ansible_host"]))
+            for _, h, a in host_entries
+            if isinstance(a, dict) and a.get("ansible_host")
+        ],
+    )
+    _check_unique(
+        errors,
+        label="mac",
+        pairs=[
+            (h, normalize_mac(a["mac"]))
+            for _, h, a in host_entries
+            if isinstance(a, dict) and a.get("mac") and normalize_mac(a["mac"])
+        ],
+        reason=" (the MAC is used as the kickstart filename and for Wake-on-LAN)",
+    )
+    name_counts = Counter(h for _, h, _ in host_entries)
+    for name, count in sorted(name_counts.items()):
+        if count > 1:
+            errors.append(f"hostname '{name}' is defined {count} times across groups")
+
+    # Control plane node count.
+    masters = [h for g, h, _ in host_entries if g == MASTER_GROUP]
+    if not masters:
+        errors.append(
+            "no hosts in the 'masters' group - a control plane needs at least one master"
+        )
+    elif len(masters) % 2 == 0:
+        warnings.append(
+            f"{len(masters)} masters defined - an odd number is recommended for etcd quorum / HA"
+        )
+
+    # Load-balancer pool (validate first; used by the control-plane checks).
+    valid_pools = []
+    if load_balancer_ip_pool is None:
+        warnings.append(
+            "load_balancer_ip_pool is not set (all.vars) - required by the cilium role "
+            "for CiliumLoadBalancerIPPool"
+        )
+    elif not isinstance(load_balancer_ip_pool, list):
+        errors.append("load_balancer_ip_pool must be a list of CIDRs")
+    else:
+        for entry in load_balancer_ip_pool:
+            text = str(entry)
+            try:
+                network = IPNetwork(text)
+            except (AddrFormatError, ValueError):
+                errors.append(f"load_balancer_ip_pool entry '{text}' is not a valid CIDR")
+                continue
+            if "/" not in text:
+                warnings.append(
+                    f"load_balancer_ip_pool entry '{text}' has no prefix length "
+                    f"(treated as /32) - is that intended?"
+                )
+            valid_pools.append(network)
+
+        for i in range(len(valid_pools)):
+            for j in range(i + 1, len(valid_pools)):
+                if networks_overlap(valid_pools[i], valid_pools[j]):
+                    warnings.append(
+                        f"load_balancer_ip_pool ranges {valid_pools[i]} and "
+                        f"{valid_pools[j]} overlap"
+                    )
+
+    # Control-plane endpoint (kube-vip VIP).
+    host_ips = {
+        str(a["ansible_host"])
+        for _, _, a in host_entries
+        if isinstance(a, dict) and a.get("ansible_host") and is_ipv4(a["ansible_host"])
+    }
+    if control_plane_endpoint is None:
+        warnings.append(
+            "control_plane_endpoint is not set (all.vars) - required by the k3s role "
+            "for the kube-vip VIP and the API server URL"
+        )
+    elif not is_ipv4(control_plane_endpoint):
+        errors.append(
+            f"control_plane_endpoint '{control_plane_endpoint}' is not a valid IPv4 address"
+        )
+    else:
+        if str(control_plane_endpoint) in host_ips:
+            errors.append(
+                f"control_plane_endpoint '{control_plane_endpoint}' collides with a host "
+                f"ansible_host - the VIP must be an unassigned address"
+            )
+        for network in valid_pools:
+            if IPAddress(str(control_plane_endpoint)) in network:
+                errors.append(
+                    f"control_plane_endpoint '{control_plane_endpoint}' falls inside "
+                    f"load_balancer_ip_pool {network} - keep the control-plane VIP and the "
+                    f"LB pool separate"
+                )
+
+    # Node IPs must not be drawn from the LB pool.
+    for _, hostname, attrs in host_entries:
+        if not isinstance(attrs, dict):
+            continue
+        ansible_host = attrs.get("ansible_host")
+        if not ansible_host or not is_ipv4(ansible_host):
+            continue
+        address = IPAddress(str(ansible_host))
+        for network in valid_pools:
+            if address in network:
+                errors.append(
+                    f"host '{hostname}' ansible_host {ansible_host} falls inside "
+                    f"load_balancer_ip_pool {network} - node IPs must not come from the LB pool"
+                )
+
+    return errors, warnings
+
+
+def _check_unique(errors, label, pairs, reason=""):
+    """pairs is a list of (hostname, value); record an error per duplicated value."""
+    by_value = defaultdict(list)
+    for hostname, value in pairs:
+        by_value[value].append(hostname)
+    for value, hostnames in sorted(by_value.items()):
+        if len(hostnames) > 1:
+            errors.append(
+                f"duplicate {label} '{value}' on hosts {', '.join(sorted(hostnames))}{reason}"
+            )
+
+
+# --- entrypoint -------------------------------------------------------------
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "inventories", nargs="+", help="path(s) to inventory YAML file(s)"
+    )
+    parser.add_argument(
+        "--strict", action="store_true", help="treat warnings as errors"
+    )
+    args = parser.parse_args(argv)
+
+    failed = False
+    for path in args.inventories:
+        try:
+            with open(path) as handle:
+                data = yaml.safe_load(handle)
+        except FileNotFoundError:
+            report(path, ["file not found"], [])
+            failed = True
+            continue
+        except yaml.YAMLError as exc:
+            report(path, [f"YAML parse error: {exc}"], [])
+            failed = True
+            continue
+
+        if not isinstance(data, dict):
+            report(path, ["inventory root is not a mapping"], [])
+            failed = True
+            continue
+
+        errors, warnings = validate(data)
+        report(path, errors, warnings)
+        if errors or (args.strict and warnings):
+            failed = True
+
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
