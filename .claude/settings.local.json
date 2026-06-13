@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git submodule:*)",
+      "Bash(echo exit:$PIPESTATUS[0]:-$?)"
+    ]
+  }
+}

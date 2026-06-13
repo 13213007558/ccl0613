@@ -19,6 +19,13 @@
 
 Nagios Plugin to check the health status of Kubernetes via its API
 
+By default checks the liveness endpoint /healthz/ping (expects 'ok').
+
+Use --readyz to check the readiness endpoint /readyz?verbose instead, which
+returns one line per readiness check. The output is summarised into a single
+Nagios line reporting how many checks passed, and goes CRITICAL listing the
+names of any failed checks.
+
 Tested on Kubernetes 1.13
 
 """
@@ -42,7 +49,48 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2.1'
+__version__ = '0.3'
+
+
+def _readyz_check_name(line):
+    # line looks like '[+]etcd ok' or '[-]etcd failed: reason withheld'
+    rest = line[3:].split()
+    return rest[0] if rest else line
+
+
+def parse_healthz_content(content):
+    # Preserves the original /healthz/ping behaviour: anything other than
+    # exactly 'ok' is CRITICAL. Returns (status, message).
+    if content != 'ok':
+        return ('CRITICAL', "Kubernetes health = '{}'".format(content))
+    return ('OK', "Kubernetes health = '{}'".format(content))
+
+
+def parse_readyz_content(content):
+    # Parses the /readyz?verbose body into a single Nagios line.
+    # Returns (status, message) where status is one of OK/CRITICAL/UNKNOWN.
+    if content is None:
+        content = ''
+    content = content.strip()
+    if not content:
+        return ('UNKNOWN', 'Kubernetes readyz returned an empty response')
+    lines = [line.strip() for line in content.splitlines()]
+    lines = [line for line in lines if line]
+    checks = [line for line in lines if line.startswith('[+]') or line.startswith('[-]')]
+    if not checks:
+        # non-verbose readyz just returns 'ok'
+        if lines == ['ok']:
+            return ('OK', "Kubernetes readyz = 'ok'")
+        # any other unrecognised, non-ok body means readiness isn't confirmed
+        return ('CRITICAL', "Kubernetes readyz not ready: '{}'".format(' '.join(lines)))
+    failed = [line for line in checks if line.startswith('[-]')]
+    total = len(checks)
+    if failed:
+        names = ', '.join(_readyz_check_name(line) for line in failed)
+        return ('CRITICAL',
+                'Kubernetes readyz check failed: {}/{} checks failed [{}]'.format(
+                    len(failed), total, names))
+    return ('OK', 'Kubernetes readyz check passed: {}/{} checks ok'.format(total, total))
 
 
 class CheckKubernetesHealth(RestNagiosPlugin):
@@ -58,6 +106,7 @@ class CheckKubernetesHealth(RestNagiosPlugin):
         self.path = '/healthz/ping'
         self.auth = 'optional'
         self.json = False
+        self.readyz = False
         self.msg = 'Kubernetes msg not defined yet'
 
     def add_options(self):
@@ -65,6 +114,9 @@ class CheckKubernetesHealth(RestNagiosPlugin):
         self.add_opt('-T', '--token', default=os.getenv('KUBERNETES_TOKEN', os.getenv('TOKEN')),
                      help='Token to authenticate with ' + \
                           '(optional, not needed if running through kubectl proxy ($KUBERNETES_TOKEN, $TOKEN)')
+        self.add_opt('--readyz', action='store_true',
+                     help='Check the readiness endpoint /readyz?verbose instead of the default ' + \
+                          'liveness endpoint /healthz/ping')
 
     def process_options(self):
         super(CheckKubernetesHealth, self).process_options()
@@ -72,12 +124,23 @@ class CheckKubernetesHealth(RestNagiosPlugin):
         token = self.get_opt('token')
         if token:
             self.headers['Authorization'] = 'Bearer {}'.format(token)
+        self.readyz = self.get_opt('readyz')
+        if self.readyz:
+            self.path = '/readyz?verbose'
 
     def parse(self, req):
         content = req.content
-        if content != 'ok':
+        if self.readyz:
+            if isinstance(content, bytes):
+                content = content.decode('utf-8', 'replace')
+            status, msg = parse_readyz_content(content)
+        else:
+            status, msg = parse_healthz_content(content)
+        self.msg = msg
+        if status == 'CRITICAL':
             self.critical()
-        self.msg = "Kubernetes health = '{}'".format(content)
+        elif status == 'UNKNOWN':
+            self.unknown()
 
 
 if __name__ == '__main__':
