@@ -40,14 +40,62 @@ logger = gogo.Gogo(__name__, monolog=True).logger
 
 
 def get_string(content, start, end):
+    """Extract the substring of `content` between the `start` and `end` markers.
+
+    The markers themselves are excluded from the result. If `start` is given but
+    not found, an empty string is returned since there is no valid position to
+    begin slicing from. This prevents downstream steps (e.g. detag, tokenizer,
+    count) from receiving the entire page when the marker is missing. If `end`
+    is given but not found, everything from `start` to the end of `content` is
+    returned. This mirrors the behavior of `riko.utils.betwix`.
+
+    Args:
+        content (str): The string to slice.
+        start (str): The starting marker (exclusive). Slice from the beginning
+            of `content` when falsy.
+        end (str): The ending marker (exclusive). Slice to the end of `content`
+            when falsy.
+
+    Returns:
+        The extracted, encoded substring.
+
+    Examples:
+        >>> from meza.compat import encode, decode
+        >>>
+        >>> decode(get_string('<title>hi</title>', '<title>', '</title>'))
+        'hi'
+        >>> decode(get_string('no markers', '', ''))
+        'no markers'
+        >>> decode(get_string('keep from start', 'keep ', 'ZZZ'))
+        'from start'
+        >>> get_string('absent start', 'XYZ', '') == encode('')
+        True
+        >>> get_string('absent start', 'XYZ', 'start') == encode('')
+        True
+    """
     # TODO: convert relative links to absolute
     # TODO: remove the closing tag if using an HTML tag stripped of HTML tags
     # TODO: clean html with Tidy
     content = encode(content)
-    start_pos = content.find(encode(start)) if start else 0
-    right = content[start_pos + (len(start) if start else 0) :]
-    end_pos = right[1:].find(encode(end)) + 1 if end else len(right)
-    return right[:end_pos] if end_pos > 0 else right
+
+    if start:
+        start_pos = content.find(encode(start))
+
+        if start_pos == -1:
+            # the start marker is absent, so there is no content to extract
+            return encode("")
+
+        start_pos += len(encode(start))
+    else:
+        start_pos = 0
+
+    right = content[start_pos:]
+
+    if end:
+        end_pos = right.find(encode(end))
+        return right if end_pos == -1 else right[:end_pos]
+
+    return right
 
 
 @coroutine
