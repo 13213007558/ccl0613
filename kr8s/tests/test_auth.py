@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, Kr8s Developers (See LICENSE for list)
 # SPDX-License-Identifier: BSD 3-Clause License
 import base64
+import datetime
 import os
 import ssl
 import sys
@@ -465,3 +466,170 @@ def test_namespace_with_url_sync(k8s_cluster, ns):
         api = kr8s.api(kubeconfig=f.name, url=server_url)
         assert api.namespace == ns
         assert api.auth.server == server_url
+
+
+CACHED_EXEC_SCRIPT = str(HERE / "scripts" / "cachedexec.py")
+
+
+def _exec_config(env: dict) -> dict:
+    """Build a kubeconfig exec block that runs the cachedexec.py helper."""
+    return {
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": sys.executable,
+        "args": [CACHED_EXEC_SCRIPT],
+        "env": [{"name": k, "value": v} for k, v in env.items()],
+    }
+
+
+def _run_count(counter_file: Path) -> int:
+    """Number of times the exec helper has run (one byte written per run)."""
+    if not counter_file.exists():
+        return 0
+    return len(counter_file.read_text())
+
+
+def _future_timestamp(hours: int = 1) -> str:
+    return (
+        datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=hours)
+    ).isoformat()
+
+
+async def test_exec_credential_cached_until_expiry(tmp_path):
+    counter = tmp_path / "count"
+    config = _exec_config(
+        {
+            "KUBE_EXEC_COUNTER_FILE": str(counter),
+            "KUBE_EXEC_TOKEN": "fake-token-abc",
+            "KUBE_EXEC_EXPIRATION": _future_timestamp(),
+        }
+    )
+    auth = KubeAuth()
+
+    first = await auth._exec_credential(config)
+    second = await auth._exec_credential(config)
+
+    assert first["token"] == "fake-token-abc"
+    assert second == first
+    # The plugin runs once; the second call is served from the cache.
+    assert _run_count(counter) == 1
+
+
+async def test_exec_credential_refreshes_after_expiry(tmp_path):
+    counter = tmp_path / "count"
+    token_file = tmp_path / "token"
+    token_file.write_text("token-1")
+    config = _exec_config(
+        {
+            "KUBE_EXEC_COUNTER_FILE": str(counter),
+            "KUBE_EXEC_TOKEN_FILE": str(token_file),
+            "KUBE_EXEC_EXPIRATION": _future_timestamp(),
+        }
+    )
+    auth = KubeAuth()
+
+    first = await auth._exec_credential(config)
+    assert first["token"] == "token-1"
+    assert _run_count(counter) == 1
+
+    # Simulate the cached credential expiring, and have the plugin return a new
+    # token next time. The env is unchanged so the cache key stays the same,
+    # proving the refresh is driven by expiry rather than a different key.
+    [key] = list(auth._exec_credential_cache)
+    _expiry, status = auth._exec_credential_cache[key]
+    auth._exec_credential_cache[key] = (
+        datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=1),
+        status,
+    )
+    token_file.write_text("token-2")
+
+    second = await auth._exec_credential(config)
+    assert second["token"] == "token-2"
+    # The plugin re-ran because the cached credential had expired.
+    assert _run_count(counter) == 2
+
+
+async def test_exec_credential_not_cached_without_expiry(tmp_path):
+    counter = tmp_path / "count"
+    config = _exec_config(
+        {
+            "KUBE_EXEC_COUNTER_FILE": str(counter),
+            "KUBE_EXEC_TOKEN": "fake-token-xyz",
+        }
+    )
+    auth = KubeAuth()
+
+    await auth._exec_credential(config)
+    await auth._exec_credential(config)
+
+    # With no expirationTimestamp nothing is cached and the plugin runs each time.
+    assert _run_count(counter) == 2
+    assert auth._exec_credential_cache == {}
+
+
+@pytest.mark.parametrize(
+    "timestamp",
+    [
+        "2026-06-13T12:00:00Z",
+        "2026-06-13T12:00:00+00:00",
+        "2026-06-13T12:00:00",
+    ],
+)
+def test_parse_expiration_timestamp_valid(timestamp):
+    parsed = KubeAuth._parse_expiration_timestamp(timestamp)
+    assert parsed is not None
+    assert parsed.tzinfo is not None
+    assert parsed.utcoffset() == datetime.timedelta(0)
+
+
+@pytest.mark.parametrize("timestamp", [None, "", "not-a-timestamp"])
+def test_parse_expiration_timestamp_invalid(timestamp):
+    assert KubeAuth._parse_expiration_timestamp(timestamp) is None
+
+
+async def test_exec_credential_not_leaked_in_logs(tmp_path, caplog):
+    counter = tmp_path / "count"
+    secret = "super-secret-token-value"
+    config = _exec_config(
+        {
+            "KUBE_EXEC_COUNTER_FILE": str(counter),
+            "KUBE_EXEC_TOKEN": secret,
+            "KUBE_EXEC_EXPIRATION": _future_timestamp(),
+        }
+    )
+    auth = KubeAuth()
+
+    with caplog.at_level("DEBUG", logger="kr8s._auth"):
+        await auth._exec_credential(config)  # plugin runs, credential cached
+        await auth._exec_credential(config)  # served from cache, logs a hit
+
+    assert _run_count(counter) == 1
+    # The credential value must never end up in the logs.
+    assert secret not in caplog.text
+
+
+async def test_exec_credential_error_does_not_leak():
+    secret = "do-not-leak-this"
+    kubeconfig = {
+        "apiVersion": "v1",
+        "kind": "Config",
+        "clusters": [{"name": "c", "cluster": {"server": "https://localhost:6443"}}],
+        "users": [
+            {
+                "name": "u",
+                "user": {
+                    "exec": _exec_config(
+                        {
+                            "KUBE_EXEC_TOKEN": secret,
+                            "KUBE_EXEC_STATUS_KEY": "unexpectedField",
+                        }
+                    )
+                },
+            }
+        ],
+        "contexts": [{"name": "ctx", "context": {"cluster": "c", "user": "u"}}],
+        "current-context": "ctx",
+    }
+    with pytest.raises(KeyError) as excinfo:
+        await KubeAuth(kubeconfig=kubeconfig)
+    # The error about missing credentials must not echo the plugin output.
+    assert secret not in str(excinfo.value)

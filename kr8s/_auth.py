@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, Kr8s Developers (See LICENSE for list)
 # SPDX-License-Identifier: BSD 3-Clause License
 import base64
+import datetime
 import ipaddress
 import json
 import logging
@@ -58,6 +59,11 @@ class KubeAuth:
             self._kubeconfig_path_or_dict = os.environ.get(
                 "KUBECONFIG", "~/.kube/config"
             )
+
+        # Cache of exec plugin credentials keyed by the exec config. Each entry
+        # is a ``(expiry, status)`` tuple so the plugin is only re-run once the
+        # credential it returned has expired.
+        self._exec_credential_cache: dict = {}
 
         self.__auth_lock: anyio.Lock = anyio.Lock()
 
@@ -184,20 +190,17 @@ class KubeAuth:
                 raise ValueError(
                     "client.authentication.k8s.io/v1alpha1 is not supported for exec auth"
                 )
-            command = self._user["exec"]["command"]
-            args = self._user["exec"].get("args") or []
-            env = os.environ.copy()
-            env.update(
-                **{e["name"]: e["value"] for e in self._user["exec"].get("env") or []}
-            )
-            data = json.loads(await check_output(command, *args, env=env))["status"]
+            data = await self._exec_credential(self._user["exec"])
             if "token" in data:
                 self._user["token"] = data["token"]
             elif "clientCertificateData" in data and "clientKeyData" in data:
                 self._user["client-certificate-data"] = data["clientCertificateData"]
                 self._user["client-key-data"] = data["clientKeyData"]
             else:
-                raise KeyError(f"Did not find credentials in {command} output.")
+                raise KeyError(
+                    "Did not find credentials in "
+                    f"{self._user['exec']['command']} output."
+                )
 
         if "client-key" in self._user:
             client_key_path = anyio.Path(self._user["client-key"])
@@ -268,6 +271,75 @@ class KubeAuth:
                 )
             # TODO: Handle refreshing OIDC token if missing or expired
             self.token = self._user["auth-provider"]["config"]["id-token"]
+
+    async def _exec_credential(self, exec_config: dict) -> dict:
+        """Return the ExecCredential ``status`` for an exec auth config.
+
+        The credential returned by the exec plugin is cached in memory and
+        reused until the ``expirationTimestamp`` it reported has passed, so the
+        plugin is not re-run on every reauthentication. Credentials without an
+        ``expirationTimestamp`` are not cached and the plugin runs each time.
+
+        Args:
+            exec_config: The ``exec`` block from a kubeconfig user.
+
+        Returns:
+            The ``status`` mapping of the ExecCredential.
+        """
+        command = exec_config["command"]
+        args = exec_config.get("args") or []
+        config_env = exec_config.get("env") or []
+        cache_key = (
+            command,
+            tuple(args),
+            tuple((e["name"], e["value"]) for e in config_env),
+        )
+
+        cached = self._exec_credential_cache.get(cache_key)
+        if cached is not None:
+            expiry, status = cached
+            if expiry > datetime.datetime.now(datetime.timezone.utc):
+                logger.debug("Reusing cached exec credential")
+                return status
+            logger.debug("Cached exec credential has expired, refreshing")
+
+        env = os.environ.copy()
+        env.update(**{e["name"]: e["value"] for e in config_env})
+        status = json.loads(await check_output(command, *args, env=env))["status"]
+
+        expiry = self._parse_expiration_timestamp(status.get("expirationTimestamp"))
+        if expiry is not None:
+            self._exec_credential_cache[cache_key] = (expiry, status)
+        else:
+            # Without an expiration we can't reason about validity, so don't
+            # cache it and drop any stale entry from a previous run.
+            self._exec_credential_cache.pop(cache_key, None)
+        return status
+
+    @staticmethod
+    def _parse_expiration_timestamp(
+        timestamp: Optional[str],
+    ) -> Optional[datetime.datetime]:
+        """Parse an RFC 3339 ``expirationTimestamp`` into an aware datetime.
+
+        Args:
+            timestamp: The ``expirationTimestamp`` from an ExecCredential, or None.
+
+        Returns:
+            A timezone-aware datetime, or None when no timestamp is provided or
+            it cannot be parsed (in which case the credential is not cached).
+        """
+        if not timestamp:
+            return None
+        try:
+            # Python < 3.11 doesn't accept a trailing "Z" in fromisoformat.
+            parsed = datetime.datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+        except ValueError:
+            logger.warning("Could not parse exec credential expirationTimestamp")
+            return None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+        return parsed
 
     async def _load_service_account(self) -> None:
         """Load credentials from service account."""
