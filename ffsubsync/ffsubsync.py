@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 import argparse
 from datetime import datetime
+import json
 import logging
 import os
 import shutil
@@ -150,28 +151,77 @@ def assess_alignment_quality(
     min_score: float,
     max_offset_seconds: float,
     max_framerate_deviation: float,
-) -> List[str]:
-    """Return reasons an alignment looks too low-quality to trust (empty = trust it).
+) -> List[Dict[str, Any]]:
+    """Assess alignment quality and return structured check results for failed gates.
 
     Used by --skip-sync-on-low-quality to decide whether to leave the subtitles
-    unmodified rather than apply a probably-wrong shift. A negative score means the
-    best alignment is anti-correlated; an implausibly large offset or framerate
-    scale suggests a spurious match.
+    unmodified rather than apply a probably-wrong shift. Each returned dict
+    describes one failed check with its actual value and threshold, suitable for
+    JSON serialisation in a quality report. An empty list means the alignment is
+    trustworthy.
     """
-    reasons: List[str] = []
+    results: List[Dict[str, Any]] = []
     if best_score < min_score:
-        reasons.append("score %.1f < %.1f" % (best_score, min_score))
-    if abs(offset_seconds) > max_offset_seconds:
-        reasons.append(
-            "|offset| %.1fs > %.1fs" % (abs(offset_seconds), max_offset_seconds)
-        )
+        results.append({
+            "check": "score",
+            "actual": best_score,
+            "threshold": min_score,
+            "passed": False,
+            "message": "score %.1f < %.1f" % (best_score, min_score),
+        })
+    abs_offset = abs(offset_seconds)
+    if abs_offset > max_offset_seconds:
+        results.append({
+            "check": "offset",
+            "actual": abs_offset,
+            "threshold": max_offset_seconds,
+            "passed": False,
+            "message": "|offset| %.1fs > %.1fs" % (abs_offset, max_offset_seconds),
+        })
     framerate_deviation = abs(scale_factor - 1.0)
     if framerate_deviation > max_framerate_deviation:
-        reasons.append(
-            "framerate deviation %.3f > %.3f"
-            % (framerate_deviation, max_framerate_deviation)
-        )
-    return reasons
+        results.append({
+            "check": "framerate",
+            "actual": framerate_deviation,
+            "threshold": max_framerate_deviation,
+            "passed": False,
+            "message": "framerate deviation %.3f > %.3f"
+            % (framerate_deviation, max_framerate_deviation),
+        })
+    return results
+
+
+def _write_quality_report(
+    path: str,
+    input_file: Optional[str],
+    output_file: Optional[str],
+    reasons: List[Dict[str, Any]],
+    best_score: float,
+    offset_seconds: float,
+    scale_factor: float,
+    thresholds: Dict[str, float],
+) -> None:
+    """Write a JSON quality-gate report explaining why sync was skipped.
+
+    The file records every failed check together with the full set of actual
+    metric values and thresholds, so batch pipelines can parse the reasons
+    without scraping log output.
+    """
+    report = {
+        "skipped": True,
+        "input_file": input_file,
+        "output_file": output_file,
+        "reasons": reasons,
+        "metrics": {
+            "score": best_score,
+            "offset_seconds": offset_seconds,
+            "scale_factor": scale_factor,
+        },
+        "thresholds": thresholds,
+    }
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=2, ensure_ascii=False)
+        f.write("\n")
 
 
 def try_sync(
