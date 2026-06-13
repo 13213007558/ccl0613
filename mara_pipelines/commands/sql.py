@@ -283,7 +283,7 @@ class CopyIncrementally(_SQLCommand):
             logger.log("Found no data, not starting Copy.", format=logger.Format.VERBATIM)
             return True
         # be flexible with different output formats: remove the column header & remove whitespace & quotes
-        max_modification_value = ''.join(result).replace('maxval', '').strip().strip('"')
+        max_modification_value = _parse_max_value(result)
         logger.log(f"New max modification comparison value: {max_modification_value!r}", format=logger.Format.VERBATIM)
 
         # check whether target table is empty
@@ -413,6 +413,37 @@ DO UPDATE SET {set_clause}"""
                   ('csv format', _.tt[self.csv_format or '']),
                   ('delimiter char', _.tt[self.delimiter_char or '']),
                   ('use explicit upsert', _.tt[repr(self.use_explicit_upsert)])]
+
+
+def _parse_max_value(result: List[str]) -> str:
+    """
+    Extracts the modification comparison value from the output of the
+    ``SELECT max(...) AS maxval FROM ...`` query that determines the new
+    incremental high-water mark.
+
+    The first output line is the ``maxval`` column header and is discarded;
+    the remaining line(s) hold the actual value, returned stripped of
+    surrounding whitespace and quotes. Only the header *line* is removed
+    (rather than every occurrence of the substring ``maxval``) so that values
+    which themselves contain the text ``maxval`` are preserved.
+
+    Args:
+        result: The stdout of the max-value query as a list of lines
+
+    Examples:
+        >>> _parse_max_value(['maxval\\n', '2021-01-01 21:54:54\\n'])
+        '2021-01-01 21:54:54'
+        >>> _parse_max_value(['maxval\\n', '"some maxval string"\\n'])
+        'some maxval string'
+        >>> _parse_max_value(['maxval\\n'])
+        ''
+    """
+    # split into physical lines regardless of how stdout was chunked
+    lines = ''.join(result).splitlines()
+    # drop the `maxval` column header (always the first output line)
+    if lines and lines[0].strip().strip('"') == 'maxval':
+        lines = lines[1:]
+    return '\n'.join(lines).strip().strip('"')
 
 
 def _expand_pattern_substitution(replace: Dict[str, str]) -> Dict[str, str]:
