@@ -98,15 +98,28 @@ def _parse_cmdline_options(cmdline_options_str: str, path: str) -> list[str]:
     automatically prepended.
     """
     if REVISION_SCRIPT_TOKEN not in cmdline_options_str:
-        cmdline_options_str = REVISION_SCRIPT_TOKEN + " " + cmdline_options_str
+        # Auto-prepend: the path is inserted as its own argv element
+        # *after* shlex.split so that paths containing spaces are never
+        # broken apart by the splitter.
+        cmdline_options_list = shlex.split(
+            cmdline_options_str, posix=compat.is_posix
+        )
+        cmdline_options_list.insert(0, path)
+        return cmdline_options_list
+
+    # Explicit token: the token (an identifier with no spaces or special
+    # characters) survives shlex.split intact, whether it appears
+    # standalone or embedded inside a quoted segment.  We split first,
+    # then substitute the token with the real path in every resulting
+    # element.  This guarantees the path stays as a single argv element
+    # even when it contains whitespace.
     cmdline_options_list = shlex.split(
         cmdline_options_str, posix=compat.is_posix
     )
-    cmdline_options_list = [
-        option.replace(REVISION_SCRIPT_TOKEN, path)
-        for option in cmdline_options_list
+    return [
+        element.replace(REVISION_SCRIPT_TOKEN, path)
+        for element in cmdline_options_list
     ]
-    return cmdline_options_list
 
 
 def _get_required_option(options: dict, name: str) -> str:

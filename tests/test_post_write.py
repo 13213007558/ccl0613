@@ -6,6 +6,8 @@ from alembic import command
 from alembic import testing
 from alembic import util
 from alembic.script import write_hooks
+from alembic.script.write_hooks import _parse_cmdline_options
+from alembic.script.write_hooks import REVISION_SCRIPT_TOKEN
 from alembic.testing import assert_raises_message
 from alembic.testing import combinations
 from alembic.testing import eq_
@@ -667,4 +669,159 @@ black.cwd = /path/to/cwd
 
         self._run_black_module_with_config(
             input_config, expected_additional_arguments_fn, cwd="/path/to/cwd"
+        )
+
+
+class ParseCmdlineOptionsTest(TestBase):
+    """Unit tests for _parse_cmdline_options verifying that paths
+    containing spaces are kept as a single argv element."""
+
+    # -- auto-prepend (token absent from options string) --
+
+    @combinations(True, False, argnames="posix")
+    def test_auto_prepend_path_with_spaces(self, posix):
+        with mock.patch("alembic.util.compat.is_posix", posix):
+            result = _parse_cmdline_options(
+                "-l 79", "/my project/versions/rev.py"
+            )
+        eq_(result, ["/my project/versions/rev.py", "-l", "79"])
+
+    @combinations(True, False, argnames="posix")
+    def test_auto_prepend_empty_options(self, posix):
+        with mock.patch("alembic.util.compat.is_posix", posix):
+            result = _parse_cmdline_options(
+                "", "/my project/versions/rev.py"
+            )
+        eq_(result, ["/my project/versions/rev.py"])
+
+    def test_auto_prepend_path_without_spaces(self):
+        result = _parse_cmdline_options("-l 79", "/project/versions/rev.py")
+        eq_(result, ["/project/versions/rev.py", "-l", "79"])
+
+    # -- explicit token --
+
+    @combinations(True, False, argnames="posix")
+    def test_explicit_token_standalone_path_with_spaces(self, posix):
+        with mock.patch("alembic.util.compat.is_posix", posix):
+            result = _parse_cmdline_options(
+                "REVISION_SCRIPT_FILENAME -l 79",
+                "/my project/versions/rev.py",
+            )
+        eq_(
+            result,
+            ["/my project/versions/rev.py", "-l", "79"],
+        )
+
+    @combinations(True, False, argnames="posix")
+    def test_explicit_token_only_path_with_spaces(self, posix):
+        with mock.patch("alembic.util.compat.is_posix", posix):
+            result = _parse_cmdline_options(
+                "REVISION_SCRIPT_FILENAME",
+                "/my project/versions/rev.py",
+            )
+        eq_(result, ["/my project/versions/rev.py"])
+
+    def test_explicit_token_inline_posix_path_with_spaces(self):
+        with mock.patch("alembic.util.compat.is_posix", True):
+            result = _parse_cmdline_options(
+                "arg1 --flag1='REVISION_SCRIPT_FILENAME'",
+                "/my project/versions/rev.py",
+            )
+        eq_(
+            result,
+            ["arg1", "--flag1=/my project/versions/rev.py"],
+        )
+
+    def test_explicit_token_inline_nonposix_path_with_spaces(self):
+        with mock.patch("alembic.util.compat.is_posix", False):
+            result = _parse_cmdline_options(
+                "arg1 --flag1='REVISION_SCRIPT_FILENAME'",
+                "/my project/versions/rev.py",
+            )
+        # On non-POSIX, shlex.split preserves quotes; the token
+        # inside the quotes is still replaced with the real path.
+        eq_(
+            result,
+            ["arg1", "--flag1='/my project/versions/rev.py'"],
+        )
+
+    def test_explicit_token_path_without_spaces(self):
+        result = _parse_cmdline_options(
+            "REVISION_SCRIPT_FILENAME -l 79",
+            "/project/versions/rev.py",
+        )
+        eq_(result, ["/project/versions/rev.py", "-l", "79"])
+
+    # -- multiple tokens --
+
+    @combinations(True, False, argnames="posix")
+    def test_explicit_token_multiple_occurrences(self, posix):
+        with mock.patch("alembic.util.compat.is_posix", posix):
+            result = _parse_cmdline_options(
+                "REVISION_SCRIPT_FILENAME --copy REVISION_SCRIPT_FILENAME",
+                "/my project/versions/rev.py",
+            )
+        eq_(
+            result,
+            [
+                "/my project/versions/rev.py",
+                "--copy",
+                "/my project/versions/rev.py",
+            ],
+        )
+
+
+class SubprocessArgvSpacesTest(TestBase):
+    """Integration tests verifying that the argv list passed to
+    subprocess.run keeps paths with spaces as single elements."""
+
+    def setUp(self):
+        self.env = staging_env()
+
+    def tearDown(self):
+        clear_staging_env()
+
+    def _run_exec_with_space_path(self, options_str, expected_args):
+        """Run an exec hook with a fake revision path containing spaces
+        and verify the subprocess.run argv."""
+        space_path = "/my project/versions/abc123_my_rev.py"
+
+        input_config = f"""
+[post_write_hooks]
+hooks = ruff
+ruff.type = exec
+ruff.executable = ruff
+ruff.options = {options_str}
+"""
+        self.cfg = _no_sql_testing_config(directives=input_config)
+
+        with mock.patch(
+            "alembic.script.write_hooks.subprocess"
+        ) as mock_subprocess:
+            write_hooks._run_hooks(space_path, self.cfg.get_hooks_list())
+
+        mock_subprocess.run.assert_called_once()
+        actual_argv = mock_subprocess.run.call_args[0][0]
+        eq_(actual_argv, ["ruff"] + expected_args)
+
+    def test_subprocess_argv_auto_prepend_space_path(self):
+        self._run_exec_with_space_path(
+            "check --fix",
+            ["/my project/versions/abc123_my_rev.py", "check", "--fix"],
+        )
+
+    def test_subprocess_argv_explicit_token_space_path(self):
+        self._run_exec_with_space_path(
+            "REVISION_SCRIPT_FILENAME check --fix",
+            ["/my project/versions/abc123_my_rev.py", "check", "--fix"],
+        )
+
+    def test_subprocess_argv_explicit_token_inline_space_path(self):
+        self._run_exec_with_space_path(
+            "check --file='REVISION_SCRIPT_FILENAME' --fix",
+            [
+                "check",
+                "--file=/my project/versions/abc123_my_rev.py",
+                "--fix",
+            ],
         )
