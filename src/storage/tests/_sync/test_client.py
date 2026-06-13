@@ -350,6 +350,59 @@ def test_client_update(
     assert image_info.get("metadata", {}).get("mimetype") == two_files[1].mime_type
 
 
+def test_upload_does_not_mutate_file_options() -> None:
+    """Uploading must not mutate the caller's ``file_options`` dict.
+
+    Reusing the same dict previously dropped ``metadata``/``cache-control``/
+    ``headers`` (popped in place) and renamed ``upsert`` to ``x-upsert``. The
+    outgoing request must still carry all of those values.
+    """
+    import copy
+    import json
+
+    from httpx import Client, Headers
+    from yarl import URL
+
+    proxy = SyncBucketProxy(
+        "test-bucket",
+        URL("http://localhost/storage/v1/"),
+        Headers(),
+        Client(base_url="http://localhost"),
+    )
+
+    file_options = {
+        "content-type": "image/svg+xml",
+        "cache-control": "3600",
+        "upsert": "true",
+        "metadata": {"custom": "value"},
+    }
+    original = copy.deepcopy(file_options)
+
+    mock_response = Mock(spec=Response)
+    mock_response.json.return_value = {"Key": "test-bucket/folder/file.svg"}
+
+    try:
+        with patch.object(
+            proxy._client, "request", new_callable=Mock
+        ) as mock_request:
+            mock_request.return_value = mock_response
+            proxy.upload("folder/file.svg", b"data", file_options)
+    finally:
+        proxy._client.close()
+
+    # The caller's dict is untouched, so it can be reused for another upload.
+    assert file_options == original
+
+    # The request still carried every option (request semantics unchanged).
+    sent = mock_request.call_args.kwargs
+    assert sent["headers"]["x-upsert"] == "true"
+    assert sent["headers"]["cache-control"] == "max-age=3600"
+    assert sent["headers"]["x-metadata"]
+    assert sent["data"]["cacheControl"] == "3600"
+    assert sent["data"]["metadata"] == json.dumps({"custom": "value"})
+    assert sent["files"]["file"][2] == "image/svg+xml"
+
+
 @pytest.mark.parametrize(
     "path", ["foobar.txt", "example/nested.jpg", "/leading/slash.png"]
 )

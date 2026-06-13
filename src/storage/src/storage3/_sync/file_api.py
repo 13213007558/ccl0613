@@ -512,6 +512,10 @@ class SyncBucketActionsMixin:
         """
         if file_options is None:
             file_options = {}
+        else:
+            # Work on a copy so we never mutate the caller's dict: callers may
+            # reuse the same file_options across multiple uploads.
+            file_options = dict(file_options)
         cache_control = file_options.pop("cache-control", None)
         _data = {}
 
