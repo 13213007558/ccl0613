@@ -62,3 +62,77 @@ def test_run_task_dynamic_commands():
     task.run()
 
     assert test_result.has_run
+
+
+def test_dynamic_commands_not_cached_on_generator_failure():
+    """
+    When a yield-style command generator raises partway through, Task.commands
+    must not cache the half-built command list. The next access should retry the
+    generator from scratch and, once it succeeds, return the complete list.
+    """
+    state = {'attempts': 0}
+
+    def python_noop():
+        pass
+
+    def flaky_generator() -> List:
+        state['attempts'] += 1
+        yield RunFunction(function=python_noop)
+        yield RunFunction(function=python_noop)
+        if state['attempts'] == 1:
+            # fail only on the first attempt, after some commands were yielded
+            raise RuntimeError('boom')
+        yield RunFunction(function=python_noop)
+
+    task = Task(
+        id='flaky_generator_commands',
+        description="Unit test test_dynamic_commands_not_cached_on_generator_failure",
+        commands=flaky_generator)
+
+    # first access fails mid-generation
+    with pytest.raises(RuntimeError, match='boom'):
+        _ = task.commands
+
+    # no half-built list may be left cached
+    assert task._commands is None
+
+    # second access retries the generator and returns the full list
+    commands = task.commands
+    assert len(commands) == 3
+    assert state['attempts'] == 2
+    assert all(command.parent is task for command in commands)
+
+    # the successful result is cached: the generator is not run again
+    assert task.commands is commands
+    assert state['attempts'] == 2
+
+
+def test_dynamic_commands_not_cached_when_callable_raises():
+    """
+    When the command callable raises before returning a list, Task.commands must
+    not cache an empty list. The next access should retry and return the result.
+    """
+    state = {'attempts': 0}
+
+    def python_noop():
+        pass
+
+    def flaky_callable() -> List:
+        state['attempts'] += 1
+        if state['attempts'] == 1:
+            raise RuntimeError('boom')
+        return [RunFunction(function=python_noop)]
+
+    task = Task(
+        id='flaky_callable_commands',
+        description="Unit test test_dynamic_commands_not_cached_when_callable_raises",
+        commands=flaky_callable)
+
+    with pytest.raises(RuntimeError, match='boom'):
+        _ = task.commands
+
+    assert task._commands is None
+
+    commands = task.commands
+    assert len(commands) == 1
+    assert state['attempts'] == 2

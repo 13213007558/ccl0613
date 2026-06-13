@@ -104,10 +104,14 @@ class Task(Node):
     @property
     def commands(self) -> List:
         if self._commands is None:
+            # Fully materialise the generator into a temporary list first. If the
+            # function (or a yield-style generator) raises partway through, the
+            # exception propagates here while self._commands stays None, so the
+            # next access retries from scratch instead of returning a half-built
+            # list. The cache is only populated once generation fully succeeds.
+            commands = list(self.__dynamic_commands_generator_func() or [])
             self._commands = []
-            # execute the callable command function and cache the result
-            for command in self.__dynamic_commands_generator_func() or []:
-                self._add_command(command)
+            self._add_commands(commands)
         return self._commands
 
     def _add_command(self, command: Command, prepend=False):
