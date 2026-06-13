@@ -227,6 +227,35 @@ def test_benchmark_successful(tmp_path, capsys):
     assert err == ""
 
 
+def test_benchmark_with_zero_elapsed_time(tmp_path, capsys):
+    """Test that --benchmark does not crash when elapsed time is zero.
+
+    When time.time() is mocked to return the same value (or the run is
+    extremely fast), the per-second rates should gracefully fall back to 0
+    instead of raising a ZeroDivisionError.
+    """
+    fname = tmp_path.joinpath("t.py")
+    fname.write_text("print('hello world')\n")
+
+    with mock.patch("time.time", return_value=1.0):
+        assert cli.main(["--benchmark", str(fname)]) == 0
+
+    out, err = capsys.readouterr()
+    parts = [line.split(maxsplit=1) for line in out.splitlines()]
+    assert parts == [
+        ["0.0", "seconds elapsed"],
+        ["1", "total logical lines processed"],
+        ["0", "logical lines processed per second"],
+        ["1", "total physical lines processed"],
+        ["0", "physical lines processed per second"],
+        ["5", "total tokens processed"],
+        ["0", "tokens processed per second"],
+        ["1", "total files processed"],
+        ["0", "files processed per second"],
+    ]
+    assert err == ""
+
+
 def test_specific_noqa_does_not_clobber_pycodestyle_noqa(tmpdir, capsys):
     """See https://github.com/pycqa/flake8/issues/1104."""
     with tmpdir.as_cwd():
