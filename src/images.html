@@ -28,7 +28,7 @@
 
       <!-- ===== Content Area Start ===== -->
       <div
-        class="relative flex flex-col flex-1 overflow-x-hidden overflow-y-auto"
+        class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto"
       >
         <!-- Small Device Overlay Start -->
         <include src="./partials/overlay.html" />
@@ -40,7 +40,7 @@
 
         <!-- ===== Main Content Start ===== -->
         <main>
-          <div class="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6">
+          <div class="mx-auto max-w-(--breakpoint-2xl) p-4 md:p-6">
             <!-- Breadcrumb Start -->
             <div x-data="{ pageName: `Images`}">
               <include src="./partials/breadcrumb.html" />
@@ -55,11 +55,32 @@
                   <h3
                     class="text-base font-medium text-gray-800 dark:text-white/90"
                   >
+                    Image Gallery
+                  </h3>
+                  <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    Filter by category, then click any image to open it in the
+                    lightbox. Press Esc or tap outside to close.
+                  </p>
+                </div>
+                <div
+                  class="border-t border-gray-100 p-4 sm:p-6 dark:border-gray-800"
+                >
+                  <include src="./partials/grid-image/gallery.html" />
+                </div>
+              </div>
+
+              <div
+                class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
+              >
+                <div class="px-6 py-5">
+                  <h3
+                    class="text-base font-medium text-gray-800 dark:text-white/90"
+                  >
                     Responsive image
                   </h3>
                 </div>
                 <div
-                  class="p-4 border-t border-gray-100 dark:border-gray-800 sm:p-6"
+                  class="border-t border-gray-100 p-4 sm:p-6 dark:border-gray-800"
                 >
                   <include src="./partials/grid-image/image-01.html" />
                 </div>
@@ -76,7 +97,7 @@
                   </h3>
                 </div>
                 <div
-                  class="p-4 border-t border-gray-100 dark:border-gray-800 sm:p-6"
+                  class="border-t border-gray-100 p-4 sm:p-6 dark:border-gray-800"
                 >
                   <include src="./partials/grid-image/image-02.html" />
                 </div>
@@ -93,7 +114,7 @@
                   </h3>
                 </div>
                 <div
-                  class="p-4 border-t border-gray-100 dark:border-gray-800 sm:p-6"
+                  class="border-t border-gray-100 p-4 sm:p-6 dark:border-gray-800"
                 >
                   <include src="./partials/grid-image/image-03.html" />
                 </div>

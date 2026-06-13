@@ -1,0 +1,359 @@
+<div x-data="{ filter: 'all', open: false, activeSrc: '', activeAlt: '' }">
+  <!-- Filter Bar Start -->
+  <div class="flex flex-wrap items-center gap-3">
+    <button
+      type="button"
+      @click="filter = 'all'"
+      :class="filter === 'all' ? 'bg-brand-500 text-white shadow-theme-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.07]'"
+      class="rounded-full px-4 py-2 text-sm font-medium transition"
+    >
+      All
+    </button>
+    <button
+      type="button"
+      @click="filter = 'cover'"
+      :class="filter === 'cover' ? 'bg-brand-500 text-white shadow-theme-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.07]'"
+      class="rounded-full px-4 py-2 text-sm font-medium transition"
+    >
+      Covers
+    </button>
+    <button
+      type="button"
+      @click="filter = 'product'"
+      :class="filter === 'product' ? 'bg-brand-500 text-white shadow-theme-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.07]'"
+      class="rounded-full px-4 py-2 text-sm font-medium transition"
+    >
+      Products
+    </button>
+    <button
+      type="button"
+      @click="filter = 'people'"
+      :class="filter === 'people' ? 'bg-brand-500 text-white shadow-theme-xs' : 'bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.07]'"
+      class="rounded-full px-4 py-2 text-sm font-medium transition"
+    >
+      People
+    </button>
+  </div>
+  <!-- Filter Bar End -->
+
+  <!-- Gallery Grid Start -->
+  <div
+    class="mt-5 grid grid-cols-2 gap-4 sm:mt-6 sm:grid-cols-3 lg:grid-cols-4"
+  >
+    <!--
+      Each tile is a real <img> so webpack/html-loader emits the asset and the
+      lightbox reads the already-resolved src at runtime. Filtering is done by
+      toggling the tile with x-show based on its data-category.
+    -->
+
+    <!-- Covers -->
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'cover'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/grid-image/image-01.png"
+        alt="Cover photo 1"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'cover'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/grid-image/image-02.png"
+        alt="Cover photo 2"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'cover'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/grid-image/image-03.png"
+        alt="Cover photo 3"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'cover'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/grid-image/image-04.png"
+        alt="Cover photo 4"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'cover'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/grid-image/image-05.png"
+        alt="Cover photo 5"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'cover'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/grid-image/image-06.png"
+        alt="Cover photo 6"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+
+    <!-- Products -->
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'product'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/product/product-01.jpg"
+        alt="Product 1"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'product'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/product/product-02.jpg"
+        alt="Product 2"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'product'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/product/product-03.jpg"
+        alt="Product 3"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'product'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/product/product-04.jpg"
+        alt="Product 4"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'product'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/product/product-05.jpg"
+        alt="Product 5"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+
+    <!-- People -->
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'people'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/user/user-01.jpg"
+        alt="Team member 1"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'people'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/user/user-02.jpg"
+        alt="Team member 2"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'people'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/user/user-03.jpg"
+        alt="Team member 3"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+    <button
+      type="button"
+      x-show="filter === 'all' || filter === 'people'"
+      x-transition.opacity
+      @click="activeSrc = $event.currentTarget.querySelector('img').src; activeAlt = $event.currentTarget.querySelector('img').alt; open = true"
+      class="group focus:ring-brand-500/20 relative block aspect-square overflow-hidden rounded-xl border border-gray-200 focus:ring-3 focus:outline-hidden dark:border-gray-800"
+    >
+      <img
+        src="./images/user/user-04.jpg"
+        alt="Team member 4"
+        class="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+      />
+      <span
+        class="pointer-events-none absolute inset-0 bg-gray-900/0 transition duration-300 group-hover:bg-gray-900/20"
+      ></span>
+    </button>
+  </div>
+  <!-- Gallery Grid End -->
+
+  <!-- Lightbox Start -->
+  <div
+    x-show="open"
+    @keydown.escape.window="open = false"
+    class="fixed inset-0 z-99999 flex items-center justify-center p-4 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Image preview"
+    style="display: none"
+  >
+    <!-- Backdrop: tap to close (works on mobile and desktop) -->
+    <div
+      @click="open = false"
+      x-show="open"
+      x-transition.opacity
+      class="absolute inset-0 bg-gray-900/90 backdrop-blur-[6px]"
+    ></div>
+
+    <!-- Close button: fixed to the viewport corner so it is always reachable on mobile -->
+    <button
+      type="button"
+      @click="open = false"
+      aria-label="Close preview"
+      class="fixed top-4 right-4 z-20 flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white transition hover:bg-white/20"
+    >
+      <svg
+        class="fill-current"
+        width="24"
+        height="24"
+        viewBox="0 0 24 24"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+      >
+        <path
+          fill-rule="evenodd"
+          clip-rule="evenodd"
+          d="M6.04289 16.5418C5.65237 16.9323 5.65237 17.5655 6.04289 17.956C6.43342 18.3465 7.06658 18.3465 7.45711 17.956L11.9987 13.4144L16.5408 17.9565C16.9313 18.347 17.5645 18.347 17.955 17.9565C18.3455 17.566 18.3455 16.9328 17.955 16.5423L13.4129 12.0002L17.955 7.45808C18.3455 7.06756 18.3455 6.43439 17.955 6.04387C17.5645 5.65335 16.9313 5.65335 16.5408 6.04387L11.9987 10.586L7.45711 6.04439C7.06658 5.65386 6.43342 5.65386 6.04289 6.04439C5.65237 6.43491 5.65237 7.06808 6.04289 7.4586L10.5845 12.0002L6.04289 16.5418Z"
+          fill=""
+        />
+      </svg>
+    </button>
+
+    <!-- Preview content -->
+    <div
+      x-show="open"
+      x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0 scale-95"
+      x-transition:enter-end="opacity-100 scale-100"
+      x-transition:leave="transition ease-in duration-150"
+      x-transition:leave-start="opacity-100 scale-100"
+      x-transition:leave-end="opacity-0 scale-95"
+      class="relative z-10 w-full max-w-[1000px]"
+    >
+      <img
+        :src="activeSrc"
+        :alt="activeAlt"
+        class="mx-auto max-h-[80vh] w-auto max-w-full rounded-2xl"
+      />
+      <p x-text="activeAlt" class="mt-4 text-center text-sm text-gray-300"></p>
+    </div>
+  </div>
+  <!-- Lightbox End -->
+</div>
