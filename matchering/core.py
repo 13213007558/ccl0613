@@ -27,6 +27,14 @@ from .preview_creator import create_preview
 from .utils import get_temp_folder
 from .checker import check, check_equality
 from .dsp import channel_count, size
+from .progress import (
+    make_reporter,
+    LOADING,
+    EXPORTING,
+    MAKING_PREVIEW,
+    COMPLETED,
+    ProgressCallback,
+)
 
 
 def process(
@@ -36,6 +44,7 @@ def process(
     config: Config = Config(),
     preview_target: Result = None,
     preview_result: Result = None,
+    progress: ProgressCallback = None,
 ):
     debug(
         "Please give us a star to help the project: https://github.com/sergree/matchering"
@@ -45,6 +54,9 @@ def process(
 
     if not results:
         raise RuntimeError(f"The result list is empty")
+
+    report = make_reporter(progress)
+    report(LOADING)
 
     # Get a temporary folder for converting mp3's
     temp_folder = config.temp_folder if config.temp_folder else get_temp_folder(results)
@@ -83,6 +95,7 @@ def process(
         need_no_limiter_normalized=any(
             not rr.use_limiter and rr.normalize for rr in results
         ),
+        report=report,
     )
 
     del reference
@@ -91,6 +104,7 @@ def process(
 
     debug_line()
     info(Code.INFO_EXPORTING)
+    report(EXPORTING)
 
     # Save
     for required_result in results:
@@ -115,7 +129,9 @@ def process(
             for item in [result, result_no_limiter, result_no_limiter_normalized]
             if item is not None
         )
+        report(MAKING_PREVIEW)
         create_preview(target, result, config, preview_target, preview_result)
 
     debug_line()
     info(Code.INFO_COMPLETED)
+    report(COMPLETED)
