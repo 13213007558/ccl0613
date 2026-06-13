@@ -383,6 +383,88 @@ Control carousel from external buttons.
 </script>
 ```
 
+### Pattern 4: Testimonial Carousel with Avatar Navigation
+
+A customer testimonial slider that shows one quote at a time, navigates with previous/next buttons, and uses avatar thumbnails as custom pagination items. Showing a single slide per view (`slidesQty: 1`) together with a fixed `min-h-*` on the `hs-carousel` wrapper keeps the layout stable on mobile — there are no partial slides and the card height does not jump between testimonials of different lengths.
+
+Avatar navigation is built with custom pagination items: any `hs-carousel-pagination-item` elements inside `hs-carousel-pagination` are used as the dots, and `data-carousel-pagination-item-target` maps each one to a slide index. The active avatar is highlighted with the `hs-carousel-active:*` modifier.
+
+```html
+<div id="hs-testimonial-carousel" data-hs-carousel='{
+    "loadingClasses": "opacity-0",
+    "slidesQty": 1,
+    "isInfiniteLoop": true
+  }' class="relative w-full max-w-2xl mx-auto">
+  <!-- min-h-* keeps the height constant across slides for a stable mobile layout -->
+  <div class="hs-carousel relative overflow-hidden w-full min-h-80 bg-white border border-gray-200 rounded-xl">
+    <div class="hs-carousel-body absolute top-0 bottom-0 start-0 flex flex-nowrap transition-transform duration-700 opacity-0">
+      <div class="hs-carousel-slide">
+        <figure class="flex flex-col items-center justify-center h-full text-center px-6 py-10 sm:px-12">
+          <blockquote class="text-base sm:text-lg text-gray-800">
+            "This product completely changed the way our team ships. Setup took minutes and the support has been outstanding."
+          </blockquote>
+          <figcaption class="mt-5">
+            <div class="font-semibold text-gray-800">Amelia Carter</div>
+            <div class="text-sm text-gray-500">Product Lead, Northwind</div>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="hs-carousel-slide">
+        <figure class="flex flex-col items-center justify-center h-full text-center px-6 py-10 sm:px-12">
+          <blockquote class="text-base sm:text-lg text-gray-800">
+            "We saw measurable results in the first week. It is now a core part of our daily workflow."
+          </blockquote>
+          <figcaption class="mt-5">
+            <div class="font-semibold text-gray-800">Marcus Lee</div>
+            <div class="text-sm text-gray-500">Engineering Manager, Acme Co.</div>
+          </figcaption>
+        </figure>
+      </div>
+      <div class="hs-carousel-slide">
+        <figure class="flex flex-col items-center justify-center h-full text-center px-6 py-10 sm:px-12">
+          <blockquote class="text-base sm:text-lg text-gray-800">
+            "Reliable, fast, and a joy to use. I recommend it to every team I work with."
+          </blockquote>
+          <figcaption class="mt-5">
+            <div class="font-semibold text-gray-800">Sofia Nguyen</div>
+            <div class="text-sm text-gray-500">Founder, Brightlytics</div>
+          </figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <!-- Previous / Next buttons -->
+  <button type="button" class="hs-carousel-prev absolute inset-y-0 start-0 inline-flex justify-center items-center w-10 sm:w-12 text-gray-800 rounded-s-xl hover:bg-gray-100/60 focus:outline-none focus:bg-gray-100/60">
+    <span class="text-2xl" aria-hidden="true">&lsaquo;</span>
+    <span class="sr-only">Previous</span>
+  </button>
+  <button type="button" class="hs-carousel-next absolute inset-y-0 end-0 inline-flex justify-center items-center w-10 sm:w-12 text-gray-800 rounded-e-xl hover:bg-gray-100/60 focus:outline-none focus:bg-gray-100/60">
+    <span class="sr-only">Next</span>
+    <span class="text-2xl" aria-hidden="true">&rsaquo;</span>
+  </button>
+
+  <!-- Avatar thumbnail navigation (custom pagination items) -->
+  <div class="hs-carousel-pagination flex justify-center gap-3 mt-4">
+    <span class="hs-carousel-pagination-item cursor-pointer rounded-full ring-2 ring-transparent hs-carousel-active:ring-blue-500 transition" data-carousel-pagination-item-target="0">
+      <img class="size-10 rounded-full object-cover" src="/avatars/amelia.jpg" alt="Amelia Carter">
+    </span>
+    <span class="hs-carousel-pagination-item cursor-pointer rounded-full ring-2 ring-transparent hs-carousel-active:ring-blue-500 transition" data-carousel-pagination-item-target="1">
+      <img class="size-10 rounded-full object-cover" src="/avatars/marcus.jpg" alt="Marcus Lee">
+    </span>
+    <span class="hs-carousel-pagination-item cursor-pointer rounded-full ring-2 ring-transparent hs-carousel-active:ring-blue-500 transition" data-carousel-pagination-item-target="2">
+      <img class="size-10 rounded-full object-cover" src="/avatars/sofia.jpg" alt="Sofia Nguyen">
+    </span>
+  </div>
+</div>
+```
+
+**Mobile-stable layout notes:**
+- `slidesQty: 1` displays exactly one testimonial per view at every breakpoint, so there are no partial slides or horizontal shifting on small screens.
+- A fixed `min-h-*` on the `hs-carousel` wrapper holds the card height constant across testimonials of different lengths. Avoid `isAutoHeight: true` here if you want zero height jump between slides.
+- `max-w-2xl mx-auto` bounds the width on large screens and collapses to full width on mobile.
+- Pagination items must live inside the `data-hs-carousel` root (as a sibling of the `hs-carousel` wrapper) so the plugin can detect them. Replace the placeholder `src` paths with your own avatar images.
+
 ## License
 
 Copyright (c) 2024 Htmlstream.
