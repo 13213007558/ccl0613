@@ -104,7 +104,10 @@ class _ParallelRead(pipelines.ParallelTask):
                          and self._last_modification_timestamp(x[0]) > processed_files[x[0]])]
 
         if not files:
-            logger.log('No newer files', format=logger.Format.ITALICS)
+            logger.log('No newer files, skipping', format=logger.Format.ITALICS)
+            if self.read_mode != ReadMode.ALL and self.file_dependencies:
+                _file_dependencies.update(self.path(), 'ParallelReadFile', self.parent.base_path(),
+                                          self.file_dependencies)
             return
 
         if self.read_mode != ReadMode.ALL and self.file_dependencies:
@@ -113,7 +116,14 @@ class _ParallelRead(pipelines.ParallelTask):
                                           self.file_dependencies)
                 return True
 
-            sub_pipeline.final_node.commands.append(python.RunFunction(update_file_dependencies))
+            if sub_pipeline.final_node:
+                sub_pipeline.final_node.commands.append(python.RunFunction(update_file_dependencies))
+            else:
+                sub_pipeline.add(
+                    pipelines.Task(id='update_file_dependencies',
+                                   description='Update file dependency tracking',
+                                   commands=[python.RunFunction(update_file_dependencies)],
+                                   max_retries=self.max_retries))
 
         chunk_size = math.ceil(len(files) / (2 * config.max_number_of_parallel_tasks()))
 
