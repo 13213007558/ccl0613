@@ -53,9 +53,25 @@
   <div
     class="border-gary-200 my-6 overflow-hidden rounded-2xl border bg-gray-50 px-4 py-6 dark:border-gray-800 dark:bg-gray-900 sm:px-6"
   >
+    <!--
+      Map data is read from the data-* attributes below so you can plug in your
+      own business data without editing JS. Remove them to fall back to the
+      built-in example.
+        data-markers: JSON array of { "name", "coords": [lat, lng], "value"? }
+        data-regions: JSON object of ISO-2 region code -> numeric metric
+        data-region-metric-label: plain-text unit shown in region tooltips
+        data-region-colors: optional JSON [fromHex, toHex] gradient
+    -->
     <div
       id="mapOne"
       class="mapOne map-btn -mx-4 -my-6 h-[212px] w-[252px] 2xsm:w-[307px] xsm:w-[358px] sm:-mx-6 md:w-[668px] lg:w-[634px] xl:w-[393px] 2xl:w-[554px]"
+      data-markers='[
+        { "name": "United States", "coords": [37.0902, -95.7129] },
+        { "name": "United Kingdom", "coords": [55.3781, 3.436] },
+        { "name": "France", "coords": [46.2276, 2.2137] }
+      ]'
+      data-regions='{ "US": 2379, "FR": 589, "GB": 1200, "DE": 820, "BR": 640, "IN": 510, "EG": 430 }'
+      data-region-metric-label="Customers"
     ></div>
   </div>
 
