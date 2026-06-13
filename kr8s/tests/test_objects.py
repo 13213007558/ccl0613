@@ -36,6 +36,7 @@ from kr8s.asyncio.objects import (
 )
 from kr8s.asyncio.portforward import PortForward
 from kr8s.objects import APIObject as SyncAPIObject
+from kr8s.objects import Deployment as SyncDeployment
 from kr8s.objects import Pod as SyncPod
 from kr8s.objects import Service as SyncService
 from kr8s.objects import (
@@ -807,6 +808,123 @@ async def test_pod_logs(example_pod_spec):
     log = "\n".join([line async for line in pod.logs(container="pause")])
     assert isinstance(log, str)
     await pod.delete()
+
+
+def _logging_deployment_spec(spec, message, replicas=2):
+    """Mutate a Deployment spec so its Pods echo a known message and stay running."""
+    spec["spec"]["replicas"] = replicas
+    container = spec["spec"]["template"]["spec"]["containers"][0]
+    container["name"] = "logger"
+    container["image"] = "busybox:latest"
+    container["command"] = ["sh", "-c", f"echo {message}; sleep 3600"]
+    return spec
+
+
+async def test_deployment_logs(example_deployment_spec):
+    spec = _logging_deployment_spec(
+        example_deployment_spec, "hello-deployment", replicas=2
+    )
+    deployment = await Deployment(spec)
+    await deployment.create()
+    try:
+        while not await deployment.ready():
+            await anyio.sleep(0.1)
+        pods = await deployment.ready_pods()
+        assert len(pods) == 2
+
+        log = "\n".join([line async for line in deployment.logs()])
+        assert isinstance(log, str)
+        assert log.count("hello-deployment") == 2
+
+        prefixed = [line async for line in deployment.logs(prefix=True) if line.strip()]
+        assert len(prefixed) == 2
+        assert all(line.startswith("[") and "/logger] " in line for line in prefixed)
+        assert all(line.endswith("hello-deployment") for line in prefixed)
+        pod_names = {pod.name for pod in pods}
+        assert all(any(name in line for name in pod_names) for line in prefixed)
+        # Each ready Pod contributes a distinctly prefixed line.
+        assert len({line.split("]")[0] for line in prefixed}) == 2
+    finally:
+        await deployment.delete()
+
+
+def test_deployment_logs_sync(example_deployment_spec):
+    spec = _logging_deployment_spec(
+        example_deployment_spec, "hello-deployment-sync", replicas=2
+    )
+    deployment = SyncDeployment(spec)
+    deployment.create()
+    try:
+        while not deployment.ready():
+            time.sleep(0.1)
+        log = "\n".join(list(deployment.logs()))
+        assert isinstance(log, str)
+        assert log.count("hello-deployment-sync") == 2
+
+        prefixed = [line for line in deployment.logs(prefix=True) if line.strip()]
+        assert len(prefixed) == 2
+        assert all(line.startswith("[") and "/logger] " in line for line in prefixed)
+        assert len({line.split("]")[0] for line in prefixed}) == 2
+    finally:
+        deployment.delete()
+
+
+async def test_service_logs(example_deployment_spec, example_service_spec):
+    deployment_spec = _logging_deployment_spec(
+        example_deployment_spec, "hello-service", replicas=2
+    )
+    deployment = await Deployment(deployment_spec)
+    await deployment.create()
+    example_service_spec["spec"]["selector"] = deployment_spec["spec"]["selector"][
+        "matchLabels"
+    ]
+    service = await Service(example_service_spec)
+    await service.create()
+    try:
+        while not await service.ready():
+            await anyio.sleep(0.1)
+        pods = await service.ready_pods()
+        assert len(pods) == 2
+
+        log = "\n".join([line async for line in service.logs()])
+        assert log.count("hello-service") == 2
+
+        prefixed = [line async for line in service.logs(prefix=True) if line.strip()]
+        assert len(prefixed) == 2
+        assert all(line.startswith("[") and "/logger] " in line for line in prefixed)
+        assert len({line.split("]")[0] for line in prefixed}) == 2
+    finally:
+        await service.delete()
+        await deployment.delete()
+
+
+def test_service_logs_sync(example_deployment_spec, example_service_spec):
+    deployment_spec = _logging_deployment_spec(
+        example_deployment_spec, "hello-service-sync", replicas=2
+    )
+    deployment = SyncDeployment(deployment_spec)
+    deployment.create()
+    example_service_spec["spec"]["selector"] = deployment_spec["spec"]["selector"][
+        "matchLabels"
+    ]
+    service = SyncService(example_service_spec)
+    service.create()
+    try:
+        while not service.ready():
+            time.sleep(0.1)
+        pods = service.ready_pods()
+        assert len(pods) == 2
+
+        log = "\n".join(list(service.logs()))
+        assert log.count("hello-service-sync") == 2
+
+        prefixed = [line for line in service.logs(prefix=True) if line.strip()]
+        assert len(prefixed) == 2
+        assert all(line.startswith("[") and "/logger] " in line for line in prefixed)
+        assert len({line.split("]")[0] for line in prefixed}) == 2
+    finally:
+        service.delete()
+        deployment.delete()
 
 
 async def test_pod_port_forward_context_manager(nginx_service):

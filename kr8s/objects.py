@@ -334,6 +334,35 @@ class Service(APIObjectSyncMixin, _Service):
     def ready_pods(self) -> list[Pod]:  # type: ignore[override]
         return cast(list[Pod], as_sync_func(self.async_ready_pods)())
 
+    def logs(  # type: ignore[override]
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        prefix=False,
+    ) -> Generator[str]:
+        yield from as_sync_generator(self.async_logs)(
+            container,
+            pretty,
+            previous,
+            since_seconds,
+            since_time,
+            timestamps,
+            tail_lines,
+            limit_bytes,
+            follow,
+            timeout,
+            prefix=prefix,
+        )
+
     def ready(self):
         return as_sync_func(self.async_ready)()
 
@@ -357,6 +386,35 @@ class Deployment(APIObjectSyncMixin, _Deployment):
 
     def pods(self) -> list[Pod]:  # type: ignore[override]
         return cast(list[Pod], as_sync_func(self.async_pods)())
+
+    def logs(  # type: ignore[override]
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        prefix=False,
+    ) -> Generator[str]:
+        yield from as_sync_generator(self.async_logs)(
+            container,
+            pretty,
+            previous,
+            since_seconds,
+            since_time,
+            timestamps,
+            tail_lines,
+            limit_bytes,
+            follow,
+            timeout,
+            prefix=prefix,
+        )
 
     def ready(self) -> bool:  # type: ignore[override]
         return as_sync_func(self.async_ready)()

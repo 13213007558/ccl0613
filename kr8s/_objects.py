@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: BSD 3-Clause License
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import json
 import pathlib
@@ -1709,6 +1710,87 @@ class ServiceAccount(APIObject):
     namespaced = True
 
 
+async def _aggregate_pod_logs(
+    pods: list[Pod],
+    *,
+    prefix: bool = False,
+    container=None,
+    pretty=None,
+    previous=False,
+    since_seconds=None,
+    since_time=None,
+    timestamps=False,
+    tail_lines=None,
+    limit_bytes=None,
+    follow=False,
+    timeout=3600,
+) -> AsyncGenerator[str]:
+    """Stream and aggregate log lines from multiple Pods.
+
+    Logs are streamed from each Pod using the same parameters as
+    :meth:`Pod.logs`. When ``follow`` is ``False`` the Pods are read one after
+    another; when ``follow`` is ``True`` they are followed concurrently and their
+    lines are interleaved as they arrive. When ``prefix`` is ``True`` each line is
+    prefixed with ``[<pod-name>/<container>]`` so the source Pod can be identified.
+
+    Yields:
+        Log lines from the Pods, optionally prefixed with their source.
+    """
+    log_kwargs = dict(
+        container=container,
+        pretty=pretty,
+        previous=previous,
+        since_seconds=since_seconds,
+        since_time=since_time,
+        timestamps=timestamps,
+        tail_lines=tail_lines,
+        limit_bytes=limit_bytes,
+        follow=follow,
+        timeout=timeout,
+    )
+
+    def line_prefix(pod: Pod) -> str:
+        if not prefix:
+            return ""
+        containers = pod.raw.get("spec", {}).get("containers", [])
+        name = container or (containers[0].get("name") if containers else None)
+        if name:
+            return f"[{pod.name}/{name}] "
+        return f"[{pod.name}] "
+
+    if not follow:
+        for pod in pods:
+            current_prefix = line_prefix(pod)
+            async for line in pod.async_logs(**log_kwargs):
+                yield current_prefix + line
+        return
+
+    # When following, stream all Pods concurrently and interleave their lines.
+    queue: asyncio.Queue[tuple[int, str | None]] = asyncio.Queue()
+
+    async def stream(index: int, pod: Pod) -> None:
+        current_prefix = line_prefix(pod)
+        try:
+            async for line in pod.async_logs(**log_kwargs):
+                await queue.put((index, current_prefix + line))
+        finally:
+            await queue.put((index, None))
+
+    tasks = [asyncio.ensure_future(stream(i, pod)) for i, pod in enumerate(pods)]
+    remaining = len(tasks)
+    try:
+        while remaining:
+            _, line = await queue.get()
+            if line is None:
+                remaining -= 1
+                continue
+            yield line
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 class Service(APIObject):
     """A Kubernetes Service."""
 
@@ -1810,6 +1892,110 @@ class Service(APIObject):
         # Check there is at least one Pod in service
         pods = await self.async_ready_pods()
         return len(pods) > 0
+
+    async def logs(
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        prefix=False,
+    ) -> AsyncGenerator[str]:
+        async for line in self.async_logs(
+            container=container,
+            pretty=pretty,
+            previous=previous,
+            since_seconds=since_seconds,
+            since_time=since_time,
+            timestamps=timestamps,
+            tail_lines=tail_lines,
+            limit_bytes=limit_bytes,
+            follow=follow,
+            timeout=timeout,
+            prefix=prefix,
+        ):
+            yield line
+
+    async def async_logs(
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        prefix=False,
+    ) -> AsyncGenerator[str]:
+        """Streams aggregated logs from all ready Pods backing this Service.
+
+        Accepts the same arguments as :meth:`Pod.logs`, applied to every ready
+        Pod selected by this Service, plus a ``prefix`` option to identify the
+        source of each line.
+
+        Args:
+            container:
+                The container to get logs from. Defaults to the first container in each Pod.
+            pretty:
+                If True, return pretty logs. Defaults to False.
+            previous:
+                If True, return previous terminated container logs. Defaults to False.
+            since_seconds:
+                If set, return logs since this many seconds ago.
+            since_time:
+                If set, return logs since this time.
+            timestamps:
+                If True, prepend each log line with a timestamp. Defaults to False.
+            tail_lines:
+                If set, return this many lines from the end of the logs of each Pod.
+            limit_bytes:
+                If set, return this many bytes from the end of the logs of each Pod.
+            follow:
+                If True, follow the logs of all Pods concurrently until the timeout
+                is reached, interleaving lines as they arrive. Defaults to False.
+            timeout:
+                If following timeout after this many seconds. Set to None to disable timeout.
+            prefix:
+                If True, prepend each line with ``[<pod-name>/<container>]`` so the
+                source Pod can be identified. Defaults to False.
+
+        Returns:
+            An async generator yielding log lines from all ready Pods.
+
+        Example:
+            >>> from kr8s.objects import Service
+            >>> service = Service.get("my-service")
+            >>> for line in service.logs(prefix=True):
+            ...     print(line)
+
+        """
+        pods = await self.async_ready_pods()
+        async for line in _aggregate_pod_logs(
+            pods,
+            prefix=prefix,
+            container=container,
+            pretty=pretty,
+            previous=previous,
+            since_seconds=since_seconds,
+            since_time=since_time,
+            timestamps=timestamps,
+            tail_lines=tail_lines,
+            limit_bytes=limit_bytes,
+            follow=follow,
+            timeout=timeout,
+        ):
+            yield line
 
     def portforward(
         self,
@@ -1936,6 +2122,110 @@ class Deployment(APIObject):
             >= self.raw["metadata"]["generation"]
             and self.raw["status"].get("readyReplicas", 0) == self.replicas
         )
+
+    async def logs(
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        prefix=False,
+    ) -> AsyncGenerator[str]:
+        async for line in self.async_logs(
+            container=container,
+            pretty=pretty,
+            previous=previous,
+            since_seconds=since_seconds,
+            since_time=since_time,
+            timestamps=timestamps,
+            tail_lines=tail_lines,
+            limit_bytes=limit_bytes,
+            follow=follow,
+            timeout=timeout,
+            prefix=prefix,
+        ):
+            yield line
+
+    async def async_logs(
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        prefix=False,
+    ) -> AsyncGenerator[str]:
+        """Streams aggregated logs from all ready Pods in this Deployment.
+
+        Accepts the same arguments as :meth:`Pod.logs`, applied to every ready
+        Pod managed by this Deployment, plus a ``prefix`` option to identify the
+        source of each line.
+
+        Args:
+            container:
+                The container to get logs from. Defaults to the first container in each Pod.
+            pretty:
+                If True, return pretty logs. Defaults to False.
+            previous:
+                If True, return previous terminated container logs. Defaults to False.
+            since_seconds:
+                If set, return logs since this many seconds ago.
+            since_time:
+                If set, return logs since this time.
+            timestamps:
+                If True, prepend each log line with a timestamp. Defaults to False.
+            tail_lines:
+                If set, return this many lines from the end of the logs of each Pod.
+            limit_bytes:
+                If set, return this many bytes from the end of the logs of each Pod.
+            follow:
+                If True, follow the logs of all Pods concurrently until the timeout
+                is reached, interleaving lines as they arrive. Defaults to False.
+            timeout:
+                If following timeout after this many seconds. Set to None to disable timeout.
+            prefix:
+                If True, prepend each line with ``[<pod-name>/<container>]`` so the
+                source Pod can be identified. Defaults to False.
+
+        Returns:
+            An async generator yielding log lines from all ready Pods.
+
+        Example:
+            >>> from kr8s.objects import Deployment
+            >>> deployment = Deployment.get("my-deployment")
+            >>> for line in deployment.logs(prefix=True):
+            ...     print(line)
+
+        """
+        pods = await self.async_ready_pods()
+        async for line in _aggregate_pod_logs(
+            pods,
+            prefix=prefix,
+            container=container,
+            pretty=pretty,
+            previous=previous,
+            since_seconds=since_seconds,
+            since_time=since_time,
+            timestamps=timestamps,
+            tail_lines=tail_lines,
+            limit_bytes=limit_bytes,
+            follow=follow,
+            timeout=timeout,
+        ):
+            yield line
 
 
 class ReplicaSet(APIObject):
