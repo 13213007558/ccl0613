@@ -7,13 +7,12 @@ import typer
 from rich.console import Console
 
 import kr8s
-from kr8s.asyncio.objects import APIObject, object_from_name_type
+from kr8s.asyncio.objects import APIObject, object_from_name_type, objects_from_files
 
 console = Console()
 
 # Missing Options
 # TODO --allow-missing-template-keys
-# TODO -f, --filename
 # TODO --local
 # TODO -o, --output
 # TODO -R, --recursive
@@ -22,7 +21,9 @@ console = Console()
 
 
 async def wait(
-    resources: list[str] = typer.Argument(..., help="TYPE[.VERSION][.GROUP]"),
+    resources: list[str] = typer.Argument(
+        None, help="TYPE/NAME or TYPE (e.g. pod/my-pod, pods)"
+    ),
     all_namespaces: bool = typer.Option(
         False,
         "-A",
@@ -33,6 +34,7 @@ async def wait(
     filename: str = typer.Option(
         "",
         "--filename",
+        "-f",
         help="Filename, directory, or URL to files identifying the resource to wait on",
     ),
     all: bool = typer.Option(
@@ -42,7 +44,6 @@ async def wait(
     ),
     conditions: list[str] = typer.Option(
         [],
-        "-f",
         "--for",
         help="The condition to wait on: "
         "[delete|condition=condition-name[=condition-value]|jsonpath='{JSONPath expression}'=JSONPath Condition]. "
@@ -109,34 +110,80 @@ async def wait(
         # Wait for the pod "busybox1" to be deleted, with a timeout of 60s, after having issued the "delete" command
         kubectl delete pod/busybox1
         kubectl wait --for=delete pod/busybox1 --timeout=60s
+
+    \b
+        # Wait for resources defined in a file
+        kubectl wait --for=condition=Ready -f pod.yaml
     """
-    api = await kr8s.asyncio.api()
-    if all_namespaces:
-        namespace = kr8s.ALL
+    # Parse timeout (no API needed)
     if timeout and "s" not in timeout:
         # TODO support more units
         console.print("error: --timeout must be a duration in seconds")
         raise typer.Exit(code=1)
     timeout = int(timeout[:-1]) if timeout else None
-    if filename:
-        console.print("error: --filename is not supported yet")
+
+    # Validate mutually exclusive options (no API needed)
+    if all and filename:
+        console.print(
+            "error: --all and --filename are mutually exclusive"
+        )
         raise typer.Exit(code=1)
-    if not all:
+
+    # Validate that we have something to wait on
+    resources = resources or []
+    if not resources and not filename:
+        console.print(
+            "error: you must specify resources or --filename"
+        )
+        raise typer.Exit(code=1)
+
+    # Now connect to the cluster
+    api = await kr8s.asyncio.api()
+    if all_namespaces:
+        namespace = kr8s.ALL
+
+    # Collect objects from all sources
+    objects: list[APIObject] = []
+
+    # Load objects from file/directory
+    if filename:
         try:
-            objects = await asyncio.gather(
-                *[object_from_name_type(r, namespace=namespace) for r in resources]
+            file_objs = await objects_from_files(filename, api)
+        except Exception as e:
+            console.print(
+                f"[red]Error loading objects from {filename}[/red]: {e}"
             )
+            raise typer.Exit(code=1)
+        # Apply namespace override if specified
+        if namespace and namespace is not kr8s.ALL:
+            for obj in file_objs:
+                obj.namespace = namespace
+        objects.extend(file_objs)
+
+    # Load objects from positional resource arguments
+    if not all and resources:
+        try:
+            named_objs = await asyncio.gather(
+                *[
+                    object_from_name_type(r, namespace=namespace)
+                    for r in resources
+                ]
+            )
+            objects.extend(named_objs)
         except kr8s.NotFoundError as e:
             console.print("Error from server (NotFound): " + str(e))
             raise typer.Exit(code=1)
-    else:
+
+    # Load all objects of the specified type(s)
+    if all:
         assert len(resources) == 1
-        objects = await api.get(
+        all_objs = await api.get(
             resources[0],
             namespace=namespace,
             label_selector=label_selector,
             field_selector=field_selector,
         )
+        objects.extend(all_objs)
 
     async def wait_for(o: APIObject, conditions: list[str]):
         try:
