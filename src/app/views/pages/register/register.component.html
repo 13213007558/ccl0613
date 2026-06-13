@@ -17,18 +17,30 @@
                 <span cInputGroupText>&#64;</span>
                 <input autoComplete="email" cFormControl placeholder="Email" />
               </c-input-group>
-              <c-input-group class="mb-3">
+              <c-input-group class="mb-2">
                 <span cInputGroupText>
                   <svg cIcon name="cilLockLocked"></svg>
                 </span>
-                <input autoComplete="new-password" cFormControl placeholder="Password" type="password" />
+                <input autoComplete="new-password" cFormControl placeholder="Password" type="password" [value]="password()" (input)="onPasswordInput($event)" />
               </c-input-group>
-              <c-input-group class="mb-4">
+              @if (password()) {
+                <c-progress class="mb-3" [value]="passwordStrength().percent" [color]="passwordStrength().color">
+                  {{ passwordStrength().label }}
+                </c-progress>
+              }
+              <c-input-group class="mb-1">
                 <span cInputGroupText>
                   <svg cIcon name="cilLockLocked"></svg>
                 </span>
-                <input autoComplete="new-password" cFormControl placeholder="Repeat password" type="password" />
+                <input autoComplete="new-password" cFormControl placeholder="Repeat password" type="password" [value]="repeatPassword()" (input)="onRepeatPasswordInput($event)" />
               </c-input-group>
+              @if (showMismatch()) {
+                <p class="text-danger small mb-4">Passwords do not match.</p>
+              } @else if (passwordsMatch()) {
+                <p class="text-success small mb-4">Passwords match.</p>
+              } @else {
+                <div class="mb-4"></div>
+              }
               <div class="d-grid">
                 <button cButton color="success">Create Account</button>
               </div>
