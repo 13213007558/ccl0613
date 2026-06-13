@@ -20,6 +20,9 @@ Nagios Plugin to check a given RabbitMQ queue exists within a specified vhost vi
 
 Requires the management plugin to be loaded.
 
+Optional thresholds may be applied to messages ready, messages unacknowledged and total messages.
+Perfdata is output regardless of whether thresholds are set.
+
 Tested on RabbitMQ 3.4.4, 3.5.7, 3.6.6
 
 """
@@ -38,7 +41,7 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import getenvs, isDict, isList, validate_chars, \
+    from harisekhon.utils import getenvs, isDict, isInt, isList, validate_chars, validate_int, \
                                  CriticalError, UnknownError, ERRORS, support_msg_api
     from harisekhon import RestNagiosPlugin
 except ImportError:
@@ -46,7 +49,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3'
+__version__ = '0.4'
 
 
 class CheckRabbitMQQueue(RestNagiosPlugin):
@@ -65,6 +68,12 @@ class CheckRabbitMQQueue(RestNagiosPlugin):
         self.queue = None
         self.expected_queue_state = 'running'
         self.expected_durable = None
+        self.warning_ready = None
+        self.critical_ready = None
+        self.warning_unack = None
+        self.critical_unack = None
+        self.warning_messages = None
+        self.critical_messages = None
         self.path = 'api/queues'
         self.json = True
         self.msg = 'msg not defined yet'
@@ -80,6 +89,18 @@ class CheckRabbitMQQueue(RestNagiosPlugin):
         self.add_opt('-U', '--durable',
                      help="Check queue durable (optional, arg must be: 'true' / 'false')")
         self.add_opt('-l', '--list-queues', action='store_true', help='List queues on given vhost and exit')
+        self.add_opt('--warning-ready', default=None,
+                     help='Warning threshold for messages ready (integer, alert if >=)')
+        self.add_opt('--critical-ready', default=None,
+                     help='Critical threshold for messages ready (integer, alert if >=)')
+        self.add_opt('--warning-unacknowledged', default=None,
+                     help='Warning threshold for messages unacknowledged (integer, alert if >=)')
+        self.add_opt('--critical-unacknowledged', default=None,
+                     help='Critical threshold for messages unacknowledged (integer, alert if >=)')
+        self.add_opt('--warning-messages', default=None,
+                     help='Warning threshold for total messages (integer, alert if >=)')
+        self.add_opt('--critical-messages', default=None,
+                     help='Critical threshold for total messages (integer, alert if >=)')
 
     def process_options(self):
         super(CheckRabbitMQQueue, self).process_options()
@@ -98,6 +119,16 @@ class CheckRabbitMQQueue(RestNagiosPlugin):
             if self.expected_durable not in ('true', 'false'):
                 self.usage("invalid --durable option '{0}' given, if specified must be either 'true' or 'false'".\
                            format(self.expected_durable))
+        for opt_name, attr_name in [('warning_ready', 'warning_ready'),
+                                     ('critical_ready', 'critical_ready'),
+                                     ('warning_unacknowledged', 'warning_unack'),
+                                     ('critical_unacknowledged', 'critical_unack'),
+                                     ('warning_messages', 'warning_messages'),
+                                     ('critical_messages', 'critical_messages')]:
+            val = self.get_opt(opt_name)
+            if val is not None:
+                validate_int(val, opt_name, min_value=0)
+                setattr(self, attr_name, int(val))
 
     def check_response_code(self, req):
         if req.status_code != 200:
@@ -137,6 +168,42 @@ class CheckRabbitMQQueue(RestNagiosPlugin):
         if self.expected_durable and self.expected_durable != queue_durable:
             self.critical()
             self.msg += " (expected '{0}')".format(self.expected_durable)
+        # message counts
+        messages_ready = json_data.get('messages_ready', 0)
+        messages_unacknowledged = json_data.get('messages_unacknowledged', 0)
+        messages_total = json_data.get('messages', 0)
+        for val, name in [(messages_ready, 'messages_ready'),
+                          (messages_unacknowledged, 'messages_unacknowledged'),
+                          (messages_total, 'messages')]:
+            if not isInt(val):
+                raise UnknownError("non-integer {0} returned ('{1}'). {2}"\
+                                   .format(name, val, support_msg_api()))
+        messages_ready = int(messages_ready)
+        messages_unacknowledged = int(messages_unacknowledged)
+        messages_total = int(messages_total)
+        self.msg += ', messages ready = {0}, unacknowledged = {1}, total = {2}'\
+                    .format(messages_ready, messages_unacknowledged, messages_total)
+        # threshold checks
+        for value, warn, crit in [(messages_ready, self.warning_ready, self.critical_ready),
+                                  (messages_unacknowledged, self.warning_unack, self.critical_unack),
+                                  (messages_total, self.warning_messages, self.critical_messages)]:
+            if crit is not None and value >= crit:
+                self.critical()
+            if warn is not None and value >= warn:
+                self.warning()
+        # perfdata
+        self.msg += ' | messages_ready={0}{1} messages_unacknowledged={2}{3} messages={4}{5}'\
+                    .format(messages_ready,
+                            self._perf_thresholds(self.warning_ready, self.critical_ready),
+                            messages_unacknowledged,
+                            self._perf_thresholds(self.warning_unack, self.critical_unack),
+                            messages_total,
+                            self._perf_thresholds(self.warning_messages, self.critical_messages))
+
+    @staticmethod
+    def _perf_thresholds(warn, crit):
+        return ';{0};{1}'.format(warn if warn is not None else '',
+                                 crit if crit is not None else '')
 
 
 if __name__ == '__main__':

@@ -331,6 +331,36 @@ rabbitmq_tests(){
     echo "with durable queue where non-durable queue is found:"
     run_fail 2 ./check_rabbitmq_queue.py --queue queue2 --durable true
 
+    echo "queue message threshold checks (queue is empty so messages_ready=0, unack=0, total=0):"
+
+    echo "with high thresholds - should be OK:"
+    run ./check_rabbitmq_queue.py --queue queue1 --warning-ready 100 --critical-ready 200 \
+                                  --warning-unacknowledged 50 --critical-unacknowledged 100 \
+                                  --warning-messages 200 --critical-messages 500
+
+    echo "with warning-ready threshold at 0 (0 >= 0 triggers WARNING):"
+    run_fail 1 ./check_rabbitmq_queue.py --queue queue1 --warning-ready 0
+
+    echo "with critical-ready threshold at 0 (0 >= 0 triggers CRITICAL):"
+    run_fail 2 ./check_rabbitmq_queue.py --queue queue1 --critical-ready 0
+
+    echo "with both warning and critical at 0 (CRITICAL takes precedence):"
+    run_fail 2 ./check_rabbitmq_queue.py --queue queue1 --warning-ready 0 --critical-ready 0
+
+    echo "with critical-unacknowledged threshold at 0:"
+    run_fail 2 ./check_rabbitmq_queue.py --queue queue1 --critical-unacknowledged 0
+
+    echo "with warning-messages threshold at 0 (total 0 >= 0 triggers WARNING):"
+    run_fail 1 ./check_rabbitmq_queue.py --queue queue1 --warning-messages 0
+
+    echo "with critical-messages threshold at 0:"
+    run_fail 2 ./check_rabbitmq_queue.py --queue queue1 --critical-messages 0
+
+    echo "with thresholds above 0 on empty queue - should be OK:"
+    run ./check_rabbitmq_queue.py --queue queue1 --warning-ready 1 --critical-ready 2 \
+                                  --warning-unacknowledged 1 --critical-unacknowledged 2 \
+                                  --warning-messages 1 --critical-messages 2
+
     docker exec -i "$DOCKER_CONTAINER" bash <<EOF
         rabbitmqctl sync_queue -p "$RABBITMQ_VHOST" queue2
 
