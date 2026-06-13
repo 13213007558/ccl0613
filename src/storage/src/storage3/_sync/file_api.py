@@ -411,6 +411,10 @@ class SyncBucketActionsMixin:
                 ["object", self.id, *path_parts],
             )
             return response.status_code == 200
+        except StorageApiError as exc:
+            if exc.status == 404:
+                return False
+            raise
         except json.JSONDecodeError:
             return False
 

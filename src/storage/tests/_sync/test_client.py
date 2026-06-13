@@ -591,19 +591,47 @@ def test_client_exists(
     assert exists
 
 
-def test_client_exists_json_decode_error(
+def test_client_exists_missing_file(
     storage_file_client_public: SyncBucketProxy,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Test exists method handling of json.JSONDecodeError"""
-    from json import JSONDecodeError
+    """Test exists returns False for a missing file (404 from _request HEAD)"""
 
-    def mock_head(*args, **kwargs) -> None:
-        raise JSONDecodeError("Expecting value", "", 0)
+    def mock_request(method: str, path: list[str], **kwargs) -> None:
+        assert method == "HEAD"
+        raise StorageApiError("Object not found", "NotFound", 404)
 
-    monkeypatch.setattr(storage_file_client_public._client, "head", mock_head)
-    exists = storage_file_client_public.exists("some/path")
+    monkeypatch.setattr(storage_file_client_public, "_request", mock_request)
+    exists = storage_file_client_public.exists("missing.png")
     assert exists is False
+
+
+def test_client_exists_permission_error_not_swallowed(
+    storage_file_client_public: SyncBucketProxy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test exists re-raises StorageApiError for 403 permission errors"""
+
+    def mock_request(method: str, path: list[str], **kwargs) -> None:
+        raise StorageApiError("Forbidden", "Forbidden", 403)
+
+    monkeypatch.setattr(storage_file_client_public, "_request", mock_request)
+    with pytest.raises(StorageApiError):
+        storage_file_client_public.exists("some/path")
+
+
+def test_client_exists_server_error_not_swallowed(
+    storage_file_client_public: SyncBucketProxy,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test exists re-raises StorageApiError for 500 server errors"""
+
+    def mock_request(method: str, path: list[str], **kwargs) -> None:
+        raise StorageApiError("Internal Server Error", "InternalServerError", 500)
+
+    monkeypatch.setattr(storage_file_client_public, "_request", mock_request)
+    with pytest.raises(StorageApiError):
+        storage_file_client_public.exists("some/path")
 
 
 def test_client_copy(
