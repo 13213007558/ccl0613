@@ -110,6 +110,10 @@ def parser(_, objconf, skip=False, **kwargs):
         >>> result = parser(None, objconf, stream={})
         >>> next(result)['link'] == 'file://riko/data/greenhughes.xml'
         True
+        >>> # relative feed hrefs are resolved against the site URL
+        >>> rel = Objectify({'url': get_path('relative.html')})
+        >>> next(parser(None, rel, stream={}))['link'] == get_path('feed.xml')
+        True
     """
     if skip:
         stream = kwargs["stream"]

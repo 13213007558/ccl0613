@@ -9,6 +9,7 @@ import pygogo as gogo
 
 from itertools import chain
 from html.parser import HTMLParser
+from urllib.parse import urljoin
 
 from meza.compat import decode
 from riko.utils import fetch
@@ -62,15 +63,36 @@ def doc2entries(document):
             yield entry
 
 
+def resolve_links(entries, base=None):
+    """Resolve each entry's discovered ``link`` against the site's base URL.
+
+    Auto-discovery ``href`` attributes are frequently relative (e.g. ``/rss.xml``
+    or ``feed.xml``). Such a value can't be handed straight to ``fetch``, so it
+    is joined with the page URL it was found on to produce an absolute link.
+    Absolute hrefs are left untouched. When ``base`` is falsy (the input was raw
+    content rather than a fetchable URL) links are passed through unchanged.
+    """
+    for entry in entries:
+        link = entry.get("link")
+
+        if base and link:
+            entry["link"] = urljoin(base, link)
+
+        yield entry
+
+
 @coroutine
 def async_get_rss(url, convert_charrefs=False):
     try:
         f = yield async_url_open(url, timeout=TIMEOUT)
     except ValueError:
         f = filter(None, url.splitlines())
+        base = None
+    else:
+        base = url
 
     document = microdom.parse(f, lenient=True)
-    return_value(doc2entries(document))
+    return_value(resolve_links(doc2entries(document), base))
 
 
 def get_rss(url, convert_charrefs=False):
@@ -83,5 +105,8 @@ def get_rss(url, convert_charrefs=False):
         f = fetch(url, timeout=TIMEOUT)
     except ValueError:
         f = filter(None, url.splitlines())
+        base = None
+    else:
+        base = url
 
-    return file2entries(f, parser)
+    return resolve_links(file2entries(f, parser), base)

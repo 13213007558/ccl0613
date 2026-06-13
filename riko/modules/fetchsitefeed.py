@@ -189,5 +189,9 @@ def pipe(*args, **kwargs):
         >>> title = 'Using NFC tags in the car'
         >>> next(pipe(conf={'url': get_path('bbc.html')}))['title'] == title
         True
+        >>> # a relative feed href is resolved, then fetched and parsed
+        >>> conf = {'url': get_path('relative.html')}
+        >>> next(pipe(conf=conf))['title'] == 'Donations'
+        True
     """
     return parser(*args, **kwargs)
