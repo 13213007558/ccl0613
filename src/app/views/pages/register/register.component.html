@@ -17,18 +17,66 @@
                 <span cInputGroupText>&#64;</span>
                 <input autoComplete="email" cFormControl placeholder="Email" />
               </c-input-group>
-              <c-input-group class="mb-3">
+              <!-- Password -->
+              <c-input-group class="mb-1">
                 <span cInputGroupText>
                   <svg cIcon name="cilLockLocked"></svg>
                 </span>
-                <input autoComplete="new-password" cFormControl placeholder="Password" type="password" />
+                <input
+                  autoComplete="new-password"
+                  cFormControl
+                  placeholder="Password"
+                  type="password"
+                  (input)="onPasswordInput($event)"
+                />
               </c-input-group>
-              <c-input-group class="mb-4">
+              <!-- Password strength indicator -->
+              @if (passwordTouched && password.length > 0) {
+                <div class="mb-3">
+                  <div class="progress" style="height: 6px;">
+                    <div
+                      class="progress-bar"
+                      [class.bg-danger]="strength.color === 'danger'"
+                      [class.bg-warning]="strength.color === 'warning'"
+                      [class.bg-success]="strength.color === 'success'"
+                      role="progressbar"
+                      [style.width.%]="strength.percent"
+                      aria-label="Password strength"
+                    ></div>
+                  </div>
+                  <small class="text-{{ strength.color }} mt-1 d-block">
+                    {{ strength.label }}
+                  </small>
+                </div>
+              }
+              @if (!passwordTouched || password.length === 0) {
+                <div class="mb-3"></div>
+              }
+              <!-- Repeat Password -->
+              <c-input-group [class.mb-1]="passwordsMismatch || passwordsMatch" [class.mb-4]="!passwordsMismatch && !passwordsMatch">
                 <span cInputGroupText>
                   <svg cIcon name="cilLockLocked"></svg>
                 </span>
-                <input autoComplete="new-password" cFormControl placeholder="Repeat password" type="password" />
+                <input
+                  autoComplete="new-password"
+                  cFormControl
+                  placeholder="Repeat password"
+                  type="password"
+                  (input)="onRepeatPasswordInput($event)"
+                  [class.is-invalid]="passwordsMismatch"
+                  [class.is-valid]="passwordsMatch"
+                />
               </c-input-group>
+              @if (passwordsMismatch) {
+                <div class="invalid-feedback d-block mb-3">
+                  Passwords do not match.
+                </div>
+              }
+              @if (passwordsMatch) {
+                <div class="valid-feedback d-block mb-3">
+                  Passwords match.
+                </div>
+              }
               <div class="d-grid">
                 <button cButton color="success">Create Account</button>
               </div>
