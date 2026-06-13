@@ -84,6 +84,54 @@ class TestFormatters(unittest.TestCase):
         self.assertRaises(ValueError, trans, float("inf"))
         self.assertRaises(ValueError, trans, float("nan"))
 
+    def test_regex_special_patterns(self):
+        # Regression test: patterns containing "/" or line terminators must
+        # still produce a "/pattern/flags" string that a consumer can parse
+        # unambiguously. The closing delimiter is the final "/", and the
+        # pattern is recovered by reversing the backslash escaping.
+        trans = DefaultDocumentFormatter().transform_value
+
+        def parse_regex(serialized):
+            self.assertTrue(serialized.startswith("/"))
+            close = serialized.rindex("/")
+            body, flags = serialized[1:close], serialized[close + 1 :]
+            unescaped = []
+            i = 0
+            while i < len(body):
+                char = body[i]
+                if char == "\\" and i + 1 < len(body):
+                    nxt = body[i + 1]
+                    unescaped.append(
+                        {"\\": "\\", "/": "/", "n": "\n", "r": "\r"}.get(nxt, nxt)
+                    )
+                    i += 2
+                else:
+                    unescaped.append(char)
+                    i += 1
+            return "".join(unescaped), flags
+
+        special_patterns = [
+            "a/b",  # slash in the middle
+            "abc/",  # trailing slash
+            "/leading",  # leading slash
+            "a/b/c/d",  # several slashes
+            "line1\nline2",  # newline
+            "win\r\nline",  # carriage return + newline
+            r"a\.b",  # a literal backslash (escaped dot)
+            r"a\/b",  # backslash-escaped slash in the source pattern
+            "a/b\n\\d",  # slash, newline and backslash combined
+        ]
+        for pattern in special_patterns:
+            regex = re.compile(pattern, re.IGNORECASE)
+            serialized = trans(regex)
+            recovered, flags = parse_regex(serialized)
+            self.assertEqual(recovered, pattern)
+            # flags behavior is unchanged: IGNORECASE is still reported as "i"
+            self.assertIn("i", flags)
+
+        # A pattern without special characters is serialized exactly as before.
+        self.assertEqual(trans(re.compile("hello")).split("/")[1], "hello")
+
     def test_default_formatter(self):
         formatter = DefaultDocumentFormatter()
 

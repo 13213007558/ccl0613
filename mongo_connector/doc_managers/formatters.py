@@ -77,7 +77,17 @@ class DefaultDocumentFormatter(DocumentFormatter):
                 flags += "u"
             if value.flags & re.VERBOSE:
                 flags += "x"
-            pattern = value.pattern
+            # Escape the characters that make the "/pattern/flags" form
+            # ambiguous to a consumer: the backslash (escape introducer), the
+            # "/" delimiter, and line terminators. With this escaping the
+            # closing delimiter is always the final "/", and the original
+            # pattern can be recovered by reversing these escapes.
+            pattern = (
+                value.pattern.replace("\\", "\\\\")
+                .replace("/", "\\/")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+            )
             # quasi-JavaScript notation (may include non-standard flags)
             return "/%s/%s" % (pattern, flags)
         elif isinstance(value, bson.Binary) or isinstance(value, bytes):
