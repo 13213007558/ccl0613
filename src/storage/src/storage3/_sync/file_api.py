@@ -166,7 +166,7 @@ class SyncBucketActionsMixin:
             options["cache-control"] = f"max-age={cache_control}"
             _data = {"cacheControl": cache_control}
         headers = {
-            **self._client.headers,
+            **self._headers,
             **DEFAULT_FILE_OPTIONS,
             **options,
         }
@@ -523,7 +523,7 @@ class SyncBucketActionsMixin:
         file_opts_headers = file_options.pop("headers", None)
 
         headers = {
-            **self._client.headers,
+            **self._headers,
             **DEFAULT_FILE_OPTIONS,
             **file_options,
         }
