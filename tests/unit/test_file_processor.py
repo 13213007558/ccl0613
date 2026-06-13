@@ -390,3 +390,108 @@ def test_nonexistent_file(default_options):
     """Verify that FileProcessor raises IOError when a file does not exist."""
     with pytest.raises(IOError):
         processor.FileProcessor("foobar.py", default_options)
+
+
+# -- enumerate_noqa_comments tests ------------------------------------------
+
+
+def test_enumerate_noqa_comments_none(default_options):
+    """Verify empty list when there are no noqa comments."""
+    lines = ["x = 1\n", "y = 2\n"]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    assert fp.enumerate_noqa_comments() == []
+
+
+def test_enumerate_noqa_comments_blanket(default_options):
+    """Verify blanket ``# noqa`` is found with correct line and column."""
+    lines = ["x = 1  # noqa\n"]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert len(result) == 1
+    assert result[0].line == 1
+    assert result[0].codes is None
+    assert result[0].column == 6
+
+
+def test_enumerate_noqa_comments_specific_codes(default_options):
+    """Verify specific codes are parsed correctly."""
+    lines = ["x = 1  # noqa: E501, W291\n"]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert len(result) == 1
+    assert result[0].line == 1
+    assert result[0].codes == ["E501", "W291"]
+
+
+def test_enumerate_noqa_comments_multiple_lines(default_options):
+    """Verify multiple noqa comments on different lines are all found."""
+    lines = [
+        "x = 1  # noqa: E501\n",
+        "y = 2\n",
+        "z = 3  # noqa\n",
+    ]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert len(result) == 2
+    assert result[0] == processor.NoqaComment(1, ["E501"], 6)
+    assert result[1] == processor.NoqaComment(3, None, 6)
+
+
+def test_enumerate_noqa_comments_continuation_lines(default_options):
+    """Verify each physical line in a continuation is checked separately."""
+    src = "from foo \\\n    import bar  # noqa: F401\n"
+    lines = src.splitlines(True)
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    # Only line 2 has a noqa comment
+    assert len(result) == 1
+    assert result[0].line == 2
+    assert result[0].codes == ["F401"]
+
+
+def test_enumerate_noqa_comments_multiline_string(default_options):
+    """Verify noqa on a multi-line string assignment line is found."""
+    src = 'x = """\nhello\n"""  # noqa: W291\n'
+    lines = src.splitlines(True)
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert len(result) == 1
+    assert result[0].line == 3
+    assert result[0].codes == ["W291"]
+
+
+def test_enumerate_noqa_comments_disable_noqa_does_not_affect(
+    default_options,
+):
+    """Verify ``--disable-noqa`` does not suppress enumeration."""
+    lines = ["x = 1  # noqa\n"]
+    default_options.disable_noqa = True
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert len(result) == 1
+
+
+def test_enumerate_noqa_comments_file_level_noqa_not_matched(
+    default_options,
+):
+    """Verify file-level ``# flake8: noqa`` is NOT in the enumeration."""
+    lines = ["# flake8: noqa\n", "x = 1\n"]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    assert fp.enumerate_noqa_comments() == []
+
+
+def test_enumerate_noqa_comments_case_insensitive(default_options):
+    """Verify noqa matching is case-insensitive."""
+    lines = ["x = 1  # NOQA: E501\n"]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert len(result) == 1
+    assert result[0].codes == ["E501"]
+
+
+def test_enumerate_noqa_comments_prefix_code(default_options):
+    """Verify prefix codes (e.g. E5) are preserved as-is."""
+    lines = ["x = 1  # noqa: E5\n"]
+    fp = processor.FileProcessor("-", default_options, lines=lines)
+    result = fp.enumerate_noqa_comments()
+    assert result[0].codes == ["E5"]

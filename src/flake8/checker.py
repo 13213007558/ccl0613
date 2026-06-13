@@ -159,6 +159,16 @@ class Manager:
 
     def _handle_results(self, filename: str, results: Results) -> int:
         style_guide = self.style_guide
+
+        # Prepare per-file noqa tracking (if --warn-unused-noqa is enabled).
+        fp: processor.FileProcessor | None = None
+        if getattr(self.options, "warn_unused_noqa", False):
+            try:
+                fp = processor.FileProcessor(filename, self.options)
+            except (OSError, tokenize.TokenError, SyntaxError):
+                fp = None
+        style_guide.begin_file_for_noqa_tracking(filename, fp)
+
         reported_results_count = 0
         for error_code, line_number, column, text, physical_line in results:
             reported_results_count += style_guide.handle_error(
@@ -169,6 +179,10 @@ class Manager:
                 text=text,
                 physical_line=physical_line,
             )
+
+        # Report any unused ``# noqa`` comments for this file.
+        reported_results_count += style_guide.report_unused_noqas(filename)
+
         return reported_results_count
 
     def report(self) -> tuple[int, int]:

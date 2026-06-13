@@ -394,3 +394,170 @@ def test_format_option_help(capsys):
     out, err = capsys.readouterr()
     assert "(default, pylint, quiet-filename, quiet-nothing)" in out
     assert err == ""
+
+
+# -- --warn-unused-noqa integration tests -----------------------------------
+
+
+def test_warn_unused_noqa_default_off(tmpdir, capsys):
+    """By default, unused noqa comments are not reported."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa: E501\n")
+        assert cli.main(["t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_unused_specific(tmpdir, capsys):
+    """An unused specific noqa code is reported as NQA100."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa: E501\n")
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert "NQA100" in out
+    assert "unused '# noqa: E501'" in out
+
+
+def test_warn_unused_noqa_unused_blanket(tmpdir, capsys):
+    """An unused blanket noqa is reported as NQA100."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa\n")
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert "NQA100" in out
+    assert "unused '# noqa' comment" in out
+
+
+def test_warn_unused_noqa_used_specific(tmpdir, capsys):
+    """A noqa that suppresses a real error is not reported."""
+    # E711 will fire: comparison to None should be 'if cond is None:'
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = (1 == None)  # noqa: E711\n")
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_used_blanket(tmpdir, capsys):
+    """A blanket noqa that suppresses a real error is not reported."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = (1 == None)  # noqa\n")
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_partial_use(tmpdir, capsys):
+    """Only the unused codes are reported when some codes are used."""
+    # E711 fires, E501 does not.
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = (1 == None)  # noqa: E711, E501\n")
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert "NQA100" in out
+    assert "E501" in out
+    assert "E711" not in out  # E711 is used, should not appear in message
+
+
+def test_warn_unused_noqa_prefix_match(tmpdir, capsys):
+    """A prefix code (e.g. E5) that suppresses E501 is considered used."""
+    # E711 fires and matches prefix E7; E501 does not fire so E5 is unused.
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = (1 == None)  # noqa: E7, E5\n")
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert "E5" in out
+    assert "E7" not in out
+
+
+def test_warn_unused_noqa_continuation(tmpdir, capsys):
+    """noqa on a continuation line that suppresses an error is used."""
+    src = "from os \\\n    import path  # noqa: F401\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(src)
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_continuation_unused(tmpdir, capsys):
+    """noqa on a continuation line with no suppressed errors is unused."""
+    src = "x = 1 \\\n    + 2  # noqa: F401\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(src)
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert "NQA100" in out
+
+
+def test_warn_unused_noqa_multiline_string(tmpdir, capsys):
+    """noqa on the closing line of a multiline string is tracked."""
+    src = 'x = """\n    trailing: \\n\n"""  # noqa: W291\n'
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(src)
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_with_disable_noqa(tmpdir, capsys):
+    """--disable-noqa disables unused-noqa reporting too."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa: E501\n")
+        assert cli.main(["--warn-unused-noqa", "--disable-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_file_level_noqa(tmpdir, capsys):
+    """File-level ``# flake8: noqa`` skips the file; no NQA100."""
+    src = "# flake8: noqa\nx = (1 == None)  # noqa: E711\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(src)
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_select_nqa100(tmpdir, capsys):
+    """NQA100 can be selected explicitly."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa: E501\n")
+        assert cli.main(["--select=NQA100", "--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert "NQA100" in out
+
+
+def test_warn_unused_noqa_ignore_nqa100(tmpdir, capsys):
+    """NQA100 can be ignored explicitly."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("x = 1  # noqa: E501\n")
+        assert cli.main(["--ignore=NQA100", "--warn-unused-noqa", "t.py"]) == 0
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+
+def test_warn_unused_noqa_multiple_unused(tmpdir, capsys):
+    """Multiple unused noqa comments produce multiple NQA100 lines."""
+    src = "x = 1  # noqa: E501\ny = 2  # noqa: W291\n"
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write(src)
+        assert cli.main(["--warn-unused-noqa", "t.py"]) == 1
+    out, err = capsys.readouterr()
+    assert out.count("NQA100") == 2
+
+
+def test_warn_unused_noqa_from_config(tmpdir, capsys):
+    """--warn-unused-noqa can be set via config file."""
+    config = tmpdir / "tox.ini"
+    config.write_text(
+        "[flake8]\nwarn-unused-noqa = true\n",
+    )
+    py_file = tmpdir / "t.py"
+    py_file.write_text("x = 1  # noqa: E501\n")
+
+    with tmpdir.as_cwd():
+        assert cli.main(["--config", str(config), "t.py"]) == 1
+
+    out, err = capsys.readouterr()
+    assert "NQA100" in out

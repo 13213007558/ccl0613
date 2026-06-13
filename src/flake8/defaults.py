@@ -42,4 +42,6 @@ NOQA_INLINE_REGEXP = re.compile(
 
 NOQA_FILE = re.compile(r"\s*# flake8[:=]\s*noqa", re.I)
 
+UNUSED_NOQA_CODE = "NQA100"
+
 VALID_CODE_PREFIX = re.compile("^[A-Z]{1,3}[0-9]{0,3}$", re.ASCII)

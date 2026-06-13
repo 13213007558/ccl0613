@@ -8,6 +8,7 @@ import logging
 import tokenize
 from collections.abc import Generator
 from typing import Any
+from typing import NamedTuple
 
 from flake8 import defaults
 from flake8 import utils
@@ -26,6 +27,14 @@ SKIP_TOKENS = frozenset(
 
 _LogicalMapping = list[tuple[int, tuple[int, int]]]
 _Logical = tuple[list[str], list[str], _LogicalMapping]
+
+
+class NoqaComment(NamedTuple):
+    """Represents a single ``# noqa`` comment found in a file."""
+
+    line: int
+    codes: list[str] | None
+    column: int
 
 
 class FileProcessor:
@@ -318,6 +327,32 @@ class FileProcessor:
         # files on Line 1. In those cases, we shouldn't bother trying to
         # retrieve a physical line (since none exist).
         return self._noqa_line_mapping.get(line_number)
+
+    def enumerate_noqa_comments(self) -> list[NoqaComment]:
+        """Find all ``# noqa`` comments in the file.
+
+        Each physical line is checked independently so that multiple
+        ``# noqa`` comments within the same logical-line group are
+        reported separately.
+
+        :returns:
+            A list of :class:`NoqaComment` instances, one per ``# noqa``
+            comment found.  ``codes`` is ``None`` for blanket ``# noqa``
+            comments and a list of code strings for specific ones.
+        """
+        result: list[NoqaComment] = []
+        for i, line in enumerate(self.lines, start=1):
+            match = defaults.NOQA_INLINE_REGEXP.search(line)
+            if match is not None:
+                codes_str = match.group("codes")
+                if codes_str is not None:
+                    codes: list[str] | None = (
+                        utils.parse_comma_separated_list(codes_str)
+                    )
+                else:
+                    codes = None
+                result.append(NoqaComment(i, codes, match.start()))
+        return result
 
     def next_line(self) -> str:
         """Get the next line from the list."""

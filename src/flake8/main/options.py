@@ -327,6 +327,15 @@ def register_default_options(option_manager: OptionManager) -> None:
         'lines with "# noqa" at the end.',
     )
 
+    add_option(
+        "--warn-unused-noqa",
+        default=False,
+        parse_from_config=True,
+        action="store_true",
+        help='Report an error for any "# noqa" comment that did not '
+        "suppress any errors (NQA100).",
+    )
+
     # TODO(sigmavirus24): Decide what to do about --show-pep8
 
     add_option(

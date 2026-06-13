@@ -6,14 +6,17 @@ import contextlib
 import copy
 import enum
 import functools
+import linecache
 import logging
 from collections.abc import Generator
 from collections.abc import Sequence
 
 from flake8 import defaults
+from flake8 import processor
 from flake8 import statistics
 from flake8 import utils
 from flake8.formatting import base as base_formatter
+from flake8.violation import _find_noqa
 from flake8.violation import Violation
 
 __all__ = ("StyleGuide",)
@@ -227,6 +230,14 @@ class StyleGuideManager:
 
         self.style_guide_for = functools.cache(self._style_guide_for)
 
+        # Unused-noqa tracking state.
+        # Maps physical-line number -> set of codes consumed by noqa on
+        # that line.  An empty set means a blanket ``# noqa`` was used.
+        self._used_noqas: dict[int, set[str]] = {}
+        # The FileProcessor for the file currently being reported, so we
+        # can enumerate noqa comments when reporting unused ones.
+        self._noqa_file_processor: processor.FileProcessor | None = None
+
     def populate_style_guides_with(
         self, options: argparse.Namespace,
     ) -> Generator[StyleGuide]:
@@ -287,9 +298,128 @@ class StyleGuideManager:
             for counting of the number of errors found that were not ignored.
         """
         guide = self.style_guide_for(filename)
-        return guide.handle_error(
+        reported = guide.handle_error(
             code, filename, line_number, column_number, text, physical_line,
         )
+        if reported == 0:
+            self._track_used_noqa(
+                code, filename, line_number, physical_line,
+            )
+        return reported
+
+    # -- Unused-noqa tracking ------------------------------------------------
+
+    def begin_file_for_noqa_tracking(
+        self,
+        filename: str,
+        file_processor: processor.FileProcessor | None,
+    ) -> None:
+        """Reset the per-file noqa tracking state.
+
+        Called by :class:`~flake8.checker.Manager` before processing each
+        file's results so that the tracking state is fresh for each file.
+        """
+        self._used_noqas = {}
+        self._noqa_file_processor = file_processor
+
+    def _track_used_noqa(
+        self,
+        code: str,
+        filename: str,
+        line_number: int,
+        physical_line: str | None,
+    ) -> None:
+        """Record which noqa codes were consumed by a suppressed violation."""
+        if not getattr(self.options, "warn_unused_noqa", False):
+            return
+        if self.options.disable_noqa:
+            return
+
+        if physical_line is None:
+            physical_line = linecache.getline(filename, line_number)
+        if not physical_line:
+            return
+
+        noqa_match = _find_noqa(physical_line)
+        if noqa_match is None:
+            return
+
+        codes_str = noqa_match.group("codes")
+
+        if codes_str is None:
+            # Blanket ``# noqa`` — mark the line as used.
+            self._used_noqas.setdefault(line_number, set())
+        else:
+            codes = utils.parse_comma_separated_list(codes_str)
+            if code in codes or code.startswith(tuple(codes)):
+                if line_number not in self._used_noqas:
+                    self._used_noqas[line_number] = set()
+                if self._used_noqas[line_number] is not None:
+                    self._used_noqas[line_number].add(code)
+
+    def report_unused_noqas(self, filename: str) -> int:
+        """Detect and report unused ``# noqa`` comments for the current file.
+
+        Must be called after all results for *filename* have been passed
+        through :meth:`handle_error`, and while the
+        :meth:`~StyleGuide.processing_file` context is still active.
+
+        :returns:
+            The number of NQA100 violations reported.
+        """
+        if not getattr(self.options, "warn_unused_noqa", False):
+            return 0
+        if self.options.disable_noqa:
+            return 0
+
+        fp = self._noqa_file_processor
+        if fp is None:
+            return 0
+
+        noqa_comments = fp.enumerate_noqa_comments()
+        if not noqa_comments:
+            return 0
+
+        used = self._used_noqas
+        count = 0
+
+        for noqa in noqa_comments:
+            used_codes = used.get(noqa.line)
+
+            if noqa.codes is None:
+                # Blanket ``# noqa``
+                if used_codes is not None:
+                    continue
+                text = "unused '# noqa' comment"
+            else:
+                if used_codes is None:
+                    unused = noqa.codes
+                else:
+                    unused = [
+                        c for c in noqa.codes
+                        if not (
+                            c in used_codes
+                            or any(
+                                uc.startswith(c) for uc in used_codes
+                            )
+                        )
+                    ]
+                if not unused:
+                    continue
+                codes_str = ", ".join(unused)
+                text = (
+                    f"unused '# noqa: {codes_str}' comment"
+                )
+
+            count += self.handle_error(
+                code=defaults.UNUSED_NOQA_CODE,
+                filename=filename,
+                line_number=noqa.line,
+                column_number=noqa.column,
+                text=text,
+            )
+
+        return count
 
 
 class StyleGuide:

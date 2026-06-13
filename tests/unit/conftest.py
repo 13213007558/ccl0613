@@ -15,6 +15,7 @@ def options_from(**kwargs):
     kwargs.setdefault("verbose", 0)
     kwargs.setdefault("stdin_display_name", "stdin")
     kwargs.setdefault("disable_noqa", False)
+    kwargs.setdefault("warn_unused_noqa", False)
     return argparse.Namespace(**kwargs)
 
 

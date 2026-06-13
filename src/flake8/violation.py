@@ -67,3 +67,32 @@ class Violation(NamedTuple):
             "%r is not ignored inline with ``# noqa: %s``", self, codes_str,
         )
         return False
+
+    def matched_noqa_codes(self, disable_noqa: bool) -> list[str] | None:
+        """Return the codes listed in the ``# noqa`` that covers this line.
+
+        This mirrors :meth:`is_inline_ignored` but returns the codes found
+        in the ``# noqa`` comment (if any) instead of a boolean, so that
+        callers can determine *which* codes were consumed.
+
+        :param disable_noqa:
+            Whether or not users have provided ``--disable-noqa``.
+        :returns:
+            ``None`` if there is no ``# noqa`` on this line, or a list of
+            code strings found after the colon (empty list for a blanket
+            ``# noqa``).
+        """
+        if disable_noqa:
+            return None
+
+        physical_line = self.physical_line
+        if physical_line is None:
+            physical_line = linecache.getline(self.filename, self.line_number)
+        noqa_match = _find_noqa(physical_line)
+        if noqa_match is None:
+            return None
+
+        codes_str = noqa_match.group("codes")
+        if codes_str is None:
+            return []
+        return utils.parse_comma_separated_list(codes_str)
