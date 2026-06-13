@@ -16,13 +16,19 @@
 
 """
 
-Connect to an Impala daemon and print the first matching DDL metadata field (eg. 'Location')
-for each table in each database, or only those matching given db / table regexes
+Connect to an Impala daemon and print one or more DDL metadata fields (eg. 'Location',
+'InputFormat', 'SerDe') for each table in each database, or only those matching
+given db / table regexes.
 
-Examples (fields are case sensitive regex and return  N/A without match):
+You may pass --field multiple times and/or use comma-separated values to extract
+several fields in a single scan, avoiding repeated full-table iterations.
+
+Examples (fields are case sensitive regex and return N/A without match):
 
 ./impala_tables_metadata.py --field Location ...
 ./impala_tables_metadata.py --field SerDe ...
+./impala_tables_metadata.py --field Location --field InputFormat --field SerDe ...
+./impala_tables_metadata.py --field Location,InputFormat,SerDe ...
 
 Caveats:
 
@@ -70,7 +76,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.4.0'
+__version__ = '0.5.0'
 
 
 class ImpalaTablesMetadata(HiveTablesMetadata):
