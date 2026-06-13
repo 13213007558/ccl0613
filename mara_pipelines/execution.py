@@ -128,8 +128,14 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
                         if tp.is_alive():
                             # give it a chance to gracefully shutdown
                             tp.terminate()
-                    if statistics_process:
+                    # wait briefly for graceful shutdown, then escalate to SIGKILL
+                    for tp in list(running_task_processes.values()):  # type: TaskProcess
+                        tp.join(timeout=5)
+                        if tp.is_alive():
+                            tp.kill()
+                    if statistics_process and statistics_process.is_alive():
                         statistics_process.kill()
+                        statistics_process.join(timeout=5)
                 except BaseException as e:
                     print(f"Exception during TaskProcess cleanup: {repr(e)}", file=sys.stderr, flush=True)
                 return
@@ -345,6 +351,26 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
 
     atexit.register(ensure_closed_run_on_abort)
 
+    # When the parent process exits (e.g. SIGTERM, normal exit), make sure the
+    # executor child process is terminated so that task processes don't leak.
+    # Registered after the fork so the child does not inherit this handler.
+    parent_pid = os.getpid()
+
+    def ensure_run_process_terminated():
+        if os.getpid() != parent_pid:
+            return
+        try:
+            if run_process.is_alive():
+                run_process.terminate()
+                run_process.join(timeout=10)
+                if run_process.is_alive():
+                    run_process.kill()
+                    run_process.join(timeout=5)
+        except BaseException as e:
+            print(f"Exception during run_process cleanup: {repr(e)}", file=sys.stderr, flush=True)
+
+    atexit.register(ensure_run_process_terminated)
+
     def _notify_all(event):
         try:
             runlogger.handle_event(event)
@@ -370,6 +396,15 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
             # This happens e.g. if the browser window is closed or we reload the page in the middle of a run
             # As we still have open runs, we need to close them as failed.
             run_log.close_open_run_after_error(runlogger.run_id)
+            # Terminate the executor process so task processes are cleaned up via its atexit handler
+            try:
+                run_process.terminate()
+                run_process.join(timeout=10)
+                if run_process.is_alive():
+                    run_process.kill()
+                    run_process.join(timeout=5)
+            except BaseException:
+                pass
             # Catching GeneratorExit needs to end in a return!
             return
         except:
@@ -474,7 +509,7 @@ class TaskProcess:
     def start(self):
         self._process.start()
 
-    def terimate(self):
+    def terminate(self):
         self._process.terminate()
 
     def kill(self):
