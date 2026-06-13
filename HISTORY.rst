@@ -1,6 +1,10 @@
 History
 =======
 
+Unreleased
+----------
+* Treat WebVTT (``.vtt``) as a first-class format: usable as a reference, as ``-i`` input, and as ``-o`` output (output format follows the file extension);
+
 0.4.33 (2026-06-11)
 -------------------
 * Auto-detect input subtitles from the reference's name when ``-i`` is omitted, syncing each to a ``<name>.synced.srt`` (or in place with ``--overwrite-input``);

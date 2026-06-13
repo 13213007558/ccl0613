@@ -62,8 +62,13 @@ reference:
 ffsubsync reference.srt -i unsynchronized.srt -o synchronized.srt
 ~~~
 
-`ffsubsync` uses the file extension to decide whether to perform voice activity
-detection on the audio or to directly extract speech from an srt file.
+`ffsubsync` uses the file extension to decide whether to run voice activity
+detection on a video / audio reference or to read speech directly from a
+subtitle reference. SubRip (`.srt`), SubStation Alpha (`.ass`/`.ssa`), and
+WebVTT (`.vtt`) are all first-class subtitle formats: any of them can be used as
+the reference, as the `-i` input, and as the `-o` output. The output format is
+chosen from the `-o` file extension, so you can convert while syncing — e.g.
+`ffs video.mp4 -i unsynchronized.vtt -o synchronized.srt`.
 
 If you omit `-i`, `ffsubsync` auto-detects input subtitles sitting next to the
 reference that share its name, so you can simply run:
