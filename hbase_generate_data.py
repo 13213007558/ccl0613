@@ -34,6 +34,8 @@ from __future__ import print_function
 
 #import logging
 import os
+import random
+import string
 import sys
 import time
 import traceback
@@ -94,6 +96,7 @@ class HBaseGenerateData(CLI):
         self.value_length = self.default_value_length
         self.skew = False
         self.skew_pc = self.default_skew_pc
+        self.seed = None
         self.drop_table = False
         self.use_existing_table = False
         self.column_family = 'cf1'
@@ -120,6 +123,9 @@ class HBaseGenerateData(CLI):
         self.add_opt('-X', '--use-existing-table', action='store_true',
                      help='Allows sending data to an existing table. ' +
                      'Dangerous but useful to test pre-splitting schemes on test tables')
+        self.add_opt('-S', '--seed', default=None,
+                     help='Random seed for reproducible row key/value generation (default: None). ' +
+                     'When set, the same seed produces identical key/value distributions across runs')
 
     def process_args(self):
         # this resets DEBUG env var
@@ -151,6 +157,12 @@ class HBaseGenerateData(CLI):
         self.skew_pc = int(self.skew_pc)
         self.drop_table = self.get_opt('drop_table')
         self.use_existing_table = self.get_opt('use_existing_table')
+
+        self.seed = self.get_opt('seed')
+        if self.seed is not None:
+            validate_int(self.seed, 'seed', 0, 2**31 - 1)
+            self.seed = int(self.seed)
+            log_option('seed', self.seed)
 
         if self.drop_table and self.table != self.default_table_name:
             die("not allowed to use --drop-table if using a table name other than the default table '{0}'"\
@@ -203,6 +215,12 @@ class HBaseGenerateData(CLI):
         log.info('creating table %s', self.table)
         self.conn.create_table(self.table, {self.column_family: dict(max_versions=1)})
 
+    @staticmethod
+    def _random_alnum(length):
+        """Generate a random alphanumeric string of given length using the seeded random module."""
+        chars = string.ascii_letters + string.digits
+        return ''.join(random.choice(chars) for _ in range(length))
+
     def populate_table(self):
         table = self.table
         key_length = self.key_length
@@ -217,7 +235,11 @@ class HBaseGenerateData(CLI):
         log.info("populating test table '%s' with random data", table)
         if self.use_existing_table:
             self.column_family = sorted(table_conn.families().keys())[0]
-        cf_col = self.column_family + ':col1'
+        cf_col = (self.column_family + ':col1').encode('utf-8')
+        if self.seed is not None:
+            random.seed(self.seed)
+            log.info('using random seed %s for reproducible data generation', self.seed)
+        _random_alnum = self._random_alnum if self.seed is not None else random_alnum
         try:
             skew_prefix = 'A' * key_length
             skew_mod = max(1, 100.0 / self.skew_pc)
@@ -226,10 +248,10 @@ class HBaseGenerateData(CLI):
             start = time.time()
             for _ in range(self.num_rows):
                 if self.skew and int(_ % skew_mod) == 0:
-                    table_conn.put(bytes(skew_prefix + '{number:0{width}d}'.format(width=width, number=_)), \
-                                   {bytes(cf_col): bytes(random_alnum(value_length))})
+                    table_conn.put((skew_prefix + '{number:0{width}d}'.format(width=width, number=_)).encode('utf-8'), \
+                                   {cf_col: _random_alnum(value_length).encode('utf-8')})
                 else:
-                    table_conn.put(bytes(random_alnum(key_length)), {bytes(cf_col): bytes(random_alnum(value_length))})
+                    table_conn.put(_random_alnum(key_length).encode('utf-8'), {cf_col: _random_alnum(value_length).encode('utf-8')})
                 if _ % 100 == 0:
                     print('.', file=sys.stderr, end='')
             print(file=sys.stderr)
