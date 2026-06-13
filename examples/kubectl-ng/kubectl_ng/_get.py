@@ -1,11 +1,13 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, Kr8s Developers (See LICENSE for list)
 # SPDX-License-Identifier: BSD 3-Clause License
 
+import json
 from datetime import datetime
 
 import anyio
 import rich.table
 import typer
+import yaml
 from rich import box
 from rich.console import Console
 from rich.live import Live
@@ -140,6 +142,54 @@ async def get_resources(resources, label_selector, field_selector):
     return data
 
 
+OUTPUT_FORMATS = ("name", "json", "yaml")
+
+
+async def get_objects(resources, resource_names, label_selector, field_selector):
+    """Fetch resources as APIObjects for structured (non-table) output."""
+    objs = []
+    for kind in resources:
+        async for obj in kr8s.asyncio.get(
+            kind,
+            label_selector=label_selector,
+            field_selector=field_selector,
+        ):
+            if not resource_names or obj.name == resource_names[0]:
+                objs.append(obj)
+    return objs
+
+
+def resource_identifier(obj):
+    """Return the ``type[.group]/name`` identifier used by ``-o name``."""
+    group = obj.version.split("/")[0] if "/" in obj.version else ""
+    if group:
+        return f"{obj.singular}.{group}/{obj.name}"
+    return f"{obj.singular}/{obj.name}"
+
+
+def render_output(output, objs, resource_names):
+    """Print fetched objects in the requested structured format."""
+    if output == "name":
+        for obj in objs:
+            print(resource_identifier(obj))
+        return
+    # Match kubectl: a single resource requested by name is printed on its own,
+    # everything else is wrapped in a v1 List.
+    if resource_names and len(objs) == 1:
+        document = objs[0].to_dict()
+    else:
+        document = {
+            "apiVersion": "v1",
+            "kind": "List",
+            "items": [obj.to_dict() for obj in objs],
+            "metadata": {"resourceVersion": ""},
+        }
+    if output == "json":
+        print(json.dumps(document, indent=2))
+    else:
+        print(yaml.dump(document, default_flow_style=False, sort_keys=False), end="")
+
+
 async def get(
     resources: list[str] = typer.Argument(..., help="TYPE[.VERSION][.GROUP]"),
     all_namespaces: bool = typer.Option(
@@ -168,6 +218,13 @@ async def get(
         help="Selector (field query) to filter on, supports '=', '==', and '!='. "
         "(e.g. --field-selector key1=value1,key2=value2). "
         "The server only supports a limited number of field queries per type. ",
+    ),
+    output: str = typer.Option(
+        None,
+        "-o",
+        "--output",
+        help="Output format. One of: (name, json, yaml). "
+        "Defaults to a human-readable table.",
     ),
     show_kind: bool = typer.Option(
         False,
@@ -206,6 +263,11 @@ async def get(
 
     Use "kubectl-ng api-resources" for a complete list of supported resources.
     """
+    if output is not None and output not in OUTPUT_FORMATS:
+        raise typer.BadParameter(
+            f'output format "{output}" not supported, '
+            f"allowed formats are: {', '.join(OUTPUT_FORMATS)}"
+        )
     resource_names = []
     # Support kubectl-ng get pod,svc
     if len(resources) == 1:
@@ -219,11 +281,20 @@ async def get(
         raise typer.BadParameter(
             f"Format '{' '.join(resources)}' not currently supported."
         )
+    if output and watch:
+        raise typer.BadParameter("--watch is not supported with --output")
     kubernetes = await kr8s.asyncio.api()
     if namespace:
         kubernetes.namespace = namespace
     if all_namespaces:
         kubernetes.namespace = kr8s.ALL
+
+    if output:
+        objs = await get_objects(
+            resources, resource_names, label_selector, field_selector
+        )
+        render_output(output, objs, resource_names)
+        return
 
     data = await get_resources(resources, label_selector, field_selector)
 
