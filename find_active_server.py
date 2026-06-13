@@ -93,6 +93,10 @@ override each one.
 Exits with return code 1 and NO_AVAILABLE_SERVER if none of the supplied servers pass the test criteria,
 --quiet mode will return blank output and exit code 1 in that case.
 
+For troubleshooting why no server is available, use --diagnostic to check every host (instead of stopping at
+the first success) and print a per-host result and failure reason to stderr. The stdout output and exit code
+are unchanged, so it remains a drop-in replacement in scripts.
+
 
 See also Advanced HAProxy configurations (part of the Advanced Nagios Plugins Collection) at:
 
@@ -200,6 +204,11 @@ class FindActiveServer(CLI):
                      help='Timeout for each individual server request in seconds ($REQUEST_TIMEOUT, default: 2 secs)')
         self.add_opt('-R', '--random', action='store_true', help='Randomize order of hosts tested ' +
                      '(for use with --num-threads=1)')
+        self.add_opt('--diagnostic', action='store_true',
+                     help='Diagnostic mode: check ALL hosts (no early exit) and print each host\'s ' +
+                     'check result and failure reason to stderr, then still print the first available ' +
+                     'server to stdout and exit with the normal code. Slower than the default, intended ' +
+                     'for troubleshooting why no server is available. Does not change --quiet stdout output.')
 
     def process_options(self):
         self.validate_common_opts()
@@ -270,6 +279,9 @@ class FindActiveServer(CLI):
 
     def run(self):
         self.pool = ThreadPool(processes=self.num_threads)
+        if self.is_option_defined('diagnostic') and self.get_opt('diagnostic'):
+            self.run_diagnostic()
+            return
         if self.protocol in ('http', 'https'):
             for host in self.host_list:
                 (host, port) = self.port_override(host)
@@ -323,6 +335,61 @@ class FindActiveServer(CLI):
             else:
                 code_error('collect_results() found non-tuple / non-string on queue')
 
+    def run_diagnostic(self):
+        results = self.collect_diagnostics()
+        self.print_diagnostics(results)
+        for result in results:
+            if result['ok']:
+                self.finish(result['host'], result['port'])
+        if not self.get_opt('quiet'):
+            print('NO_AVAILABLE_SERVER')
+        sys.exit(1)
+
+    def collect_diagnostics(self):
+        async_results = []
+        for host in self.host_list:
+            (host, port) = self.port_override(host)
+            if self.protocol in ('http', 'https'):
+                async_result = self.pool.apply_async(self.http_result, (host, port, self.url_path))
+                display_port = port
+            elif self.protocol == 'ping':
+                async_result = self.pool.apply_async(self.ping_result, (host, 1, self.request_timeout))
+                display_port = None
+            else:
+                async_result = self.pool.apply_async(self.socket_result, (host, port))
+                display_port = port
+            async_results.append((host, display_port, async_result))
+        results = []
+        for (host, display_port, async_result) in async_results:
+            try:
+                (return_val, reason) = async_result.get()
+                ok = bool(return_val)
+            except Exception as _:  # pylint: disable=broad-except
+                # diagnostic mode must never crash - report the failure reason instead
+                ok = False
+                reason = 'check error: {0}'.format(_)
+            results.append({'host': host, 'port': display_port, 'ok': ok, 'reason': reason})
+        return results
+
+    @staticmethod
+    def diagnostic_label(result):
+        if result['port'] is not None:
+            return '{0}:{1}'.format(result['host'], result['port'])
+        return result['host']
+
+    def print_diagnostics(self, results):
+        width = 0
+        for result in results:
+            width = max(width, len(self.diagnostic_label(result)))
+        print('diagnostics ({0}):'.format(self.protocol or 'socket'), file=sys.stderr)
+        for result in results:
+            status = 'OK' if result['ok'] else 'FAILED'
+            print('  {label:<{width}}  {status:<6}  {reason}'.format(label=self.diagnostic_label(result),
+                                                                     width=width,
+                                                                     status=status,
+                                                                     reason=result['reason']),
+                  file=sys.stderr)
+
     def port_override(self, host):
         port = self.port
         if ':' in host:
@@ -345,15 +412,19 @@ class FindActiveServer(CLI):
 
     @staticmethod
     def check_ping(host, count=None, wait=None):
+        return FindActiveServer.ping_result(host, count, wait)[0]
+
+    @staticmethod
+    def ping_result(host, count=None, wait=None):
         if count is None:
             count = 1
         if wait is None:
             wait = 3
         if not isInt(count):
-            raise UnknownError("passed invalid count '{0}' to check_ping method, must be a valid integer!"\
+            raise UnknownError("passed invalid count '{0}' to ping_result method, must be a valid integer!"\
                                .format(count))
         if not isInt(wait):
-            raise UnknownError("passed invalid wait '{0}' to check_ping method, must be a valid integer!"\
+            raise UnknownError("passed invalid wait '{0}' to ping_result method, must be a valid integer!"\
                                .format(wait))
         log.info("pinging host '%s' (count=%s, wait=%s)", host, count, wait)
         count_switch = '-c'
@@ -378,14 +449,18 @@ class FindActiveServer(CLI):
             log.debug('exitcode: %s', exitcode)
             if exitcode == 0:
                 log.info("host '%s' responded to ping", host)
-                return host
+                return host, 'responded to ping'
+            return None, 'no response to ping (ping exit code {0})'.format(exitcode)
         except subprocess.CalledProcessError as _:
             log.warn('ping failed: %s', _.output)
+            return None, 'ping failed: {0}'.format(_.output)
         except OSError as _:
             die('error calling ping: {0}'.format(_))
-        return None
 
     def check_socket(self, host, port):
+        return self.socket_result(host, port)[0]
+
+    def socket_result(self, host, port):
         log.info("checking host '%s' port '%s' socket", host, port)
         try:
             #log.debug('creating socket')
@@ -395,11 +470,14 @@ class FindActiveServer(CLI):
             socket.create_connection((host, int(port)), self.request_timeout)
             #sock.close()
             log.info("socket connected to host '%s' port '%s'", host, port)
-            return (host, port)
-        except IOError:
-            return None
+            return (host, port), 'socket connected'
+        except IOError as _:
+            return None, 'socket error: {0}'.format(_)
 
     def check_http(self, host, port, url_path=''):
+        return self.http_result(host, port, url_path)[0]
+
+    def http_result(self, host, port, url_path=''):
         if not isStr(url_path):
             url_path = ''
         url = '{protocol}://{host}:{port}/{url_path}'.format(protocol=self.protocol,
@@ -412,15 +490,15 @@ class FindActiveServer(CLI):
             req = requests.get(url, timeout=self.request_timeout)
         except requests.exceptions.RequestException as _:
             log.info('%s - returned exception: %s', url, _)
-            return False
+            return False, 'request error: {0}'.format(_)
         except IOError as _:
             log.info('%s - returned IOError: %s', url, _)
-            return False
+            return False, 'IO error: {0}'.format(_)
         log.debug("%s - response: %s %s", url, req.status_code, req.reason)
         log.debug("%s - content:\n%s\n%s\n%s", url, '='*80, req.content.strip(), '='*80)
         if req.status_code != 200:
             log.info('%s - status code %s != 200', url, req.status_code)
-            return None
+            return None, 'HTTP {0} {1}'.format(req.status_code, req.reason)
         if self.regex:
             log.info('%s - checking regex against content', url)
             # if this ends up not being processed properly and remains a string instead
@@ -431,9 +509,9 @@ class FindActiveServer(CLI):
                 log.info('%s - regex matched http output', url)
             else:
                 log.info('%s - regex did not match http output', url)
-                return None
+                return None, 'regex did not match content'
         log.info("%s - passed all checks", url)
-        return (host, port)
+        return (host, port), 'OK'
 
 
 if __name__ == '__main__':
