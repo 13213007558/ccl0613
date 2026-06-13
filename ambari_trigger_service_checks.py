@@ -77,6 +77,7 @@ class AmbariTriggerServiceChecks(CLI):
         self.protocol = 'http'
         self.url_base = None
         self.watch = False
+        self.dry_run = False
         self.verbose_default = 2
         self.timeout_default = 7200
 
@@ -91,6 +92,9 @@ class AmbariTriggerServiceChecks(CLI):
                      help='Wait for checks to complete before returning, ' +
                      'prints status of the service check in progress once per second until completion')
         self.add_opt('--cancel', action='store_true', help='Cancel all pending service check operations')
+        self.add_opt('--dry-run', action='store_true',
+                     help='Dry run / preview mode: discover the cluster and services and validate ' +
+                     'arguments, but do NOT submit any service check trigger or cancel requests to Ambari')
         self.add_opt('-S', '--ssl', action='store_true', help='use SSL when connecting to Ambari')
         self.add_opt('-L', '--list-clusters', action='store_true',
                      help='List clusters managed by Ambari and exit')
@@ -106,6 +110,7 @@ class AmbariTriggerServiceChecks(CLI):
         self.password = self.get_opt('password')
         self.cluster = self.get_opt('cluster')
         self.watch = self.get_opt('wait')
+        self.dry_run = self.get_opt('dry_run')
         if self.get_opt('ssl'):
             self.protocol = 'https'
         # must evaluate this late to pick up https protocol, not in __init__
@@ -113,6 +118,8 @@ class AmbariTriggerServiceChecks(CLI):
                                                                    port=self.port,
                                                                    protocol=self.protocol)
     def run(self):
+        if self.dry_run:
+            log.info('DRY RUN mode - no trigger or cancel requests will be submitted to Ambari')
         validate_host(self.host)
         validate_port(self.port)
         validate_user(self.user)
@@ -268,9 +275,12 @@ class AmbariTriggerServiceChecks(CLI):
                 _ = json.loads(content)
                 request_context = _['Requests']['request_context']
                 if 'Service Check' in request_context:
-                    log.info('cancelling request_id %s (%s)', request_id, request_context)
-                    self.put('/clusters/{cluster}/requests/{request_id}'
-                             .format(cluster=self.cluster, request_id=request_id), data=cancel_payload)
+                    if self.dry_run:
+                        log.info('[DRY RUN] would cancel request_id %s (%s)', request_id, request_context)
+                    else:
+                        log.info('cancelling request_id %s (%s)', request_id, request_context)
+                        self.put('/clusters/{cluster}/requests/{request_id}'
+                                 .format(cluster=self.cluster, request_id=request_id), data=cancel_payload)
             except (KeyError, ValueError) as _:
                 die('failed to parse response for request_id {0}. '.format(request_id) + support_msg_api())
 
@@ -280,6 +290,14 @@ class AmbariTriggerServiceChecks(CLI):
             code_error('non-list passed to request_service_checks')
         url_suffix = '/clusters/{cluster}/request_schedules'.format(cluster=self.cluster)
         payload = self.gen_payload(services)
+        if self.dry_run:
+            log.info('[DRY RUN] not submitting - the following service checks would be triggered: ' +
+                     ', '.join(services))
+            if self.verbose > 0:
+                print('Services that would be checked:\n')
+            print('\n'.join(services))
+            log.debug('[DRY RUN] payload that would be POSTed:\n%s', payload)
+            return
         log.info('sending batch schedule check request for services: ' + ', '.join(services))
         content = self.post(url_suffix=url_suffix, data=payload)
         try:
