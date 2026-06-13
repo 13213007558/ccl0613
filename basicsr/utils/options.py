@@ -1,6 +1,7 @@
 import argparse
 import os
 import random
+import sys
 import torch
 import yaml
 from collections import OrderedDict
@@ -96,6 +97,36 @@ def _postprocess_yml_value(value):
     return value
 
 
+def load_custom_modules(custom_imports):
+    """Dynamically import custom modules so that their ``@REGISTRY.register()``
+    decorators fire, making the components discoverable by name in YAML configs.
+
+    Each entry in *custom_imports* can be either:
+
+    * A Python dotted module path, e.g. ``my_package.my_dataset``  -- imported
+      via :func:`importlib.import_module`.
+    * A filesystem path ending with ``.py``, e.g. ``./ext/my_arch.py`` -- loaded
+      via :func:`importlib.util.spec_from_file_location` (resolved relative to
+      the current working directory).
+
+    Args:
+        custom_imports (list[str]): Module specifiers to import.
+    """
+    import importlib
+    import importlib.util
+
+    for mod in custom_imports:
+        if mod.endswith('.py'):
+            mod_path = osp.abspath(mod)
+            mod_name = osp.splitext(osp.basename(mod_path))[0]
+            spec = importlib.util.spec_from_file_location(mod_name, mod_path)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[mod_name] = module
+            spec.loader.exec_module(module)
+        else:
+            importlib.import_module(mod)
+
+
 def parse_options(root_path, is_train=True):
     parser = argparse.ArgumentParser()
     parser.add_argument('-opt', type=str, required=True, help='Path to option YAML file.')
@@ -109,6 +140,10 @@ def parse_options(root_path, is_train=True):
 
     # parse yml to dict
     opt = yaml_load(args.opt)
+
+    # load custom modules so that @REGISTRY.register() decorators fire
+    if opt.get('custom_imports') is not None:
+        load_custom_modules(opt['custom_imports'])
 
     # distributed settings
     if args.launcher == 'none':
