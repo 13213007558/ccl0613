@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -69,6 +70,7 @@ class ValidationConfig:
     matrix_max_combinations: int = 100
     kind_validator: object | None = None
     quiet_success: bool = False
+    report: str | None = None
 
 
 def list_templates(module_instance, raw: bool = False) -> list:
