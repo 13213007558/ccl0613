@@ -1,0 +1,299 @@
+#!/usr/bin/env python
+
+"""
+Dry-run preflight check for system/bootstrap.yml.
+
+Replicates the bootstrap decision logic (values-seed.yaml vs values.yaml,
+ArgoCD repo URL) without applying anything to the cluster.
+
+Usage:
+    ./scripts/preflight              # live mode: query cluster for Gitea pod
+    ./scripts/preflight --assume first-install   # force first-install path
+    ./scripts/preflight --assume re-run          # force re-run (Gitea present) path
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+import yaml
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
+
+# ---------------------------------------------------------------------------
+# Paths (resolved relative to this script, matching Makefile KUBECONFIG logic)
+# ---------------------------------------------------------------------------
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+SYSTEM_DIR = REPO_ROOT / "system"
+ARGOCD_CHART_DIR = SYSTEM_DIR / "argocd"
+VALUES_SEED = ARGOCD_CHART_DIR / "values-seed.yaml"
+VALUES_PROD = ARGOCD_CHART_DIR / "values.yaml"
+BOOTSTRAP_PLAYBOOK = SYSTEM_DIR / "bootstrap.yml"
+
+GITEA_LABEL_SELECTOR = "app.kubernetes.io/instance=gitea"
+GITEA_FIELD_SELECTOR = "status.phase=Running"
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Preview bootstrap decisions without applying anything."
+    )
+    parser.add_argument(
+        "--assume",
+        choices=["first-install", "re-run"],
+        default=None,
+        help="Skip cluster query and assume the given scenario.",
+    )
+    return parser.parse_args()
+
+
+def load_values(path: Path) -> dict:
+    """Load and return a YAML values file, or exit on failure."""
+    if not path.is_file():
+        return {}
+    with open(path) as f:
+        return yaml.safe_load(f) or {}
+
+
+def extract_repo_url(values: dict) -> str | None:
+    """Walk into argocd-apps applicationsets root generators to find repoURL."""
+    try:
+        generators = values["argocd-apps"]["applicationsets"]["root"]["generators"]
+        for gen in generators:
+            if "git" in gen:
+                return gen["git"]["repoURL"]
+    except (KeyError, TypeError):
+        pass
+    return None
+
+
+def extract_revision(values: dict) -> str | None:
+    try:
+        generators = values["argocd-apps"]["applicationsets"]["root"]["generators"]
+        for gen in generators:
+            if "git" in gen:
+                return gen["git"]["revision"]
+    except (KeyError, TypeError):
+        pass
+    return None
+
+
+def extract_directories(values: dict) -> list[str]:
+    try:
+        generators = values["argocd-apps"]["applicationsets"]["root"]["generators"]
+        for gen in generators:
+            if "git" in gen:
+                return [d["path"] for d in gen["git"]["directories"]]
+    except (KeyError, TypeError):
+        pass
+    return []
+
+
+def extract_domain(values: dict) -> str | None:
+    try:
+        return values["argo-cd"]["global"]["domain"]
+    except (KeyError, TypeError):
+        return None
+
+
+def has_metrics_enabled(values: dict) -> bool | None:
+    try:
+        return values["argo-cd"]["server"]["metrics"]["enabled"]
+    except (KeyError, TypeError):
+        return None
+
+
+def check_gitea_running() -> bool:
+    """
+    Query the cluster for a running Gitea pod.
+    Mirrors the Ansible task in system/bootstrap.yml:
+        kubernetes.core.k8s_info:
+          kind: Pod
+          label_selectors: [app.kubernetes.io/instance=gitea]
+          field_selectors: [status.phase=Running]
+    """
+    try:
+        from kubernetes import client, config
+    except ImportError:
+        print(
+            "kubernetes package not installed. "
+            "Use --assume first-install|re-run to skip cluster check.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    try:
+        config.load_kube_config()
+    except Exception:
+        print(
+            "Cannot load kubeconfig. "
+            "Use --assume first-install|re-run to skip cluster check.",
+            file=sys.stderr,
+        )
+        sys.exit(2)
+
+    pods = client.CoreV1Api().list_pod_for_all_namespaces(
+        label_selector=GITEA_LABEL_SELECTOR,
+        field_selector=GITEA_FIELD_SELECTOR,
+    )
+    return len(pods.items) > 0
+
+
+def run_validations(chosen_path: Path, other_path: Path) -> list[tuple[str, str, str]]:
+    """
+    Return a list of (check_name, status, detail) tuples.
+    Status is one of: OK, WARN, FAIL.
+    """
+    checks: list[tuple[str, str, str]] = []
+
+    # 1. Bootstrap playbook exists
+    if BOOTSTRAP_PLAYBOOK.is_file():
+        checks.append(("bootstrap.yml exists", "OK", str(BOOTSTRAP_PLAYBOOK.relative_to(REPO_ROOT))))
+    else:
+        checks.append(("bootstrap.yml exists", "FAIL", f"not found at {BOOTSTRAP_PLAYBOOK}"))
+
+    # 2. ArgoCD chart directory exists
+    if ARGOCD_CHART_DIR.is_dir():
+        checks.append(("argocd chart dir", "OK", str(ARGOCD_CHART_DIR.relative_to(REPO_ROOT))))
+    else:
+        checks.append(("argocd chart dir", "FAIL", f"not found at {ARGOCD_CHART_DIR}"))
+
+    # 3. Chart.yaml present
+    chart_yaml = ARGOCD_CHART_DIR / "Chart.yaml"
+    if chart_yaml.is_file():
+        checks.append(("Chart.yaml", "OK", str(chart_yaml.relative_to(REPO_ROOT))))
+    else:
+        checks.append(("Chart.yaml", "WARN", "missing — helm_template will fail"))
+
+    # 4. Chosen values file exists and is valid YAML
+    if chosen_path.is_file():
+        try:
+            load_values(chosen_path)
+            checks.append(("chosen values file", "OK", str(chosen_path.relative_to(REPO_ROOT))))
+        except yaml.YAMLError as e:
+            checks.append(("chosen values file", "FAIL", f"YAML parse error: {e}"))
+    else:
+        checks.append(("chosen values file", "FAIL", f"not found at {chosen_path}"))
+
+    # 5. Other values file also exists (for future runs)
+    if other_path.is_file():
+        checks.append(("other values file", "OK", str(other_path.relative_to(REPO_ROOT))))
+    else:
+        checks.append(("other values file", "WARN", f"not found at {other_path}"))
+
+    # 6. repoURL is set in chosen values
+    values = load_values(chosen_path)
+    repo_url = extract_repo_url(values)
+    if repo_url:
+        checks.append(("repoURL defined", "OK", repo_url))
+    else:
+        checks.append(("repoURL defined", "FAIL", "no repoURL found in generators"))
+
+    return checks
+
+
+def main() -> None:
+    args = parse_args()
+    console = Console()
+
+    # ── Step 1: Determine scenario ──────────────────────────────────────
+    if args.assume:
+        is_first_install = args.assume == "first-install"
+        source_label = f"--assume {args.assume}"
+    else:
+        console.print("[dim]Querying cluster for Gitea pods...[/dim]")
+        gitea_running = check_gitea_running()
+        is_first_install = not gitea_running
+        source_label = "live cluster query"
+
+    chosen_file = VALUES_SEED if is_first_install else VALUES_PROD
+    other_file = VALUES_PROD if is_first_install else VALUES_SEED
+
+    # ── Step 2: Load and parse values ───────────────────────────────────
+    values = load_values(chosen_file)
+    repo_url = extract_repo_url(values) or "(not set)"
+    revision = extract_revision(values) or "(not set)"
+    directories = extract_directories(values)
+    domain = extract_domain(values)
+    metrics = has_metrics_enabled(values)
+
+    # ── Step 3: Print summary ───────────────────────────────────────────
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Bootstrap Preflight[/bold]\n"
+            f"Source: {source_label}",
+            style="blue",
+        )
+    )
+    console.print()
+
+    # Decision table
+    table = Table(title="Bootstrap Decision", show_header=True, header_style="bold")
+    table.add_column("Item", style="cyan")
+    table.add_column("Value", style="green")
+
+    table.add_row("Scenario", "first install (seed)" if is_first_install else "re-run (Gitea present)")
+    table.add_row("Gitea detected", "no" if is_first_install else "yes")
+    table.add_row("Values file", str(chosen_file.relative_to(REPO_ROOT)))
+    table.add_row("ArgoCD repoURL", repo_url)
+    table.add_row("Revision", revision)
+    table.add_row("Sync paths", ", ".join(directories) if directories else "(none)")
+    if domain:
+        table.add_row("ArgoCD domain", domain)
+    if metrics is not None:
+        table.add_row("Metrics enabled", str(metrics))
+
+    console.print(table)
+    console.print()
+
+    # Explain the logic
+    console.print(Panel(
+        "[bold]How the decision is made[/bold]\n\n"
+        "bootstrap.yml checks for pods matching:\n"
+        f"  label: {GITEA_LABEL_SELECTOR}\n"
+        f"  field: {GITEA_FIELD_SELECTOR}\n\n"
+        "If [bold]none[/bold] are found  →  values-seed.yaml  →  ArgoCD syncs from GitHub\n"
+        "If [bold]any[/bold] are found   →  values.yaml      →  ArgoCD syncs from in-cluster Gitea",
+        title="Logic",
+        style="dim",
+    ))
+    console.print()
+
+    # ── Step 4: Validations ─────────────────────────────────────────────
+    checks = run_validations(chosen_file, other_file)
+
+    vtable = Table(title="Validations", show_header=True, header_style="bold")
+    vtable.add_column("Check", style="cyan")
+    vtable.add_column("Status")
+    vtable.add_column("Detail")
+
+    for name, status, detail in checks:
+        if status == "OK":
+            badge = "[green]OK[/green]"
+        elif status == "WARN":
+            badge = "[yellow]WARN[/yellow]"
+        else:
+            badge = "[red]FAIL[/red]"
+        vtable.add_row(name, badge, detail)
+
+    console.print(vtable)
+    console.print()
+
+    # ── Step 5: Exit code based on validation results ───────────────────
+    failures = [c for c in checks if c[1] == "FAIL"]
+    if failures:
+        console.print(f"[red bold]{len(failures)} check(s) failed.[/red bold] Fix the issues above before running bootstrap.")
+        sys.exit(1)
+
+    warnings = [c for c in checks if c[1] == "WARN"]
+    if warnings:
+        console.print(f"[yellow]{len(warnings)} warning(s).[/yellow] Bootstrap may still succeed but review the items above.")
+
+    console.print("[green bold]Preflight passed.[/green bold] Safe to run [bold]make -C system[/bold] (or [bold]ansible-playbook bootstrap.yml[/bold]).")
+
+
+if __name__ == "__main__":
+    main()

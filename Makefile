@@ -11,6 +11,9 @@ configure:
 	./scripts/configure
 	git status
 
+preflight:
+	@./scripts/preflight
+
 metal:
 	make -C metal
 
