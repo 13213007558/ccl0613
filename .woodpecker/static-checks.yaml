@@ -2,6 +2,18 @@ when:
   branch: ${CI_REPO_DEFAULT_BRANCH}
 
 steps:
+  tool-drift:
+    image: nixery.dev/shell/python3
+    commands:
+      - python3 scripts/check-tool-drift check
+    when:
+      - event: pull_request
+        path:
+          include:
+            - 'flake.*'
+            - 'test/tools_test.go'
+            - 'scripts/check-tool-drift'
+    depends_on: []
   # TODO DRY with nix develop and custom entrypoint https://github.com/woodpecker-ci/woodpecker/pull/2985,
   # but first we need a Nix cache. See the nix-cache branch for the WIP.
   tools-versions:

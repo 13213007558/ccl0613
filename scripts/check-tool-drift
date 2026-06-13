@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""Detect drift between flake.nix, tool-version tests, and Woodpecker CI.
+
+Reads three sources of truth and reports mismatches:
+  1. flake.nix          – packages in the devShell
+  2. test/tools_test.go – tools with version-constraint tests
+  3. .woodpecker/static-checks.yaml – CI pipeline that runs the tests
+
+Subcommands:
+  check     (default) Report drift between the three sources.
+  generate  Print Go test stubs for tools missing version tests.
+
+Exit codes:
+  0  all sources are consistent (check) / stubs generated (generate)
+  1  drift detected (details printed to stdout/stderr)
+  2  missing input files
+
+Usage:
+  scripts/check-tool-drift                           # check, auto-detect root
+  scripts/check-tool-drift check --strict            # fail on warnings too
+  scripts/check-tool-drift generate                  # print Go stubs to stdout
+  scripts/check-tool-drift generate >> test/tools_test.go  # append stubs
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Known nix-package-name → binary-name mapping.
+# Most nix packages expose a binary with the same name; only exceptions
+# need to be listed here.
+# ---------------------------------------------------------------------------
+NIX_TO_BINARY: dict[str, str] = {
+    "kubernetes-helm": "helm",
+    "opentofu": "tofu",
+    "openssh_gssapi": "ssh",
+    "libisoburn": "xorriso",
+}
+
+# Packages that are infrastructure / libraries, not CLI tools worth
+# version-testing.  These are intentionally excluded from the
+# "missing test" warning.
+NON_TOOL_PACKAGES: set[str] = {
+    "diffutils",
+    "glibcLocales",
+    "iproute2",
+    "wireguard-tools",
+    "python3",  # wrapper for python3.withPackages
+}
+
+# Binary names that come from nix packages but are tested under a
+# different name (inverse helper for the report).
+_BINARY_TO_NIX: dict[str, str] = {v: k for k, v in NIX_TO_BINARY.items()}
+
+
+# ---------------------------------------------------------------------------
+# Parsers
+# ---------------------------------------------------------------------------
+
+@dataclass
+class FlakeInfo:
+    """Packages extracted from flake.nix."""
+    nix_packages: list[str] = field(default_factory=list)
+    python_packages: list[str] = field(default_factory=list)
+    nixpkgs_channel: str = ""
+
+
+def parse_flake(path: Path) -> FlakeInfo:
+    """Extract package names from flake.nix."""
+    text = path.read_text()
+    info = FlakeInfo()
+
+    # nixpkgs channel
+    m = re.search(r'nixpkgs\.url\s*=\s*"([^"]+)"', text)
+    if m:
+        info.nixpkgs_channel = m.group(1)
+
+    # Find the devShell packages block:  packages = [ ... ];
+    # We look for lines between `packages = [` and the matching `];`
+    # that contain bare identifiers (nix attr names).
+    in_packages = False
+    in_python = False
+    paren_depth = 0
+    for line in text.splitlines():
+        stripped = line.strip()
+
+        if "packages = [" in stripped and not in_python:
+            in_packages = True
+            paren_depth = stripped.count("[") - stripped.count("]")
+            continue
+
+        if in_packages:
+            paren_depth += stripped.count("[") + stripped.count("(")
+            paren_depth -= stripped.count("]") + stripped.count(")")
+
+            # Detect python3.withPackages sub-block
+            if "python3.withPackages" in stripped:
+                in_python = True
+                continue
+
+            if in_python:
+                # Collect python package names (bare identifiers inside the list)
+                if stripped == "])" or stripped == "]))":
+                    in_python = False
+                    continue
+                py_m = re.match(r"^(\w[\w-]*)\s*$", stripped)
+                if py_m and not stripped.startswith("#"):
+                    info.python_packages.append(py_m.group(1))
+                continue
+
+            # End of packages block
+            if paren_depth <= 0:
+                in_packages = False
+                continue
+
+            # Skip comments, parentheses-only lines, empty lines
+            if not stripped or stripped.startswith("#") or stripped.startswith("("):
+                continue
+
+            # Strip inline comments
+            pkg_name = re.split(r"\s*#", stripped)[0].strip()
+            # Validate it looks like a nix attribute name
+            if re.match(r"^[\w][\w-]*$", pkg_name):
+                info.nix_packages.append(pkg_name)
+
+    return info
+
+
+@dataclass
+class ToolTest:
+    """A single tool entry from tools_test.go."""
+    binary: str
+    version_arg: str
+    constraint: str
+
+
+def parse_tools_test(path: Path) -> list[ToolTest]:
+    """Extract tool version tests from tools_test.go."""
+    text = path.read_text()
+    tests: list[ToolTest] = []
+
+    # Match struct literal entries like:
+    #   {"ansible", "--version", ">= 2.12.6, < 3.0.0"},
+    pattern = re.compile(
+        r'\{\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}'
+    )
+    for m in pattern.finditer(text):
+        tests.append(ToolTest(
+            binary=m.group(1),
+            version_arg=m.group(2),
+            constraint=m.group(3),
+        ))
+    return tests
+
+
+@dataclass
+class CIInfo:
+    """Relevant bits from the Woodpecker static-checks pipeline."""
+    has_tools_versions_step: bool = False
+    tools_versions_command: str = ""
+    path_filter_includes_flake: bool = False
+    has_pre_commit_step: bool = False
+
+
+def parse_ci(path: Path) -> CIInfo:
+    """Parse the Woodpecker static-checks YAML (without a YAML library)."""
+    text = path.read_text()
+    info = CIInfo()
+
+    # Look for the tools-versions step
+    if "tools-versions:" in text:
+        info.has_tools_versions_step = True
+
+    # Extract the command for that step
+    cmd_m = re.search(
+        r"tools-versions:.*?commands:\s*\n((?:\s+-.*\n)*)",
+        text,
+        re.DOTALL,
+    )
+    if cmd_m:
+        info.tools_versions_command = cmd_m.group(1).strip()
+
+    # Check that the path filter includes flake files
+    # Look under tools-versions step for 'flake' in path include
+    block_m = re.search(
+        r"tools-versions:.*?(?=\n  \w|\Z)",
+        text,
+        re.DOTALL,
+    )
+    if block_m:
+        block = block_m.group(0)
+        if "flake" in block:
+            info.path_filter_includes_flake = True
+
+    if "pre-commit:" in text:
+        info.has_pre_commit_step = True
+
+    return info
+
+
+# ---------------------------------------------------------------------------
+# Cross-reference logic
+# ---------------------------------------------------------------------------
+
+@dataclass
+class DriftReport:
+    errors: list[str] = field(default_factory=list)   # must-fix
+    warnings: list[str] = field(default_factory=list)  # should-fix
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def nix_to_binary(nix_pkg: str) -> str:
+    return NIX_TO_BINARY.get(nix_pkg, nix_pkg)
+
+
+def check_drift(
+    flake: FlakeInfo,
+    tests: list[ToolTest],
+    ci: CIInfo,
+) -> DriftReport:
+    report = DriftReport()
+
+    tested_binaries = {t.binary for t in tests}
+    flake_binaries = {nix_to_binary(p) for p in flake.nix_packages}
+
+    # --- 1. Tools tested but NOT in flake.nix --------------------------------
+    for t in tests:
+        if t.binary not in flake_binaries:
+            # Maybe the binary comes from a differently-named nix package?
+            nix_name = _BINARY_TO_NIX.get(t.binary, t.binary)
+            if nix_name not in {p for p in flake.nix_packages}:
+                report.errors.append(
+                    f"tools_test.go tests '{t.binary}' but no matching "
+                    f"package found in flake.nix"
+                )
+
+    # --- 2. Tools in flake.nix but NOT tested --------------------------------
+    for nix_pkg in sorted(flake.nix_packages):
+        if nix_pkg in NON_TOOL_PACKAGES:
+            continue
+        binary = nix_to_binary(nix_pkg)
+        if binary not in tested_binaries:
+            report.warnings.append(
+                f"flake.nix includes '{nix_pkg}' (binary: {binary}) "
+                f"but it has no version-constraint test in tools_test.go"
+            )
+
+    # --- 3. CI configuration checks ------------------------------------------
+    if not ci.has_tools_versions_step:
+        report.errors.append(
+            "Woodpecker CI: missing 'tools-versions' step in "
+            "static-checks.yaml"
+        )
+    elif "ToolsVersions" not in ci.tools_versions_command:
+        report.errors.append(
+            "Woodpecker CI: 'tools-versions' step does not run "
+            "TestToolsVersions"
+        )
+
+    if ci.has_tools_versions_step and not ci.path_filter_includes_flake:
+        report.warnings.append(
+            "Woodpecker CI: 'tools-versions' step path filter does not "
+            "include 'flake.*' — version tests may not run when flake "
+            "changes"
+        )
+
+    if not ci.has_pre_commit_step:
+        report.warnings.append(
+            "Woodpecker CI: no 'pre-commit' step found in static-checks.yaml"
+        )
+
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Output formatting
+# ---------------------------------------------------------------------------
+
+def format_report(
+    report: DriftReport,
+    flake: FlakeInfo,
+    tests: list[ToolTest],
+    ci: CIInfo,
+    *,
+    ci_annotations: bool = True,
+) -> str:
+    """Produce a human- and CI-readable report.
+
+    When *ci_annotations* is True, errors use the format
+        ::error file=<file>::<message>
+    which Woodpecker CI (and GitHub Actions) render as inline annotations.
+    """
+    lines: list[str] = []
+    sep = "=" * 72
+
+    lines.append(sep)
+    lines.append("Tool-drift check report")
+    lines.append(sep)
+    lines.append("")
+
+    # Summary counts
+    lines.append(f"  flake.nix packages   : {len(flake.nix_packages)}")
+    lines.append(f"  flake python libs    : {len(flake.python_packages)}")
+    lines.append(f"  nixpkgs channel      : {flake.nixpkgs_channel or '(unknown)'}")
+    lines.append(f"  version tests        : {len(tests)}")
+    lines.append(f"  CI tools-versions    : {'yes' if ci.has_tools_versions_step else 'NO'}")
+    lines.append(f"  CI pre-commit        : {'yes' if ci.has_pre_commit_step else 'NO'}")
+    lines.append("")
+
+    # Tested tools matrix
+    lines.append("-" * 72)
+    lines.append("Tested tools:")
+    lines.append(f"  {'Binary':<20} {'Version arg':<16} {'Constraint'}")
+    lines.append(f"  {'------':<20} {'-----------':<16} {'----------'}")
+    for t in sorted(tests, key=lambda x: x.binary):
+        lines.append(f"  {t.binary:<20} {t.version_arg:<16} {t.constraint}")
+    lines.append("")
+
+    # Errors
+    if report.errors:
+        lines.append("-" * 72)
+        lines.append(f"ERRORS ({len(report.errors)}):")
+        for msg in report.errors:
+            lines.append(f"  ✗ {msg}")
+            if ci_annotations:
+                lines.append(f"  ::error::{msg}")
+        lines.append("")
+
+    # Warnings
+    if report.warnings:
+        lines.append("-" * 72)
+        lines.append(f"WARNINGS ({len(report.warnings)}):")
+        for msg in report.warnings:
+            lines.append(f"  ⚠ {msg}")
+            if ci_annotations:
+                lines.append(f"  ::warning::{msg}")
+        lines.append("")
+
+    # Verdict
+    lines.append(sep)
+    if report.ok:
+        lines.append(
+            "RESULT: OK — all tested tools are present in flake.nix "
+            "and CI is configured correctly."
+        )
+    else:
+        lines.append(
+            f"RESULT: FAIL — {len(report.errors)} error(s), "
+            f"{len(report.warnings)} warning(s)."
+        )
+    lines.append(sep)
+
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Untested-tools helper (shared by check & generate)
+# ---------------------------------------------------------------------------
+
+# Common version-arg conventions; used as defaults in generated stubs.
+_VERSION_ARG_HINTS: dict[str, str] = {
+    "jq": "--version",
+    "k9s": "version",
+    "kanidm": "--version",
+    "shellcheck": "--version",
+    "yamllint": "--version",
+    "dyff": "version",
+    "bmake": "--version",
+    "gotestsum": "--version",
+    "docker-compose": "version",
+    "kube3d": "version",
+    "neovim": "--version",
+    "p7zip": "",
+    "qrencode": "--version",
+    "ansible-lint": "--version",
+}
+
+
+def untested_tools(
+    flake: FlakeInfo,
+    tests: list[ToolTest],
+) -> list[tuple[str, str]]:
+    """Return [(nix_pkg, binary_name)] for flake packages without a test."""
+    tested_binaries = {t.binary for t in tests}
+    result: list[tuple[str, str]] = []
+    for nix_pkg in sorted(flake.nix_packages):
+        if nix_pkg in NON_TOOL_PACKAGES:
+            continue
+        binary = nix_to_binary(nix_pkg)
+        if binary not in tested_binaries:
+            result.append((nix_pkg, binary))
+    return result
+
+
+def generate_stubs(
+    flake: FlakeInfo,
+    tests: list[ToolTest],
+) -> str:
+    """Print Go struct-literal lines that can be pasted into tools_test.go."""
+    missing = untested_tools(flake, tests)
+    if not missing:
+        return "// All flake.nix tools already have version tests.\n"
+
+    lines: list[str] = []
+    lines.append("// --- generated stubs (fill in constraints) ---")
+    for nix_pkg, binary in missing:
+        ver_arg = _VERSION_ARG_HINTS.get(binary, "--version")
+        lines.append(
+            f'\t\t{{"{binary}", "{ver_arg}", ">= 0.0.0"}}, '
+            f'// TODO: set real constraint (nix: {nix_pkg})'
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+
+def find_repo_root(start: Path | None = None) -> Path:
+    """Walk up to find the directory containing flake.nix."""
+    p = start or Path.cwd()
+    for parent in [p, *p.parents]:
+        if (parent / "flake.nix").exists():
+            return parent
+    # Fallback: assume cwd
+    return start or Path.cwd()
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """Run the drift check and print a report."""
+    repo_root = Path(args.repo).resolve() if args.repo else find_repo_root()
+
+    flake_path = repo_root / "flake.nix"
+    test_path = repo_root / "test" / "tools_test.go"
+    ci_path = repo_root / ".woodpecker" / "static-checks.yaml"
+
+    missing = [
+        str(p) for p in (flake_path, test_path, ci_path) if not p.exists()
+    ]
+    if missing:
+        print(f"::error::Missing required file(s): {', '.join(missing)}", file=sys.stderr)
+        return 2
+
+    flake = parse_flake(flake_path)
+    tests = parse_tools_test(test_path)
+    ci = parse_ci(ci_path)
+
+    report = check_drift(flake, tests, ci)
+    output = format_report(report, flake, tests, ci)
+
+    # In --strict mode, warnings also cause failure.
+    if args.strict and report.warnings and report.ok:
+        report.errors.append(
+            f"{len(report.warnings)} warning(s) treated as errors "
+            f"(--strict mode)"
+        )
+
+    if report.ok:
+        print(output)
+    else:
+        print(output)
+        print(output, file=sys.stderr)
+
+    return 0 if report.ok else 1
+
+
+def cmd_generate(args: argparse.Namespace) -> int:
+    """Generate Go test stubs for untested tools."""
+    repo_root = Path(args.repo).resolve() if args.repo else find_repo_root()
+
+    flake_path = repo_root / "flake.nix"
+    test_path = repo_root / "test" / "tools_test.go"
+
+    missing = [
+        str(p) for p in (flake_path, test_path) if not p.exists()
+    ]
+    if missing:
+        print(f"::error::Missing required file(s): {', '.join(missing)}", file=sys.stderr)
+        return 2
+
+    flake = parse_flake(flake_path)
+    tests = parse_tools_test(test_path)
+
+    stubs = generate_stubs(flake, tests)
+    print(stubs)
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Detect drift between flake.nix, tool tests, and CI.",
+    )
+    sub = parser.add_subparsers(dest="command")
+
+    p_check = sub.add_parser("check", help="Report drift (default)")
+    p_check.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat warnings as errors (non-zero exit).",
+    )
+    p_check.add_argument("repo", nargs="?", help="Repo root (default: auto-detect)")
+
+    p_gen = sub.add_parser(
+        "generate",
+        help="Print Go test stubs for untested tools.",
+    )
+    p_gen.add_argument("repo", nargs="?", help="Repo root (default: auto-detect)")
+
+    args = parser.parse_args()
+
+    # Default to 'check' when no subcommand given.
+    if args.command is None:
+        args.command = "check"
+        args.strict = False
+        args.repo = None
+
+    if args.command == "check":
+        return cmd_check(args)
+    elif args.command == "generate":
+        return cmd_generate(args)
+    else:
+        parser.print_help()
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
