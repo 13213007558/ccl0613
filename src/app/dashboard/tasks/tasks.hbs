@@ -12,6 +12,14 @@
         </div>
     </div>
     <div class="card-block">
+        <form class="task-add-form" autocomplete="off">
+            <div class="input-group">
+                <input type="text" class="form-control task-add-input" placeholder="Add a task...">
+                <span class="input-group-append">
+                    <button type="submit" class="btn btn-primary task-add-btn">Add</button>
+                </span>
+            </div>
+        </form>
         <div class="tasks-block">
             <ul class="item-list">
                 {{#each tasks}}
