@@ -110,3 +110,56 @@ def log_fatal_exceptions(func):
             raise
 
     return wrapped
+
+
+# PyMongo API compatibility helpers.
+#
+# Several Collection/Database/MongoClient methods were renamed in PyMongo 3.7
+# and the legacy names were removed in PyMongo 4.0. To keep working against
+# both old (PyMongo 3.x) and new (PyMongo >= 4.0) drivers, prefer the modern
+# method when it is available and fall back to the legacy one otherwise.
+# ``hasattr`` is used (rather than try/except AttributeError) so that an
+# AttributeError raised from inside the driver is never accidentally swallowed.
+
+
+def list_database_names(client):
+    """Return the list of database names for a MongoClient.
+
+    Uses ``MongoClient.list_database_names`` (PyMongo >= 3.7) and falls back to
+    the removed ``database_names`` method on older drivers.
+    """
+    if hasattr(client, "list_database_names"):
+        return client.list_database_names()
+    return client.database_names()
+
+
+def list_collection_names(database, include_system_collections=True):
+    """Return the list of collection names for a Database.
+
+    Uses ``Database.list_collection_names`` (PyMongo >= 3.7) and falls back to
+    the removed ``collection_names`` method on older drivers. The new method
+    has no ``include_system_collections`` argument, so when system collections
+    must be excluded we filter out names starting with ``system.`` ourselves,
+    matching the old behaviour.
+    """
+    if hasattr(database, "list_collection_names"):
+        names = database.list_collection_names()
+        if not include_system_collections:
+            names = [n for n in names if not n.startswith("system.")]
+        return names
+    return database.collection_names(
+        include_system_collections=include_system_collections
+    )
+
+
+def estimated_count(collection):
+    """Return the approximate number of documents in a collection.
+
+    Uses ``Collection.estimated_document_count`` (PyMongo >= 3.7) and falls
+    back to the removed no-argument ``Collection.count`` on older drivers. Both
+    return a fast, metadata-based count of the whole collection, which is what
+    the collection dump uses for progress logging.
+    """
+    if hasattr(collection, "estimated_document_count"):
+        return collection.estimated_document_count()
+    return collection.count()

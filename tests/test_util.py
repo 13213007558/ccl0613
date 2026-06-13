@@ -21,7 +21,14 @@ from pymongo import errors
 
 sys.path[0:0] = [""]  # noqa
 
-from mongo_connector.util import bson_ts_to_long, long_to_bson_ts, retry_until_ok
+from mongo_connector.util import (
+    bson_ts_to_long,
+    long_to_bson_ts,
+    retry_until_ok,
+    list_database_names,
+    list_collection_names,
+    estimated_count,
+)
 from tests import unittest
 
 
@@ -92,6 +99,114 @@ class TestUtil(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             retry_until_ok(err_func, RuntimeError)
         self.assertEqual(err_func.counter, 1)
+
+
+class _OnlyNewAPI(object):
+    """Simulates a PyMongo >= 4.0 object exposing only the modern methods."""
+
+    def list_database_names(self):
+        return ["new_db"]
+
+    def list_collection_names(self):
+        return ["coll", "system.indexes"]
+
+    def estimated_document_count(self):
+        return 7
+
+
+class _OnlyOldAPI(object):
+    """Simulates a PyMongo 3.0-3.6 object exposing only the legacy methods."""
+
+    def __init__(self):
+        self.collection_names_flag = None
+
+    def database_names(self):
+        return ["old_db"]
+
+    def collection_names(self, include_system_collections=True):
+        self.collection_names_flag = include_system_collections
+        names = ["coll", "system.indexes"]
+        if not include_system_collections:
+            names = [n for n in names if not n.startswith("system.")]
+        return names
+
+    def count(self):
+        return 3
+
+
+class _BothAPIs(object):
+    """Simulates PyMongo 3.7-3.x where old and new methods coexist."""
+
+    def list_database_names(self):
+        return ["new_db"]
+
+    def database_names(self):
+        return ["old_db"]
+
+    def list_collection_names(self):
+        return ["new_coll"]
+
+    def collection_names(self, include_system_collections=True):
+        return ["old_coll"]
+
+    def estimated_document_count(self):
+        return 7
+
+    def count(self):
+        return 3
+
+
+class TestPymongoCompat(unittest.TestCase):
+    """Tests the PyMongo new/old API compatibility helpers.
+
+    These guard the collection-dump path against PyMongo 4.0, which removed
+    ``database_names``/``collection_names``/``count``, while still supporting
+    the legacy PyMongo 3.0-3.6 drivers that lack the modern replacements.
+    """
+
+    def test_list_database_names_new(self):
+        self.assertEqual(list_database_names(_OnlyNewAPI()), ["new_db"])
+
+    def test_list_database_names_old(self):
+        self.assertEqual(list_database_names(_OnlyOldAPI()), ["old_db"])
+
+    def test_list_database_names_prefers_new(self):
+        self.assertEqual(list_database_names(_BothAPIs()), ["new_db"])
+
+    def test_list_collection_names_new(self):
+        self.assertEqual(
+            list_collection_names(_OnlyNewAPI()), ["coll", "system.indexes"]
+        )
+
+    def test_list_collection_names_new_excludes_system(self):
+        self.assertEqual(
+            list_collection_names(_OnlyNewAPI(), include_system_collections=False),
+            ["coll"],
+        )
+
+    def test_list_collection_names_old(self):
+        self.assertEqual(
+            list_collection_names(_OnlyOldAPI()), ["coll", "system.indexes"]
+        )
+
+    def test_list_collection_names_old_forwards_flag(self):
+        fake = _OnlyOldAPI()
+        self.assertEqual(
+            list_collection_names(fake, include_system_collections=False), ["coll"]
+        )
+        self.assertFalse(fake.collection_names_flag)
+
+    def test_list_collection_names_prefers_new(self):
+        self.assertEqual(list_collection_names(_BothAPIs()), ["new_coll"])
+
+    def test_estimated_count_new(self):
+        self.assertEqual(estimated_count(_OnlyNewAPI()), 7)
+
+    def test_estimated_count_old(self):
+        self.assertEqual(estimated_count(_OnlyOldAPI()), 3)
+
+    def test_estimated_count_prefers_new(self):
+        self.assertEqual(estimated_count(_BothAPIs()), 7)
 
 
 if __name__ == "__main__":

@@ -27,7 +27,7 @@ import pymongo
 from bson import SON
 from gridfs import GridFS
 
-from mongo_connector import errors, constants
+from mongo_connector import errors, constants, util
 from mongo_connector.util import exception_wrapper
 from mongo_connector.doc_managers.doc_manager_base import DocManagerBase
 
@@ -92,7 +92,9 @@ class DocManager(DocManagerBase):
         # Create the meta collection as capped if a single meta collection is
         # preferred
         if self.use_single_meta_collection:
-            if self.meta_collection_name not in self.meta_database.collection_names():
+            if self.meta_collection_name not in util.list_collection_names(
+                self.meta_database
+            ):
                 self.meta_database.create_collection(
                     self.meta_collection_name,
                     capped=True,
@@ -118,8 +120,8 @@ class DocManager(DocManagerBase):
         if self.use_single_meta_collection:
             yield self.meta_collection_name
         else:
-            for name in self.meta_database.collection_names(
-                include_system_collections=False
+            for name in util.list_collection_names(
+                self.meta_database, include_system_collections=False
             ):
                 yield name
 
