@@ -189,6 +189,16 @@ Options and their Descriptions
 
     Possible options are ``auto``, ``always``, and ``never``.
 
+    With ``auto`` (the default), color is enabled when standard output is a
+    color-capable terminal.  In this mode Flake8 also honors the conventional
+    ``NO_COLOR`` and ``FORCE_COLOR`` environment variables: a non-empty
+    ``NO_COLOR`` disables color (see https://no-color.org/) and a non-empty
+    ``FORCE_COLOR`` enables it even when output is not a terminal.  If both are
+    set, ``NO_COLOR`` takes precedence.
+
+    ``always`` and ``never`` are explicit overrides and ignore both the
+    terminal detection and these environment variables.
+
     This **can not** be specified in config files.
 
     When color is enabled, the following substitutions are enabled:

@@ -47,11 +47,26 @@ class BaseFormatter:
         self.filename = options.output_file
         self.output_fd: IO[str] | None = None
         self.newline = "\n"
-        self.color = options.color == "always" or (
-            options.color == "auto"
-            and sys.stdout.isatty()
-            and _windows_color.terminal_supports_color
-        )
+        # ``--color=always``/``--color=never`` are explicit overrides.  The
+        # default, ``auto``, honors the conventional ``NO_COLOR`` /
+        # ``FORCE_COLOR`` environment variables before falling back to
+        # detecting whether stdout is a color-capable terminal.
+        if options.color == "always":
+            self.color = True
+        elif options.color == "never":
+            self.color = False
+        elif os.environ.get("NO_COLOR"):
+            # https://no-color.org/ -- any non-empty value disables color and
+            # takes precedence over ``FORCE_COLOR``.
+            self.color = False
+        elif os.environ.get("FORCE_COLOR"):
+            # A non-empty ``FORCE_COLOR`` forces color on regardless of
+            # whether stdout is a terminal.
+            self.color = True
+        else:
+            self.color = (
+                sys.stdout.isatty() and _windows_color.terminal_supports_color
+            )
         self.after_init()
 
     def after_init(self) -> None:
