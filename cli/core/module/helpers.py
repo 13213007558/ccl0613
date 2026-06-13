@@ -87,6 +87,24 @@ def _convert_string_to_type(value: str) -> Any:
 def load_var_file(var_file_path: str) -> dict:
     """Load variables from a YAML file.
 
+    Supports two formats:
+      1. Flat format (original)::
+
+           service_name: my-service
+           environment: prod
+
+      2. Section-grouped format (new)::
+
+           general:
+             service_name: my-service
+           traefik:
+             traefik_host: proxy.example.com
+
+    Section-grouped format is auto-detected when **every** top-level value is a
+    mapping.  The sections are flattened into a single dict before being returned.
+    Flat format is preserved as-is, so scalar-valued or list-valued variables
+    (even dict-valued ones alongside scalars) keep working unchanged.
+
     Args:
         var_file_path: Path to the YAML file containing variables
 
@@ -116,10 +134,56 @@ def load_var_file(var_file_path: str) -> dict:
     if not isinstance(content, dict):
         raise ValueError(f"Variable file must contain a YAML dictionary, got {type(content).__name__}")
 
-    logger.info(f"Loaded {len(content)} variables from file: {var_path.name}")
+    # Auto-detect section-grouped format: every top-level value is a mapping.
+    # When detected, flatten one level so that apply_var_file() sees a plain
+    # variable-name → value dict, identical to the legacy flat format.
+    if content and all(isinstance(v, dict) for v in content.values()):
+        original_count = len(content)
+        content = _flatten_sectioned_vars(content)
+        logger.info(
+            f"Loaded {len(content)} variables from {original_count} sections in file: {var_path.name}"
+        )
+    else:
+        logger.info(f"Loaded {len(content)} variables from file: {var_path.name}")
+
     logger.debug(f"Variables from file: {', '.join(content.keys())}")
 
     return content
+
+
+def _flatten_sectioned_vars(content: dict[str, Any]) -> dict[str, Any]:
+    """Flatten a section-grouped variable dictionary into a flat dictionary.
+
+    Each top-level key is treated as a section name whose mapping values are
+    the actual variables.  Section keys that do not contain a mapping are
+    silently skipped (this should not happen when called from ``load_var_file``
+    because the caller already verified that every value is a dict, but the
+    guard keeps the function safe to call in other contexts).
+
+    Duplicate variable names across sections produce a warning; the value from
+    the section that appears later in the mapping wins (matches Python dict
+    insertion-order semantics).
+
+    Args:
+        content: Section-grouped dictionary (section_name → {var_name → value})
+
+    Returns:
+        Flat dictionary of variable names to values
+    """
+    flat: dict[str, Any] = {}
+
+    for _section_key, section_vars in content.items():
+        if not isinstance(section_vars, dict):
+            continue
+        for var_name, var_value in section_vars.items():
+            if var_name in flat:
+                logger.warning(
+                    f"Variable '{var_name}' appears in multiple sections; "
+                    f"later section's value will be used"
+                )
+            flat[var_name] = var_value
+
+    return flat
 
 
 def apply_variable_defaults(template, config_manager, module_name: str) -> None:
