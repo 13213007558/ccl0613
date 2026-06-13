@@ -1,12 +1,13 @@
 import argparse
 import os
 import random
+import sys
 import torch
 import yaml
 from collections import OrderedDict
 from os import path as osp
 
-from basicsr.utils import set_random_seed
+from basicsr.utils import import_modules_from_strings, set_random_seed
 from basicsr.utils.dist_util import get_dist_info, init_dist, master_only
 
 
@@ -142,6 +143,28 @@ def parse_options(root_path, is_train=True):
             eval_str += '=value'
             # using exec function
             exec(eval_str)
+
+    # import custom modules so that user-defined datasets/metrics/archs/models
+    # maintained outside the basicsr package are registered before building.
+    # The optional `custom_imports` field in the YAML may be one of:
+    #   custom_imports: my_project.data.my_dataset
+    #   custom_imports: [my_project.data.my_dataset, my_project.metrics.my_metric]
+    #   custom_imports:
+    #     imports: [my_project.data.my_dataset]
+    #     allow_failed_imports: false
+    custom_imports = opt.get('custom_imports')
+    if custom_imports is not None:
+        if isinstance(custom_imports, dict):
+            imports = custom_imports.get('imports')
+            allow_failed_imports = custom_imports.get('allow_failed_imports', False)
+        else:
+            imports, allow_failed_imports = custom_imports, False
+        # make modules located relative to the launch directory importable,
+        # e.g. when running training/testing from a third-party project root
+        cwd = os.getcwd()
+        if cwd not in sys.path:
+            sys.path.insert(0, cwd)
+        import_modules_from_strings(imports, allow_failed_imports)
 
     opt['auto_resume'] = args.auto_resume
     opt['is_train'] = is_train

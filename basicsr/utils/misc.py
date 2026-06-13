@@ -1,8 +1,10 @@
+import importlib
 import numpy as np
 import os
 import random
 import time
 import torch
+import warnings
 from os import path as osp
 
 from .dist_util import master_only
@@ -139,3 +141,56 @@ def sizeof_fmt(size, suffix='B'):
             return f'{size:3.1f} {unit}{suffix}'
         size /= 1024.0
     return f'{size:3.1f} Y{suffix}'
+
+
+def import_modules_from_strings(imports, allow_failed_imports=False):
+    """Import modules from the given list of module path strings.
+
+    This is mainly used to register user-defined modules (e.g. datasets,
+    metrics, archs or models) that live *outside* the ``basicsr`` package. The
+    side effect of importing such a module is that its registry decorators
+    (e.g. ``@DATASET_REGISTRY.register()``) are executed, so the registry can
+    later find the custom object by its ``type`` in the YAML config -- without
+    copying any third-party code into the ``basicsr`` package.
+
+    Args:
+        imports (list[str] | str | None): The module name(s) to be imported,
+            using the dotted import path, e.g. ``'my_project.data.my_dataset'``.
+        allow_failed_imports (bool): If True, modules that fail to import emit a
+            warning and yield ``None`` instead of raising ``ImportError``.
+            Default: False.
+
+    Returns:
+        list[module] | module | None: The imported module(s). Returns a single
+        module when ``imports`` is a str, a list of modules when ``imports`` is
+        a list, and ``None`` when ``imports`` is ``None`` or empty.
+
+    Examples:
+        >>> osp = import_modules_from_strings('os.path')
+        >>> os_, sys_ = import_modules_from_strings(['os', 'sys'])
+    """
+    if not imports:
+        return None
+    single_import = isinstance(imports, str)
+    if single_import:
+        imports = [imports]
+    if not isinstance(imports, list):
+        raise TypeError(f'custom_imports must be a list or a str, but got {type(imports)}.')
+
+    imported = []
+    for imp in imports:
+        if not isinstance(imp, str):
+            raise TypeError(f'Each item in custom_imports must be a str, but got {type(imp)}.')
+        try:
+            imported_module = importlib.import_module(imp)
+        except ImportError as error:
+            if allow_failed_imports:
+                warnings.warn(f'Failed to import {imp} and it is ignored.', UserWarning, stacklevel=2)
+                imported_module = None
+            else:
+                raise ImportError(f'Failed to import custom module "{imp}": {error}') from error
+        imported.append(imported_module)
+
+    if single_import:
+        imported = imported[0]
+    return imported
