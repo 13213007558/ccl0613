@@ -24,6 +24,11 @@ Checks:
     - initialized
     - not standby (raises warning unless --standby is specified)
     - sealed / unsealed (optional, raises critical)
+    - DR / performance replication mode (optional, raises critical on mismatch when
+      --dr-mode / --performance-mode are specified). These fields are not returned by
+      older Vault versions or some deployments; when absent they are reported as 'n/a'
+      and do not fail the default check (raises warning only if an expected mode was
+      explicitly requested but the field is not reported)
     - time skew between Vault server and local system vs warning / critical thresholds
 
 Tested On Vault 0.6, 0.7, 0.8, 0.9
@@ -50,7 +55,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.1'
+__version__ = '0.2'
 
 
 class CheckVaultHealth(RestNagiosPlugin):
@@ -65,6 +70,8 @@ class CheckVaultHealth(RestNagiosPlugin):
         self.path = '/v1/sys/health'
         self.auth = False
         self.json = True
+        self.expected_dr_mode = None
+        self.expected_performance_mode = None
         self.msg = 'Vault msg not defined yet'
 
     def add_options(self):
