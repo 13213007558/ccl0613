@@ -23,7 +23,8 @@ def list_path(root_dir: str) -> list[str]:
     for name in sorted(os.listdir(root_dir)):
         if name.startswith('.'):
             continue
-        elif os.path.isdir(name):
+        full_path = os.path.join(root_dir, name)
+        if os.path.isdir(full_path):
             dirs.append(f'{name}/')
         # if .sql is too restrictive it can be made configurable with some effort
         elif name.lower().endswith('.sql'):
@@ -86,7 +87,18 @@ def suggest_path(root_dir: str) -> list[str]:
         ]
 
     if root_dir[0] not in ('/', '~') and root_dir[0:1] != './':
-        return list_path(os.curdir)
+        # Resolve bare relative paths (e.g. "migrations/") against CWD.
+        ends_with_sep = root_dir.endswith(os.sep)
+        resolved = os.path.normpath(root_dir)
+        if ends_with_sep:
+            resolved += os.sep
+        if os.path.exists(resolved):
+            root_dir = resolved
+        else:
+            root_dir, _ = os.path.split(resolved)
+            if not root_dir:
+                root_dir = os.curdir
+        return list_path(root_dir)
 
     if "~" in root_dir:
         root_dir = os.path.expanduser(root_dir)

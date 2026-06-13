@@ -114,6 +114,64 @@ def test_guess_socket_location_returns_matching_socket(monkeypatch: pytest.Monke
     assert filepaths.guess_socket_location() == '/b/mysql.socket'
 
 
+def test_list_path_from_different_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """list_path must identify subdirectories even when CWD != root_dir."""
+    project = tmp_path / 'project'
+    project.mkdir()
+    (project / 'init.sql').write_text('select 1\n', encoding='utf-8')
+    (project / 'migrations').mkdir()
+    (project / 'seeds').mkdir()
+    (project / '.hidden_dir').mkdir()
+    (project / 'readme.md').write_text('hi\n', encoding='utf-8')
+
+    # CWD is tmp_path, NOT project
+    monkeypatch.chdir(tmp_path)
+    result = filepaths.list_path(str(project))
+    assert result == ['init.sql', 'migrations/', 'seeds/']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_suggest_path_bare_relative_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """suggest_path('migrations/') must list contents of ./migrations/, not cwd."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / 'top.sql').write_text('select 1\n', encoding='utf-8')
+    migrations = tmp_path / 'migrations'
+    migrations.mkdir()
+    (migrations / 'v1.sql').write_text('create table t1;\n', encoding='utf-8')
+    (migrations / 'v2.sql').write_text('create table t2;\n', encoding='utf-8')
+    (migrations / 'rollback').mkdir()
+
+    # Bare relative path with trailing slash
+    assert filepaths.suggest_path('migrations/') == ['v1.sql', 'v2.sql', 'rollback/']
+
+    # Bare relative path without trailing slash (directory exists)
+    assert filepaths.suggest_path('migrations') == ['v1.sql', 'v2.sql', 'rollback/']
+
+    # Bare relative path with partial filename
+    assert filepaths.suggest_path('migrations/v1') == ['v1.sql', 'v2.sql', 'rollback/']
+
+    # Bare relative path into a nested directory
+    rollback = migrations / 'rollback'
+    (rollback / 'undo.sql').write_text('drop table t2;\n', encoding='utf-8')
+    assert filepaths.suggest_path('migrations/rollback/') == ['undo.sql']
+
+    # Non-existent bare relative path falls back to parent dir listing
+    assert filepaths.suggest_path('migrations/missing.sql') == ['v1.sql', 'v2.sql', 'rollback/']
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_suggest_path_dot_slash_relative_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """suggest_path('./migrations/') must list contents of ./migrations/."""
+    monkeypatch.chdir(tmp_path)
+    migrations = tmp_path / 'migrations'
+    migrations.mkdir()
+    (migrations / 'a.sql').write_text('select 1\n', encoding='utf-8')
+    (migrations / 'sub').mkdir()
+
+    assert filepaths.suggest_path('./migrations/') == ['a.sql', 'sub/']
+    assert filepaths.suggest_path('./migrations') == ['a.sql', 'sub/']
+
+
 def test_guess_socket_location_prunes_dirs_and_returns_none(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(filepaths, 'DEFAULT_SOCKET_DIRS', ['/a'])
     monkeypatch.setattr(filepaths.os.path, 'exists', lambda path: True)
