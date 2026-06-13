@@ -84,14 +84,55 @@ def _convert_string_to_type(value: str) -> Any:
     return value
 
 
+def flatten_var_file(content: dict) -> dict[str, Any]:
+    """Flatten a var-file mapping that may be flat or grouped by section.
+
+    Two equivalent var-file layouts are supported:
+
+    Flat::
+
+        database_name: netbox
+        ports_http: 8000
+
+    Grouped by section (mirrors the sections in the template spec)::
+
+        database:
+          database_name: netbox
+        ports:
+          ports_http: 8000
+
+    Any top-level value that is itself a mapping is treated as a section group
+    and its entries are hoisted to the top level; scalar top-level values are
+    kept as flat variables. The two styles may be mixed in a single file. When
+    the same variable name appears more than once, the later definition (in file
+    order) wins.
+
+    Args:
+        content: Parsed YAML mapping (flat, grouped, or mixed)
+
+    Returns:
+        Flat dictionary mapping variable names to values
+    """
+    flat: dict[str, Any] = {}
+    for key, value in content.items():
+        if isinstance(value, dict):
+            # Section group: hoist its variable entries to the top level.
+            for inner_key, inner_value in value.items():
+                flat[inner_key] = inner_value
+        else:
+            flat[key] = value
+    return flat
+
+
 def load_var_file(var_file_path: str) -> dict:
-    """Load variables from a YAML file.
+    """Load variables from a YAML file (flat or grouped by section).
 
     Args:
         var_file_path: Path to the YAML file containing variables
 
     Returns:
-        Dictionary of variable names to values (flat structure)
+        Dictionary of variable names to values (flat structure). Section-grouped
+        files are flattened via :func:`flatten_var_file` before returning.
 
     Raises:
         FileNotFoundError: If the var file doesn't exist
@@ -116,10 +157,12 @@ def load_var_file(var_file_path: str) -> dict:
     if not isinstance(content, dict):
         raise ValueError(f"Variable file must contain a YAML dictionary, got {type(content).__name__}")
 
-    logger.info(f"Loaded {len(content)} variables from file: {var_path.name}")
-    logger.debug(f"Variables from file: {', '.join(content.keys())}")
+    variables = flatten_var_file(content)
 
-    return content
+    logger.info(f"Loaded {len(variables)} variables from file: {var_path.name}")
+    logger.debug(f"Variables from file: {', '.join(variables.keys())}")
+
+    return variables
 
 
 def apply_variable_defaults(template, config_manager, module_name: str) -> None:
