@@ -16,13 +16,20 @@
 
 """
 
-Connect to HiveServer2 and print the first matching DDL metadata field (eg. 'Location')
+Connect to HiveServer2 and print the first matching DDL metadata field(s) (eg. 'Location')
 for each table in each database, or only those matching given db / table regexes
+
+Specify --field more than once to extract several fields in a single table scan.
+The values are printed tab separated in the order the fields are given, which is much
+faster than re-scanning every table once per field when inventorying thousands of tables.
 
 Examples (fields are case sensitive regex and return N/A without match):
 
+# single field (output: db.table<tab>location)
 ./hive_tables_metadata.py --field Location ...
-./hive_tables_metadata.py --field SerDe ...
+
+# multiple fields in one scan (output: db.table<tab>location<tab>inputformat<tab>serde)
+./hive_tables_metadata.py --field Location --field InputFormat --field SerDe ...
 
 Tested on Hive 1.1.0 on CDH 5.10, 5.16 with Kerberos and SSL
 
@@ -63,7 +70,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.5.1'
+__version__ = '0.6.0'
 
 
 class HiveTablesMetadata(HiveForEachTable):
@@ -82,7 +89,11 @@ class HiveTablesMetadata(HiveForEachTable):
         # Python 3.x
         # super().__init__()
         if self.field is None:
-            self.add_opt('-f', '--field', help='Table DDL metadata field to return for each table (required)')
+            self.add_opt('-f', '--field', action='append',
+                         help='Table DDL metadata field to return for each table (required). ' +
+                         'Specify more than once to return several fields in a single table scan ' +
+                         '(values are printed tab separated in the given order). ' +
+                         'Each field is a case sensitive regex, eg. --field Location --field SerDe')
 
     def process_options(self):
         # Python 2.x
@@ -93,13 +104,22 @@ class HiveTablesMetadata(HiveForEachTable):
             self.field = self.get_opt('field')
         if not self.field:
             self.usage('--field not specified')
-        validate_regex(self.field, 'field')
-        self.field = re.compile(self.field)
+        self.field = self._compile_fields(self.field)
+
+    @staticmethod
+    def _compile_fields(fields):
+        # a subclass may pre-set a single field as a plain string instead of a list
+        if not isinstance(fields, list):
+            fields = [fields]
+        for field in fields:
+            validate_regex(field, 'field')
+        return [re.compile(field) for field in fields]
 
     # discard last param query and construct our own based on the table DDL of cols
     def execute(self, conn, database, table, query):
         log.info("describing table '%s.%s'", database, table)
-        field = 'N/A'
+        fields = ['N/A'] * len(self.field)
+        found = [False] * len(self.field)
         with conn.cursor() as table_cursor:
             # doesn't support parameterized query quoting from dbapi spec
             #table_cursor.execute('use %(database)s', {'database': database})
@@ -107,10 +127,16 @@ class HiveTablesMetadata(HiveForEachTable):
             table_cursor.execute('use `{}`'.format(database))
             table_cursor.execute(query.format(table=table))
             for row in table_cursor:
-                if self.field.search(row[0]):
-                    field = row[1]
+                for index, field_regex in enumerate(self.field):
+                    if not found[index] and field_regex.search(row[0]):
+                        fields[index] = row[1]
+                        found[index] = True
+                # stop scanning the DDL early once every requested field is found
+                if all(found):
                     break
-        print('{db}.{table}\t{field}'.format(db=database, table=table, field=field))
+        print('{db}.{table}\t{fields}'.format(db=database,
+                                              table=table,
+                                              fields='\t'.join(str(field) for field in fields)))
 
 
 if __name__ == '__main__':

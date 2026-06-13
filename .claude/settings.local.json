@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m py_compile hive_tables_metadata.py impala_tables_metadata.py tests/test_hive_tables_metadata.py)"
+    ]
+  }
+}
