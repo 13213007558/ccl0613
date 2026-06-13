@@ -117,11 +117,25 @@ def test_contains_in_list(filter_request_builder):
     assert str(builder.request.params) == "x=cs.%5B%7B%22a%22%3A+%22b%22%7D%5D"
 
 
+def test_contains_with_numeric_list(filter_request_builder):
+    builder = filter_request_builder.contains("x", [1, 2])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=cs.%7B1%2C2%7D"
+
+
 def test_contained_by_mixed_items(filter_request_builder):
     builder = filter_request_builder.contained_by("x", ["a", '["b", "c"]'])
 
     # {a,["b",+"c"]}
     assert str(builder.request.params) == "x=cd.%7Ba%2C%5B%22b%22%2C+%22c%22%5D%7D"
+
+
+def test_contained_by_with_numeric_list(filter_request_builder):
+    builder = filter_request_builder.contained_by("x", [1, 2, 3])
+
+    # {1,2,3}
+    assert str(builder.request.params) == "x=cd.%7B1%2C2%2C3%7D"
 
 
 def test_range_greater_than(filter_request_builder):
@@ -189,6 +203,13 @@ def test_overlaps(filter_request_builder):
 
     # {a,["b",+"c"]}
     assert str(builder.request.params) == "x=ov.%7Bis%3Aclosed%2Cseverity%3Ahigh%7D"
+
+
+def test_overlaps_with_mixed_list(filter_request_builder):
+    builder = filter_request_builder.overlaps("x", [1, "2"])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=ov.%7B1%2C2%7D"
 
 
 def test_overlaps_with_timestamp_range(filter_request_builder):
