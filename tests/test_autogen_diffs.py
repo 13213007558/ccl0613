@@ -4,6 +4,7 @@ from sqlalchemy import Boolean
 from sqlalchemy import CHAR
 from sqlalchemy import CheckConstraint
 from sqlalchemy import Column
+from sqlalchemy import Computed
 from sqlalchemy import DATE
 from sqlalchemy import DateTime
 from sqlalchemy import DECIMAL
@@ -941,6 +942,280 @@ class CompareServerDefaultTest(TestBase):
             eq_(diff[0][0][0], "modify_default")
         else:
             assert not diff
+
+
+class CompareComputedDefaultTest(TestBase):
+    """Unit tests for _normalize_computed_default,
+    _render_computed_default, and _compare_computed_default."""
+
+    def _normalize(self, sqltext):
+        from alembic.autogenerate.compare.server_defaults import (
+            _normalize_computed_default,
+        )
+
+        return _normalize_computed_default(sqltext)
+
+    # -- normalization: trivial differences that must NOT trigger --------
+
+    @testing.combinations(
+        ("a + b", "a+b"),
+        ("a  +  b", "a+b"),
+        ("\ta +\tb", "a+b"),
+        ("a +\nb", "a+b"),
+        ("a +\r\nb", "a+b"),
+        ("(a + b)", "a+b"),
+        ("((a + b))", "a+b"),
+        ("(a) + (b)", "a+b"),
+        ("A + B", "a+b"),
+        ("COALESCE(a, 0)", "coalescea,0"),
+        ("coalesce( a , 0 )", "coalescea,0"),
+        # quoting styles
+        ('"price" * "qty"', "price*qty"),
+        ("`price` * `qty`", "price*qty"),
+        ("[price] * [qty]", "price*qty"),
+        ("'literal'", "literal"),
+        # trailing semicolons some dialects add
+        ("a + b;", "a+b"),
+        ("a + b ;", "a+b"),
+        # combined trivial differences
+        ("( A + B )", "a+b"),
+        ("(a  +  b);", "a+b"),
+        ('("A" + "B");', "a+b"),
+        id_="ss",
+        argnames="sqltext,expected",
+    )
+    def test_normalize_ignores_trivial_differences(
+        self, sqltext, expected
+    ):
+        eq_(self._normalize(sqltext), expected)
+
+    @testing.combinations(
+        ("a + b", "a + b"),
+        ("(a + b)", "a + b"),
+        ("A + B", "a + b"),
+        ("a  +  b", "a + b"),
+        ("( A + B );", "a + b"),
+        ('("a" + "b")', "a + b"),
+        id_="ss",
+        argnames="lhs,rhs",
+    )
+    def test_normalize_equivalent_expressions_match(self, lhs, rhs):
+        eq_(self._normalize(lhs), self._normalize(rhs))
+
+    # -- normalization: real changes that MUST be detected --------------
+
+    @testing.combinations(
+        ("a + b", "a + c"),
+        ("a + b", "a * b"),
+        ("a + b", "a + b + c"),
+        ("COALESCE(a, 0)", "COALESCE(a, 1)"),
+        ("CAST(a AS INTEGER)", "CAST(a AS VARCHAR)"),
+        ("1", "2"),
+        ("foo(a, b)", "foo(a, c)"),
+        id_="ss",
+        argnames="lhs,rhs",
+    )
+    def test_normalize_detects_real_changes(self, lhs, rhs):
+        is_not_(self._normalize(lhs), self._normalize(rhs))
+
+    # -- _render_computed_default handles DefaultClause ----------------
+
+    def test_render_default_clause_textclause(self):
+        from sqlalchemy.engine.default import DefaultDialect
+        from sqlalchemy.sql.schema import DefaultClause
+
+        from alembic.autogenerate.compare.server_defaults import (
+            _render_computed_default,
+        )
+
+        dc = DefaultClause(text("a + b"))
+        ctx = mock.Mock()
+        ctx.dialect = DefaultDialect()
+        eq_(_render_computed_default(dc, ctx), "a + b")
+
+    def test_render_default_clause_string_arg(self):
+        from sqlalchemy.engine.default import DefaultDialect
+        from sqlalchemy.sql.schema import DefaultClause
+
+        from alembic.autogenerate.compare.server_defaults import (
+            _render_computed_default,
+        )
+
+        dc = DefaultClause("a + b")
+        ctx = mock.Mock()
+        ctx.dialect = DefaultDialect()
+        eq_(_render_computed_default(dc, ctx), "a + b")
+
+    def test_render_computed(self):
+        from sqlalchemy.engine.default import DefaultDialect
+
+        from alembic.autogenerate.compare.server_defaults import (
+            _render_computed_default,
+        )
+
+        comp = Computed("price * qty")
+        ctx = mock.Mock()
+        ctx.dialect = DefaultDialect()
+        eq_(_render_computed_default(comp, ctx), "price * qty")
+
+    def test_render_none_returns_empty(self):
+        from sqlalchemy.engine.default import DefaultDialect
+
+        from alembic.autogenerate.compare.server_defaults import (
+            _render_computed_default,
+        )
+
+        ctx = mock.Mock()
+        ctx.dialect = DefaultDialect()
+        eq_(_render_computed_default(None, ctx), "")
+
+    # -- _compare_computed_default integration -------------------------
+
+    def _make_autogen_context(self):
+        from sqlalchemy.engine.default import DefaultDialect
+
+        ctx = mock.Mock()
+        ctx.dialect = DefaultDialect()
+        return ctx
+
+    def _make_column(self, server_default):
+        col = mock.Mock()
+        col.server_default = server_default
+        return col
+
+    def test_compare_both_computed_same_expr_no_warning(self):
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(Computed("a + b"))
+        metadata_col = self._make_column(Computed("a + b"))
+
+        with mock.patch(
+            "alembic.autogenerate.compare.server_defaults."
+            "_warn_computed_not_supported"
+        ) as warn:
+            _compare_computed_default(
+                ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+            )
+            warn.assert_not_called()
+
+    def test_compare_both_computed_trivial_diff_no_warning(self):
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(Computed("(A + B)"))
+        metadata_col = self._make_column(Computed("a + b"))
+
+        with mock.patch(
+            "alembic.autogenerate.compare.server_defaults."
+            "_warn_computed_not_supported"
+        ) as warn:
+            _compare_computed_default(
+                ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+            )
+            warn.assert_not_called()
+
+    def test_compare_both_computed_real_diff_warns(self):
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(Computed("a + b"))
+        metadata_col = self._make_column(Computed("a * b"))
+
+        with mock.patch(
+            "alembic.autogenerate.compare.server_defaults."
+            "_warn_computed_not_supported"
+        ) as warn:
+            _compare_computed_default(
+                ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+            )
+            warn.assert_called_once_with("t", "c")
+
+    def test_compare_metadata_computed_conn_default_clause_same_no_warn(
+        self,
+    ):
+        """When a dialect reflects a computed column as a plain
+        DefaultClause with the same expression, no warning should
+        be emitted."""
+        from sqlalchemy.sql.schema import DefaultClause
+
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(DefaultClause(text("a + b")))
+        metadata_col = self._make_column(Computed("a + b"))
+
+        with mock.patch(
+            "alembic.autogenerate.compare.server_defaults."
+            "_warn_computed_not_supported"
+        ) as warn:
+            _compare_computed_default(
+                ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+            )
+            warn.assert_not_called()
+
+    def test_compare_metadata_computed_conn_default_clause_diff_warns(
+        self,
+    ):
+        from sqlalchemy.sql.schema import DefaultClause
+
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(DefaultClause(text("a * b")))
+        metadata_col = self._make_column(Computed("a + b"))
+
+        with mock.patch(
+            "alembic.autogenerate.compare.server_defaults."
+            "_warn_computed_not_supported"
+        ) as warn:
+            _compare_computed_default(
+                ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+            )
+            warn.assert_called_once_with("t", "c")
+
+    def test_compare_metadata_computed_conn_none_warns(self):
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(None)
+        metadata_col = self._make_column(Computed("a + b"))
+
+        with mock.patch(
+            "alembic.autogenerate.compare.server_defaults."
+            "_warn_computed_not_supported"
+        ) as warn:
+            _compare_computed_default(
+                ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+            )
+            warn.assert_called_once_with("t", "c")
+
+    def test_compare_metadata_not_computed_continues(self):
+        from alembic.autogenerate.compare.server_defaults import (
+            _compare_computed_default,
+        )
+        from alembic.util import PriorityDispatchResult
+
+        ctx = self._make_autogen_context()
+        conn_col = self._make_column(None)
+        metadata_col = self._make_column(text("42"))
+
+        result = _compare_computed_default(
+            ctx, mock.Mock(), None, "t", "c", conn_col, metadata_col
+        )
+        eq_(result, PriorityDispatchResult.CONTINUE)
 
 
 class CompareMetadataToInspectorTest(TestBase):

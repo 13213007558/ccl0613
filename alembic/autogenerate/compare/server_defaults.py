@@ -54,8 +54,39 @@ def _normalize_computed_default(sqltext: str) -> str:
     so filter out most forms of variability from the SQL text.
 
     """
+    return re.sub(r"[\s\(\)'\"`\[\];]", "", sqltext).lower()
 
-    return re.sub(r"[ \(\)'\"`\[\]\t\r\n]", "", sqltext).lower()
+
+def _render_computed_default(
+    server_default: Any, autogen_context: AutogenContext
+) -> str:
+    """Render a server default to a SQL string for computed-column
+    comparison.
+
+    Handles :class:`.Computed` as well as plain
+    :class:`.DefaultClause` objects that some dialects produce when
+    reflecting generated columns.  Returns an empty string when the
+    default cannot be rendered so that the caller always has a
+    comparable value.
+    """
+    if isinstance(server_default, sa_schema.Computed):
+        return str(
+            server_default.sqltext.compile(
+                dialect=autogen_context.dialect,
+                compile_kwargs={"literal_binds": True},
+            )
+        )
+    elif isinstance(server_default, DefaultClause):
+        if isinstance(server_default.arg, str):
+            return server_default.arg
+        else:
+            return str(
+                server_default.arg.compile(
+                    dialect=autogen_context.dialect,
+                    compile_kwargs={"literal_binds": True},
+                )
+            )
+    return ""
 
 
 def _compare_computed_default(
@@ -82,33 +113,18 @@ def _compare_computed_default(
     if not sqla_compat._server_default_is_computed(metadata_default):
         return PriorityDispatchResult.CONTINUE
 
-    rendered_metadata_default = str(
-        cast(sa_schema.Computed, metadata_col.server_default).sqltext.compile(
-            dialect=autogen_context.dialect,
-            compile_kwargs={"literal_binds": True},
-        )
-    )
-
     # since we cannot change computed columns, we do only a crude comparison
     # here where we try to eliminate syntactical differences in order to
     # get a minimal comparison just to emit a warning.
 
     rendered_metadata_default = _normalize_computed_default(
-        rendered_metadata_default
+        _render_computed_default(
+            metadata_col.server_default, autogen_context
+        )
     )
-
-    if isinstance(conn_col.server_default, sa_schema.Computed):
-        rendered_conn_default = str(
-            conn_col.server_default.sqltext.compile(
-                dialect=autogen_context.dialect,
-                compile_kwargs={"literal_binds": True},
-            )
-        )
-        rendered_conn_default = _normalize_computed_default(
-            rendered_conn_default
-        )
-    else:
-        rendered_conn_default = ""
+    rendered_conn_default = _normalize_computed_default(
+        _render_computed_default(conn_col.server_default, autogen_context)
+    )
 
     if rendered_metadata_default != rendered_conn_default:
         _warn_computed_not_supported(tname, cname)
