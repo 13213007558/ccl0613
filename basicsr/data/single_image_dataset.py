@@ -22,6 +22,12 @@ class SingleImageDataset(data.Dataset):
             dataroot_lq (str): Data root path for lq.
             meta_info_file (str): Path for meta information file.
             io_backend (dict): IO backend type and other kwarg.
+            recursive (bool): Whether to recursively scan sub-directories.
+                Default: False.
+            img_suffix (str | tuple(str) | None): File suffix filter for
+                scanned images, e.g. ``'.png'`` or ``('.png', '.jpg')``.
+                When *None* (default), every non-hidden file is included.
+                Default: None.
     """
 
     def __init__(self, opt):
@@ -42,7 +48,13 @@ class SingleImageDataset(data.Dataset):
             with open(self.opt['meta_info_file'], 'r') as fin:
                 self.paths = [osp.join(self.lq_folder, line.rstrip().split(' ')[0]) for line in fin]
         else:
-            self.paths = sorted(list(scandir(self.lq_folder, full_path=True)))
+            self.paths = sorted(
+                list(
+                    scandir(
+                        self.lq_folder,
+                        suffix=self.opt.get('img_suffix'),
+                        recursive=self.opt.get('recursive', False),
+                        full_path=True)))
 
     def __getitem__(self, index):
         if self.file_client is None:
