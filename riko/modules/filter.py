@@ -45,9 +45,9 @@ ITER_ATTRS = {"__next__", "next", "__iter__"}
 COMBINE_BOOLEAN = {"and": all, "or": any}
 
 SWITCH = {
-    "contains": lambda x, y: x and y.lower() in x.lower(),
-    "doesnotcontain": lambda x, y: x and y.lower() not in x.lower(),
-    "matches": lambda x, y: re.search(y, x),
+    "contains": lambda x, y: isinstance(x, str) and isinstance(y, str) and y.lower() in x.lower(),
+    "doesnotcontain": lambda x, y: isinstance(x, str) and isinstance(y, str) and y.lower() not in x.lower(),
+    "matches": lambda x, y: bool(re.search(y, x)) if isinstance(x, str) and isinstance(y, str) else False,
     "eq": op.eq,
     "is": op.eq,
     "isnot": op.ne,
