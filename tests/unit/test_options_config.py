@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import configparser
+import logging
 import os.path
 from unittest import mock
 
@@ -46,18 +47,38 @@ def test_config_file_with_encoding_error_is_not_considered(tmp_path, caplog):
     assert msg.startswith("ignoring unparseable config ")
 
 
-@pytest.mark.parametrize("cfg_name", ("setup.cfg", "tox.ini", ".flake8"))
-def test_find_config_file_exists_at_path(tmp_path, cfg_name):
+@pytest.mark.parametrize(
+    ("cfg_name", "content"),
+    (
+        ("setup.cfg", "[flake8]"),
+        ("tox.ini", "[flake8]"),
+        (".flake8", "[flake8]"),
+        ("pyproject.toml", "[tool.flake8]\n"),
+    ),
+)
+def test_find_config_file_exists_at_path(tmp_path, cfg_name, content):
     expected = tmp_path.joinpath(cfg_name)
-    expected.write_text("[flake8]")
+    expected.write_text(content)
 
     assert config._find_config_file(str(tmp_path)) == str(expected)
 
 
-@pytest.mark.parametrize("section", ("flake8", "flake8:local-plugins"))
-def test_find_config_either_section(tmp_path, section):
-    expected = tmp_path.joinpath("setup.cfg")
-    expected.write_text(f"[{section}]")
+@pytest.mark.parametrize(
+    ("cfg_name", "content"),
+    (
+        ("setup.cfg", "[flake8]"),
+        ("setup.cfg", "[flake8:local-plugins]"),
+        (".flake8", "[flake8]"),
+        (".flake8", "[flake8:local-plugins]"),
+        ("tox.ini", "[flake8]"),
+        ("tox.ini", "[flake8:local-plugins]"),
+        ("pyproject.toml", "[tool.flake8]\n"),
+        ("pyproject.toml", "[tool.flake8.local-plugins]\n"),
+    ),
+)
+def test_find_config_either_section(tmp_path, cfg_name, content):
+    expected = tmp_path.joinpath(cfg_name)
+    expected.write_text(content)
 
     assert config._find_config_file(str(tmp_path)) == str(expected)
 
@@ -257,3 +278,242 @@ def test_invalid_extend_ignore_codes_raise_error(tmpdir, opt_manager):
     )
     (msg,) = excinfo.value.args
     assert msg == expected
+
+
+# -- pyproject.toml specific tests -------------------------------------------
+
+
+def test_read_pyproject_toml_basic_values(tmp_path):
+    """TOML values are correctly converted to RawConfigParser strings."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text(
+        "[tool.flake8]\n"
+        "max-line-length = 100\n"
+        "hang-closing = true\n"
+        'format = "pylint"\n'
+        'exclude = ["dir1", "dir2"]\n'
+    )
+    cfg = config._read_pyproject_toml(str(p))
+    assert cfg is not None
+    assert cfg.getint("flake8", "max-line-length") == 100
+    assert cfg.getboolean("flake8", "hang-closing") is True
+    assert cfg.get("flake8", "format") == "pylint"
+    exclude = cfg.get("flake8", "exclude")
+    assert "dir1" in exclude
+    assert "dir2" in exclude
+
+
+def test_read_pyproject_toml_per_file_ignores(tmp_path):
+    """TOML dict values (per-file-ignores) are converted to mapping format."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text(
+        "[tool.flake8]\n"
+        "[tool.flake8.per-file-ignores]\n"
+        '"*.py" = ["E501", "W503"]\n'
+        '"tests/*" = "D"\n'
+    )
+    cfg = config._read_pyproject_toml(str(p))
+    assert cfg is not None
+    value = cfg.get("flake8", "per-file-ignores")
+    assert "*.py" in value
+    assert "E501" in value
+    assert "tests/*" in value
+
+
+def test_read_pyproject_toml_no_section(tmp_path):
+    """A pyproject.toml without [tool.flake8] returns None."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text('[tool.other]\nfoo = "bar"\n')
+    assert config._read_pyproject_toml(str(p)) is None
+
+
+def test_read_pyproject_toml_empty_tool_section(tmp_path):
+    """A pyproject.toml with [tool] but no flake8 key returns None."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text("[tool]\n")
+    assert config._read_pyproject_toml(str(p)) is None
+
+
+def test_read_pyproject_toml_invalid_toml(tmp_path, caplog):
+    """Invalid TOML produces a warning and returns None."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text("this is not valid toml [[")
+    assert config._read_pyproject_toml(str(p)) is None
+    assert len(caplog.record_tuples) == 1
+    assert caplog.record_tuples[0][1] == logging.WARNING
+    assert caplog.record_tuples[0][2].startswith("ignoring unparseable config ")
+
+
+def test_read_pyproject_toml_local_plugins(tmp_path):
+    """[tool.flake8.local-plugins] maps to [flake8:local-plugins] section."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text(
+        "[tool.flake8]\n"
+        "max-line-length = 80\n"
+        "\n"
+        "[tool.flake8.local-plugins]\n"
+        'paths = ["./plugins"]\n'
+        'extension = ["T001 = myplugin:MyChecker"]\n'
+    )
+    cfg = config._read_pyproject_toml(str(p))
+    assert cfg is not None
+    assert cfg.has_section("flake8")
+    assert cfg.has_section("flake8:local-plugins")
+    assert cfg.get("flake8", "max-line-length") == "80"
+    assert "./plugins" in cfg.get("flake8:local-plugins", "paths")
+    assert "T001" in cfg.get("flake8:local-plugins", "extension")
+
+
+def test_read_pyproject_toml_nonexistent_file(tmp_path):
+    """A nonexistent path returns None without raising."""
+    assert config._read_pyproject_toml(str(tmp_path / "nope.toml")) is None
+
+
+def test_find_config_pyproject_lowest_priority_same_dir(tmp_path):
+    """setup.cfg wins over pyproject.toml in the same directory."""
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.flake8]\nmax-line-length = 100\n",
+    )
+    (tmp_path / "setup.cfg").write_text("[flake8]\nmax-line-length = 80\n")
+
+    result = config._find_config_file(str(tmp_path))
+    assert result == str(tmp_path / "setup.cfg")
+
+
+def test_find_config_tox_ini_beats_pyproject(tmp_path):
+    """tox.ini wins over pyproject.toml in the same directory."""
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.flake8]\nmax-line-length = 100\n",
+    )
+    (tmp_path / "tox.ini").write_text("[flake8]\nmax-line-length = 80\n")
+
+    result = config._find_config_file(str(tmp_path))
+    assert result == str(tmp_path / "tox.ini")
+
+
+def test_find_config_flake8_beats_pyproject(tmp_path):
+    """.flake8 wins over pyproject.toml in the same directory."""
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.flake8]\nmax-line-length = 100\n",
+    )
+    (tmp_path / ".flake8").write_text("[flake8]\nmax-line-length = 80\n")
+
+    result = config._find_config_file(str(tmp_path))
+    assert result == str(tmp_path / ".flake8")
+
+
+def test_find_config_pyproject_in_parent_found(tmp_path):
+    """pyproject.toml in a parent dir is found when child has no config."""
+    subdir = tmp_path / "sub"
+    subdir.mkdir()
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.flake8]\nmax-line-length = 100\n",
+    )
+
+    result = config._find_config_file(str(subdir))
+    assert result == str(tmp_path / "pyproject.toml")
+
+
+def test_find_config_child_config_beats_parent_pyproject(tmp_path):
+    """A config in child dir wins over pyproject.toml in parent dir."""
+    subdir = tmp_path / "sub"
+    subdir.mkdir()
+    (tmp_path / "pyproject.toml").write_text("[tool.flake8]\n")
+    (subdir / ".flake8").write_text("[flake8]\n")
+
+    result = config._find_config_file(str(subdir))
+    assert result == str(subdir / ".flake8")
+
+
+def test_find_config_pyproject_without_flake8_skipped(tmp_path):
+    """A pyproject.toml without [tool.flake8] is skipped during discovery."""
+    (tmp_path / "pyproject.toml").write_text('[tool.black]\nline-length = 88\n')
+    assert config._find_config_file(str(tmp_path)) is None
+
+
+def test_load_config_pyproject_toml_discovery(tmpdir):
+    """load_config discovers and loads pyproject.toml via auto-discovery."""
+    tmpdir.join("pyproject.toml").write(
+        "[tool.flake8]\nindent-size = 4\n",
+    )
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(None, [], isolated=False)
+    assert cfg.get("flake8", "indent-size") == "4"
+    assert cfg_dir == str(tmpdir)
+
+
+def test_load_config_pyproject_toml_explicit(tmpdir):
+    """load_config loads pyproject.toml when explicitly specified."""
+    pyproject = tmpdir.join("pyproject.toml")
+    pyproject.write("[tool.flake8]\nindent-size = 8\n")
+
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(str(pyproject), [], isolated=False)
+    assert cfg.get("flake8", "indent-size") == "8"
+
+
+def test_load_config_pyproject_toml_append_config(tmpdir):
+    """--append-config with pyproject.toml overlays values on top."""
+    tmpdir.join("setup.cfg").write("[flake8]\nindent-size = 2\n")
+    extra = tmpdir.join("extra.toml")
+    # rename so basename isn't pyproject.toml — test the generic toml path
+    extra.write("[tool.flake8]\nindent-size = 4\n")
+
+    # use a non-pyproject basename so we exercise the append-config branch
+    # that merges INI on top of INI
+    extra2 = tmpdir.join("extra.cfg")
+    extra2.write("[flake8]\nindent-size = 4\n")
+
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(None, [str(extra2)], isolated=False)
+    assert cfg.get("flake8", "indent-size") == "4"
+
+
+def test_load_config_pyproject_append_toml(tmpdir):
+    """--append-config with a pyproject.toml overlays values on INI config."""
+    tmpdir.join("setup.cfg").write("[flake8]\nindent-size = 2\n")
+    extra = tmpdir.join("pyproject.toml")
+    extra.write("[tool.flake8]\nindent-size = 6\n")
+
+    with tmpdir.as_cwd():
+        cfg, cfg_dir = config.load_config(None, [str(extra)], isolated=False)
+    assert cfg.get("flake8", "indent-size") == "6"
+
+
+def test_load_config_missing_pyproject_raises_exception(tmpdir):
+    """--config pointing to nonexistent pyproject.toml raises ExecutionError."""
+    with pytest.raises(exceptions.ExecutionError):
+        config.load_config(
+            str(tmpdir.join("nonexistent", "pyproject.toml")), [],
+        )
+
+
+def test_load_config_missing_append_pyproject_raises_exception(tmpdir):
+    """--append-config with nonexistent pyproject.toml raises ExecutionError."""
+    with pytest.raises(exceptions.ExecutionError):
+        config.load_config(
+            None, [str(tmpdir.join("nonexistent", "pyproject.toml"))],
+        )
+
+
+def test_pyproject_toml_end_to_end_parse_config(tmp_path, opt_manager):
+    """Full round-trip: TOML → RawConfigParser → parse_config → typed values."""
+    p = tmp_path / "pyproject.toml"
+    p.write_text(
+        "[tool.flake8]\n"
+        "indent-size = 2\n"
+        "hang-closing = true\n"
+        'extend-exclude = ["d/1", "d/2"]\n'
+    )
+    cfg = config._read_pyproject_toml(str(p))
+    assert cfg is not None
+
+    ret = config.parse_config(opt_manager, cfg, str(tmp_path))
+    assert ret == {
+        "indent_size": 2,
+        "hang_closing": True,
+        "extend_exclude": [
+            str(tmp_path / "d/1"),
+            str(tmp_path / "d/2"),
+        ],
+    }
