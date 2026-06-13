@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import configparser
+import difflib
 import importlib.metadata
 import inspect
 import itertools
@@ -236,11 +237,39 @@ def _check_required_plugins(
     missing_plugins = expected_names - plugin_names
 
     if missing_plugins:
+        banned = {
+            utils.normalize_pypi_name(name): version
+            for name, version in BANNED_PLUGINS.items()
+        }
+        installed = sorted(plugin_names)
+
+        reasons = []
+        for name in sorted(missing_plugins):
+            if name in banned:
+                reasons.append(
+                    f"- {name}: obsolete plugin disabled in "
+                    f"flake8>={banned[name]} "
+                    f"(it is never loaded, even if installed)",
+                )
+                continue
+
+            close = difflib.get_close_matches(name, installed, n=1, cutoff=0.8)
+            if close:
+                reasons.append(
+                    f"- {name}: not installed -- did you mean {close[0]}? "
+                    f"(possible name typo or format mismatch)",
+                )
+            else:
+                reasons.append(f"- {name}: not installed")
+
         raise ExecutionError(
             f"required plugins were not installed!\n"
-            f"- installed: {', '.join(sorted(plugin_names))}\n"
+            f"- installed: {', '.join(installed)}\n"
             f"- expected: {', '.join(sorted(expected_names))}\n"
-            f"- missing: {', '.join(sorted(missing_plugins))}",
+            f"- missing: {', '.join(sorted(missing_plugins))}\n"
+            f"\n"
+            f"could not resolve the following required plugins:\n"
+            + "\n".join(reasons),
         )
 
 

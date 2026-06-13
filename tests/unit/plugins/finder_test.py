@@ -615,7 +615,10 @@ def test_find_plugins_plugin_is_missing(flake8_dist, flake8_foo_dist):
             "required plugins were not installed!\n"
             "- installed: flake8, pycodestyle, pyflakes\n"
             "- expected: flake8-foo\n"
-            "- missing: flake8-foo"
+            "- missing: flake8-foo\n"
+            "\n"
+            "could not resolve the following required plugins:\n"
+            "- flake8-foo: not installed"
         )
 
 
@@ -634,6 +637,101 @@ def test_find_plugins_name_normalization(flake8_foo_dist):
         return_value=[flake8_foo_dist],
     ):
         finder.find_plugins(cfg, opts)
+
+
+def test_check_required_plugins_ok():
+    # a satisfied requirement does not raise
+    finder._check_required_plugins(
+        [_plugin(package="flake8-foo")],
+        frozenset(("flake8-foo",)),
+    )
+
+
+def test_check_required_plugins_not_installed():
+    with pytest.raises(ExecutionError) as excinfo:
+        finder._check_required_plugins(
+            [_plugin(package="flake8-foo")],
+            frozenset(("flake8-unrelated",)),
+        )
+
+    (msg,) = excinfo.value.args
+    assert msg == (
+        "required plugins were not installed!\n"
+        "- installed: flake8-foo\n"
+        "- expected: flake8-unrelated\n"
+        "- missing: flake8-unrelated\n"
+        "\n"
+        "could not resolve the following required plugins:\n"
+        "- flake8-unrelated: not installed"
+    )
+
+
+def test_check_required_plugins_name_format_mismatch():
+    # `flake8foo` does not normalize to `flake8-foo` (no separator to collapse)
+    # so the user gets a "did you mean" hint instead of a flat "not installed"
+    with pytest.raises(ExecutionError) as excinfo:
+        finder._check_required_plugins(
+            [_plugin(package="flake8-foo")],
+            frozenset(("flake8foo",)),
+        )
+
+    (msg,) = excinfo.value.args
+    assert msg == (
+        "required plugins were not installed!\n"
+        "- installed: flake8-foo\n"
+        "- expected: flake8foo\n"
+        "- missing: flake8foo\n"
+        "\n"
+        "could not resolve the following required plugins:\n"
+        "- flake8foo: not installed -- did you mean flake8-foo? "
+        "(possible name typo or format mismatch)"
+    )
+
+
+def test_check_required_plugins_disabled():
+    # a banned/obsolete plugin is skipped during discovery, so requiring it
+    # reports *why* it is unavailable rather than a misleading "not installed"
+    with pytest.raises(ExecutionError) as excinfo:
+        finder._check_required_plugins(
+            [_plugin(package="flake8-foo")],
+            frozenset(("flake8-colors",)),
+        )
+
+    (msg,) = excinfo.value.args
+    assert msg == (
+        "required plugins were not installed!\n"
+        "- installed: flake8-foo\n"
+        "- expected: flake8-colors\n"
+        "- missing: flake8-colors\n"
+        "\n"
+        "could not resolve the following required plugins:\n"
+        "- flake8-colors: obsolete plugin disabled in flake8>=5.0 "
+        "(it is never loaded, even if installed)"
+    )
+
+
+def test_check_required_plugins_reports_each_missing():
+    # each missing plugin is diagnosed independently in a single error
+    with pytest.raises(ExecutionError) as excinfo:
+        finder._check_required_plugins(
+            [_plugin(package="flake8-foo")],
+            frozenset(("flake8-colors", "flake8foo", "flake8-nope")),
+        )
+
+    (msg,) = excinfo.value.args
+    assert msg == (
+        "required plugins were not installed!\n"
+        "- installed: flake8-foo\n"
+        "- expected: flake8-colors, flake8-nope, flake8foo\n"
+        "- missing: flake8-colors, flake8-nope, flake8foo\n"
+        "\n"
+        "could not resolve the following required plugins:\n"
+        "- flake8-colors: obsolete plugin disabled in flake8>=5.0 "
+        "(it is never loaded, even if installed)\n"
+        "- flake8-nope: not installed\n"
+        "- flake8foo: not installed -- did you mean flake8-foo? "
+        "(possible name typo or format mismatch)"
+    )
 
 
 def test_parameters_for_class_plugin():
