@@ -65,6 +65,7 @@ class DockerHubTags(CLI):
         # super().__init__()
         self._CLI__parser.usage = '{0} [options] repo1 repo2 ...'.format(prog)
         self.quiet = False
+        self.format_json = False
         self.timeout_default = 60
         self.url_base = 'https://registry.hub.docker.com/v2/repositories'
         self.url = self.url_base
@@ -74,23 +75,42 @@ class DockerHubTags(CLI):
     def add_options(self):
         self.add_opt('-q', '--quiet', action='store_true', default=False,
                      help='Output only the tags, one per line (useful for shell scripting)')
+        self.add_opt('-j', '--json', action='store_true', default=False,
+                     help='Output tags in JSON format (a dict of repo => tag list; overrides --quiet)')
 
     def run(self):
         if not self.args:
             self.usage('no repos given as args')
         self.quiet = self.get_opt('quiet')
-        if not self.quiet:
-            # cheaper but lgtm hassling me, not a security issue but will shut them up
-            print('\nDocker', end='')
-            #if 'registry.hub.docker.com' in self.url_base:
-            # match anchors but I prefer explicit anchor, more intuitive for other generic language coders
-            if re.match(r'^https://registry\.hub\.docker\.com/', self.url_base):
-                print('Hub')
-            else:
-                print(' Registry:  {0}'.format(self.url_base.split('/v2', 1)[0]))
-            print()
+        self.format_json = self.get_opt('json')
+        if not self.quiet and not self.format_json:
+            self.print_header()
+        json_output = {}
         for arg in self.args:
-            self.print_tags(arg)
+            arg = self.normalize_repo_arg(arg)
+            if self.format_json:
+                # strip any accidental tag suffix, consistent with print_tags()
+                repo = arg.split(':')[0]
+                json_output[self.canonical_repo(repo)] = self.get_tags(repo)
+            else:
+                self.print_tags(arg)
+        if self.format_json:
+            print(json.dumps(json_output, indent=4, sort_keys=True))
+
+    def print_header(self):
+        # cheaper but lgtm hassling me, not a security issue but will shut them up
+        print('\nDocker', end='')
+        #if 'registry.hub.docker.com' in self.url_base:
+        # match anchors but I prefer explicit anchor, more intuitive for other generic language coders
+        if re.match(r'^https://registry\.hub\.docker\.com/', self.url_base):
+            print('Hub')
+        else:
+            print(' Registry:  {0}'.format(self.url_base.split('/v2', 1)[0]))
+        print()
+
+    def normalize_repo_arg(self, arg):  # pylint: disable=no-self-use
+        # hook for subclasses (e.g. Quay) to strip registry-specific arg prefixes
+        return arg
 
     def print_tags(self, repo):
         # strip any accidental tag suffixes for convenience
@@ -105,6 +125,13 @@ class DockerHubTags(CLI):
         print('\n{0}'.format(indent).join(self.get_tags(repo)))
         if not self.quiet:
             print()
+
+    @staticmethod
+    def canonical_repo(repo):
+        # mirror the namespace defaulting done in get_tags() so JSON keys are fully qualified
+        if '/' not in repo:
+            repo = 'library/{0}'.format(repo)
+        return repo
 
     def get_tags(self, repo):
         namespace = 'library'

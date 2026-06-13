@@ -56,17 +56,11 @@ class QuayTags(DockerHubTags):
         # super().__init__()
         self.url_base = 'http://quay.io/v2'
 
-    def run(self):
-        if not self.args:
-            self.usage('no repos given as args')
-        self.quiet = self.get_opt('quiet')
-        if not self.quiet:
-            print('\nQuay.io ', end='')
-        re_quay = re.compile('^quay.io/', re.I)
-        for arg in self.args:
-            if re_quay.match(arg):
-                arg = re_quay.sub('', arg)
-            self.print_tags(arg)
+    def print_header(self):
+        print('\nQuay.io ', end='')
+
+    def normalize_repo_arg(self, arg):
+        return re.sub('^quay.io/', '', arg, flags=re.I)
 
 
 if __name__ == '__main__':

@@ -69,6 +69,8 @@ class DockerRegistryTags(DockerHubTags):
         self.add_ssl_option()
         self.add_opt('-q', '--quiet', action='store_true', default=False,
                      help='Output only the tags, one per line (useful for shell scripting)')
+        self.add_opt('-j', '--json', action='store_true', default=False,
+                     help='Output tags in JSON format (a dict of repo => tag list; overrides --quiet)')
 
     def process_options(self):
         host = self.get_opt('host')
