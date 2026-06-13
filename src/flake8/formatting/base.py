@@ -47,6 +47,7 @@ class BaseFormatter:
         self.filename = options.output_file
         self.output_fd: IO[str] | None = None
         self.newline = "\n"
+        self.output_file_mode = getattr(options, "output_file_mode", "a")
         self.color = options.color == "always" or (
             options.color == "auto"
             and sys.stdout.isatty()
@@ -81,7 +82,7 @@ class BaseFormatter:
         if self.filename:
             dirname = os.path.dirname(os.path.abspath(self.filename))
             os.makedirs(dirname, exist_ok=True)
-            self.output_fd = open(self.filename, "a")
+            self.output_fd = open(self.filename, self.output_file_mode)
 
     def handle(self, error: Violation) -> None:
         """Handle an error reported by Flake8.

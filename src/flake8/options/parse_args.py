@@ -23,6 +23,8 @@ def parse_args(
     # that it can be reparsed again for the BaseFormatter.filename.
     if args0.output_file:
         rest.extend(("--output-file", args0.output_file))
+    if args0.output_file_mode != "a":
+        rest.extend(("--output-file-mode", args0.output_file_mode))
 
     flake8.configure_logging(args0.verbose, args0.output_file)
 

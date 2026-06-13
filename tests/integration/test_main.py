@@ -358,6 +358,46 @@ def test_output_file(tmpdir, capsys):
     assert tmpdir.join("a/b/f").read() == expected
 
 
+def test_output_file_mode_write_overwrites(tmpdir, capsys):
+    """Ensure that --output-file-mode=w truncates existing content."""
+    tmpdir.join("t.py").write("import os\n")
+    out_file = tmpdir.join("out.txt")
+    out_file.write("stale content from a previous CI run\n")
+
+    with tmpdir.as_cwd():
+        assert cli.main([
+            "t.py",
+            "--output-file=out.txt",
+            "--output-file-mode=w",
+        ]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+    expected = "t.py:1:1: F401 'os' imported but unused\n"
+    assert out_file.read() == expected
+
+
+def test_output_file_mode_append_preserves(tmpdir, capsys):
+    """Ensure that the default append mode keeps existing content."""
+    tmpdir.join("t.py").write("import os\n")
+    out_file = tmpdir.join("out.txt")
+    out_file.write("previous line\n")
+
+    with tmpdir.as_cwd():
+        assert cli.main([
+            "t.py",
+            "--output-file=out.txt",
+        ]) == 1
+
+    out, err = capsys.readouterr()
+    assert out == err == ""
+
+    content = out_file.read()
+    assert content.startswith("previous line\n")
+    assert "t.py:1:1: F401 'os' imported but unused\n" in content
+
+
 def test_early_keyboard_interrupt_does_not_crash(capsys):
     with mock.patch.object(
         config, "load_config", side_effect=KeyboardInterrupt,

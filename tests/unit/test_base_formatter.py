@@ -16,22 +16,63 @@ def options(**kwargs):
     """Create an argparse.Namespace instance."""
     kwargs.setdefault("color", "auto")
     kwargs.setdefault("output_file", None)
+    kwargs.setdefault("output_file_mode", "a")
     kwargs.setdefault("tee", False)
     return argparse.Namespace(**kwargs)
 
 
-@pytest.mark.parametrize("filename", [None, "out.txt"])
-def test_start(filename):
-    """Verify we open a new file in the start method."""
+@pytest.mark.parametrize(
+    ("filename", "mode"),
+    [
+        (None, "a"),
+        (None, "w"),
+        ("out.txt", "a"),
+        ("out.txt", "w"),
+    ],
+)
+def test_start(filename, mode):
+    """Verify we open a new file with the requested mode in start()."""
     mock_open = mock.mock_open()
-    formatter = base.BaseFormatter(options(output_file=filename))
+    formatter = base.BaseFormatter(
+        options(output_file=filename, output_file_mode=mode),
+    )
     with mock.patch("flake8.formatting.base.open", mock_open):
         formatter.start()
 
     if filename is None:
         assert mock_open.called is False
     else:
-        mock_open.assert_called_once_with(filename, "a")
+        mock_open.assert_called_once_with(filename, mode)
+
+
+def test_start_append_preserves_existing_content(tmp_path):
+    """Verify that the default append mode keeps existing file content."""
+    output = tmp_path / "out.txt"
+    output.write_text("old line\n")
+
+    formatter = base.BaseFormatter(
+        options(output_file=str(output), output_file_mode="a"),
+    )
+    formatter.start()
+    formatter._write("new line")
+    formatter.stop()
+
+    assert output.read_text() == "old line\nnew line\n"
+
+
+def test_start_write_mode_truncates_existing_content(tmp_path):
+    """Verify that write mode discards previous file content."""
+    output = tmp_path / "out.txt"
+    output.write_text("old line\n")
+
+    formatter = base.BaseFormatter(
+        options(output_file=str(output), output_file_mode="w"),
+    )
+    formatter.start()
+    formatter._write("new line")
+    formatter.stop()
+
+    assert output.read_text() == "new line\n"
 
 
 def test_stop():

@@ -35,6 +35,15 @@ def stage1_arg_parser() -> argparse.ArgumentParser:
         "--output-file", default=None, help="Redirect report to a file.",
     )
 
+    parser.add_argument(
+        "--output-file-mode",
+        default="a",
+        choices=("a", "w"),
+        help="Mode for writing to the output file.  'a' appends to the "
+        "existing file (the default); 'w' overwrites (truncates) it.  "
+        "Only meaningful when used with --output-file.",
+    )
+
     # Config file options
 
     parser.add_argument(
