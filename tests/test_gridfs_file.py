@@ -92,6 +92,44 @@ class TestGridFSFile(unittest.TestCase):
 
         self.assertRaises(errors.OperationFailed, f.read)
 
+    def test_metadata(self):
+        # contentType/aliases/metadata should be preserved when reading a file
+        id = self.fs.put(
+            b"hello world",
+            filename="hello.txt",
+            contentType="text/plain",
+            aliases=["greeting", "salutation"],
+            metadata={"author": "test", "tags": ["a", "b"]},
+        )
+        doc = self.collection.files.find_one(id)
+        f = self.get_file(doc)
+
+        self.assertEqual("hello.txt", f.filename)
+        self.assertEqual("text/plain", f.content_type)
+        self.assertEqual(["greeting", "salutation"], f.aliases)
+        self.assertEqual({"author": "test", "tags": ["a", "b"]}, f.metadata)
+
+        metadata = f.get_metadata()
+        self.assertEqual("hello.txt", metadata["filename"])
+        self.assertEqual("text/plain", metadata["contentType"])
+        self.assertEqual(["greeting", "salutation"], metadata["aliases"])
+        self.assertEqual({"author": "test", "tags": ["a", "b"]}, metadata["metadata"])
+
+    def test_metadata_absent(self):
+        # Optional fields should be omitted from metadata when not present
+        id = self.fs.put(b"hello world", filename="hello.txt")
+        doc = self.collection.files.find_one(id)
+        f = self.get_file(doc)
+
+        self.assertIsNone(f.content_type)
+        self.assertIsNone(f.aliases)
+        self.assertIsNone(f.metadata)
+
+        metadata = f.get_metadata()
+        self.assertNotIn("contentType", metadata)
+        self.assertNotIn("aliases", metadata)
+        self.assertNotIn("metadata", metadata)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,9 @@ class GridFSFile(object):
         self._id = doc["_id"]
         self.f = gridfs.GridOut(collection, file_document=doc)
         self.filename = self.f.filename
+        self.content_type = self.f.content_type
+        self.aliases = self.f.aliases
+        self.metadata = self.f.metadata
         self.length = self.f.length
         self.upload_date = self.f.upload_date
         self.md5 = self.f.md5
@@ -21,6 +24,12 @@ class GridFSFile(object):
         result = {"_id": self._id, "upload_date": self.upload_date, "md5": self.md5}
         if self.filename is not None:
             result["filename"] = self.filename
+        if self.content_type is not None:
+            result["contentType"] = self.content_type
+        if self.aliases is not None:
+            result["aliases"] = self.aliases
+        if self.metadata is not None:
+            result["metadata"] = self.metadata
         return result
 
     def __len__(self):

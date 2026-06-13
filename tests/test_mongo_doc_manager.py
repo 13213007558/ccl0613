@@ -156,6 +156,31 @@ class TestMongoDocManager(MongoTestCase):
             self.assertEqual(doc["filename"], docc["filename"])
             self.assertEqual(doc["content"], test_data)
 
+    def test_insert_file_metadata(self):
+        # Custom GridFS metadata (contentType/aliases/metadata) must survive the
+        # copy to the target. Regression test for these fields being dropped.
+        self.choosy_docman.mongo.drop_database("test")
+        test_data = b"hello world"
+        docc = {
+            "_id": "test_id",
+            "filename": "test_filename",
+            "contentType": "text/plain",
+            "aliases": ["alias1", "alias2"],
+            "metadata": {"author": "test", "tags": ["a", "b"]},
+            "upload_date": 5,
+            "md5": "test_md5",
+        }
+        self.choosy_docman.insert_file(MockGridFSFile(docc, test_data), *TESTARGS)
+
+        db, coll = TESTARGS[0].split(".", 1)
+        file_doc = self.choosy_docman.mongo[db][coll + ".files"].find_one(
+            {"filename": "test_filename"}
+        )
+        self.assertIsNotNone(file_doc)
+        self.assertEqual(file_doc["contentType"], "text/plain")
+        self.assertEqual(file_doc["aliases"], ["alias1", "alias2"])
+        self.assertEqual(file_doc["metadata"], {"author": "test", "tags": ["a", "b"]})
+
     def test_remove_file(self):
         # Drop database, so that mongo_doc's client refreshes its index cache.
         self.choosy_docman.mongo.drop_database("test")
