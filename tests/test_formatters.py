@@ -84,6 +84,62 @@ class TestFormatters(unittest.TestCase):
         self.assertRaises(ValueError, trans, float("inf"))
         self.assertRaises(ValueError, trans, float("nan"))
 
+    def test_regex_with_slash(self):
+        """Patterns containing '/' must be escaped so the target can parse."""
+        trans = DefaultDocumentFormatter().transform_value
+        regex = re.compile(r"foo/bar", re.IGNORECASE)
+        result = trans(regex)
+        self.assertIn(r"\/", result)
+        self.assertTrue(result.startswith("/"))
+        # Flags should include 'i' (and 'u' on Python 3 where UNICODE is default)
+        flags_part = result.rsplit("/", 1)[-1]
+        self.assertIn("i", flags_part)
+
+    def test_regex_with_newline(self):
+        """Patterns containing newlines must be escaped."""
+        trans = DefaultDocumentFormatter().transform_value
+        regex = re.compile("foo\nbar", re.MULTILINE)
+        result = trans(regex)
+        # The literal newline must be escaped as \n
+        self.assertIn("\\n", result)
+        self.assertNotIn("\n", result)
+        flags_part = result.rsplit("/", 1)[-1]
+        self.assertIn("m", flags_part)
+
+    def test_regex_with_carriage_return(self):
+        """Patterns containing \\r must be escaped."""
+        trans = DefaultDocumentFormatter().transform_value
+        regex = re.compile("foo\rbar")
+        result = trans(regex)
+        self.assertIn("\\r", result)
+        self.assertNotIn("\r", result)
+
+    def test_regex_with_backslash(self):
+        """Literal backslashes in pattern must be escaped."""
+        trans = DefaultDocumentFormatter().transform_value
+        # pattern contains a single literal backslash
+        regex = re.compile("foo\\\\bar")
+        result = trans(regex)
+        # The backslash in the pattern should be escaped
+        self.assertIn("\\\\", result)
+
+    def test_regex_combined_special_chars(self):
+        """Pattern with multiple special chars all escaped together."""
+        trans = DefaultDocumentFormatter().transform_value
+        regex = re.compile("a/b\\\\c\nd", re.IGNORECASE | re.MULTILINE)
+        result = trans(regex)
+        # forward slash escaped
+        self.assertIn("\\/", result)
+        # backslash escaped
+        self.assertIn("\\\\", result)
+        # newline escaped
+        self.assertIn("\\n", result)
+        # No raw newline or raw slash (beyond the delimiters)
+        self.assertNotIn("\n", result)
+        flags_part = result.rsplit("/", 1)[-1]
+        self.assertIn("i", flags_part)
+        self.assertIn("m", flags_part)
+
     def test_default_formatter(self):
         formatter = DefaultDocumentFormatter()
 

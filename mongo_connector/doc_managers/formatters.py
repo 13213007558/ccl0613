@@ -78,6 +78,12 @@ class DefaultDocumentFormatter(DocumentFormatter):
             if value.flags & re.VERBOSE:
                 flags += "x"
             pattern = value.pattern
+            # Escape forward slashes and newlines so the target can
+            # reliably parse the /pattern/flags representation.
+            pattern = pattern.replace("\\", "\\\\")
+            pattern = pattern.replace("/", "\\/")
+            pattern = pattern.replace("\n", "\\n")
+            pattern = pattern.replace("\r", "\\r")
             # quasi-JavaScript notation (may include non-standard flags)
             return "/%s/%s" % (pattern, flags)
         elif isinstance(value, bson.Binary) or isinstance(value, bytes):
