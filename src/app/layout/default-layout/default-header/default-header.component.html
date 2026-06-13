@@ -30,9 +30,7 @@
       <a cNavLink>
         <svg cIcon class="my-1" name="cilList" size="lg"></svg>
       </a>
-      <a cNavLink>
-        <svg cIcon class="my-1" name="cilEnvelopeOpen" size="lg"></svg>
-      </a>
+      <ng-container *ngTemplateOutlet="messagesDropdown" />
     </c-header-nav>
 
     <c-header-nav class="ms-auto ms-md-0">
@@ -177,5 +175,52 @@
         </button>
       }
     </div>
+  </c-dropdown>
+</ng-template>
+
+<ng-template #messagesDropdown>
+  <c-dropdown [popperOptions]="{ placement: 'bottom-end' }" variant="nav-item">
+    <button [caret]="false" cDropdownToggle class="py-0" aria-label="Open messages menu">
+      <svg cIcon class="my-1" name="cilEnvelopeOpen" size="lg"></svg>
+    </button>
+    <ul cDropdownMenu class="pt-0" style="min-width: 22rem; max-width: 26rem;">
+      <li>
+        <h6 cDropdownHeader class="bg-body-secondary text-body-secondary fw-semibold py-2 rounded-top">
+          Messages
+          <c-badge class="float-end" color="success">{{ newMessages.length }}</c-badge>
+        </h6>
+      </li>
+      @for (msg of newMessages; track msg.id) {
+        <li>
+          <a cDropdownItem [routerLink]="msg.link" class="py-2">
+            <div class="d-flex gap-2">
+              <c-avatar
+                shape="rounded-circle"
+                size="sm"
+                [src]="'./assets/images/avatars/' + msg.avatar"
+                [status]="msg.status"
+                alt=""
+              />
+              <div class="flex-grow-1 overflow-hidden">
+                <div class="d-flex justify-content-between align-items-center">
+                  <strong class="text-truncate small">{{ msg.from }}</strong>
+                  <small class="text-body-secondary ms-2 text-nowrap">{{ msg.time }}</small>
+                </div>
+                <div class="fw-semibold text-truncate small text-body-secondary">{{ msg.title }}</div>
+                <div class="text-body-secondary text-truncate small" style="opacity: .7;">{{ msg.message }}</div>
+              </div>
+            </div>
+          </a>
+        </li>
+      }
+      <li>
+        <hr cDropdownDivider />
+      </li>
+      <li>
+        <a cDropdownItem routerLink="/apps/email/inbox" class="text-center fw-semibold small">
+          See all messages
+        </a>
+      </li>
+    </ul>
   </c-dropdown>
 </ng-template>
