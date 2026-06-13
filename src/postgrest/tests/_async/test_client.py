@@ -66,6 +66,25 @@ class TestConstructor:
             assert session.headers.items() >= headers.items()
 
 
+@pytest.mark.parametrize(
+    "base_url",
+    ["https://example.com", "http://example.com"],
+)
+@pytest.mark.asyncio
+async def test_valid_base_url(base_url: str):
+    async with AsyncPostgrestClient(base_url) as client:
+        assert str(client.base_url) == base_url
+
+
+@pytest.mark.parametrize(
+    "base_url",
+    ["ftp://example.com", "example.com"],
+)
+def test_invalid_base_url_raises(base_url: str):
+    with pytest.raises(ValueError, match="base_url must be a valid HTTP"):
+        AsyncPostgrestClient(base_url)
+
+
 class TestHttpxClientConstructor:
     @pytest.mark.asyncio
     async def test_custom_httpx_client(self) -> None:

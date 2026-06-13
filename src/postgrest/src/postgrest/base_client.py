@@ -23,7 +23,9 @@ class BasePostgrestClient(ABC):
         proxy: Optional[str] = None,
     ) -> None:
         if not is_http_url(base_url):
-            ValueError("base_url must be a valid HTTP URL string")
+            raise ValueError(
+                f"base_url must be a valid HTTP or HTTPS URL, got: {str(base_url)!r}"
+            )
 
         self.base_url = base_url
         self.headers = Headers(headers)
