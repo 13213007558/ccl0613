@@ -41,10 +41,17 @@ __all__ = ["AsyncBucket"]
 
 
 def relative_path_to_parts(path: str) -> tuple[str, ...]:
-    url = URL(path)
-    if url.absolute or url.parts[0] == "/":
-        return url.parts[1:]
-    return url.parts
+    """Normalize an object storage path into its constituent segments.
+
+    Strips leading/trailing slashes, splits on ``/`` and drops empty segments
+    (caused by consecutive slashes).  No percent-encoding is performed here;
+    that responsibility belongs to the HTTP layer that ultimately builds the
+    request URL.
+    """
+    stripped = path.strip("/")
+    if not stripped:
+        return ()
+    return tuple(part for part in stripped.split("/") if part)
 
 
 class AsyncBucketActionsMixin:
@@ -118,8 +125,12 @@ class AsyncBucketActionsMixin:
             "POST", ["object", "upload", "sign", self.id, *path_parts], headers=headers
         )
         data = response.json()
+        base_url_str = str(self._base_url)
+        if not base_url_str.endswith("/"):
+            base_url_str += "/"
+        response_url = cast(str, data["url"]).lstrip("/")
         full_url: urllib.parse.ParseResult = urllib.parse.urlparse(
-            str(self._base_url) + cast(str, data["url"]).lstrip("/")
+            base_url_str + response_url
         )
         query_params = urllib.parse.parse_qs(full_url.query)
         if not query_params.get("token"):
