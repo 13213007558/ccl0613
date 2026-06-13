@@ -1250,6 +1250,28 @@ class Pod(APIObject):
         ):
             yield line
 
+    def _resolve_container(self, container: str | None = None) -> str | None:
+        """Resolve the container name following kubectl conventions.
+
+        Priority:
+        1. Explicit ``container`` parameter (returned as-is).
+        2. The ``kubectl.kubernetes.io/default-container`` annotation, if it
+           points to a container that exists in the Pod spec.
+        3. ``None`` – callers should fall back to the first container in the
+           Pod spec (or let the API server decide).
+        """
+        if container is not None:
+            return container
+
+        annotation = (self.annotations or {}).get(
+            "kubectl.kubernetes.io/default-container"
+        )
+        if annotation:
+            spec_containers = {c.name for c in self.spec.containers}
+            if annotation in spec_containers:
+                return annotation
+        return None
+
     async def async_logs(
         self,
         container=None,
@@ -1267,7 +1289,9 @@ class Pod(APIObject):
 
         Args:
             container:
-                The container to get logs from. Defaults to the first container in the Pod.
+                The container to get logs from. If not specified, uses the
+                ``kubectl.kubernetes.io/default-container`` annotation if present,
+                otherwise defaults to the first container in the Pod.
             pretty:
                 If True, return pretty logs. Defaults to False.
             previous:
@@ -1309,6 +1333,7 @@ class Pod(APIObject):
             ...     print(line)
 
         """
+        container = self._resolve_container(container)
         params: dict[Any, Any] = {}
         if follow:
             params["follow"] = "true"
@@ -1409,6 +1434,8 @@ class Pod(APIObject):
         while not await self.async_ready():
             await anyio.sleep(0.1)
 
+        container = self._resolve_container(container)
+
         ex = Exec(
             self,
             command,
@@ -1444,7 +1471,9 @@ class Pod(APIObject):
             command:
                 Command to execute.
             container:
-                Container to execute the command in.
+                Container to execute the command in. If not specified, uses the
+                ``kubectl.kubernetes.io/default-container`` annotation if present,
+                otherwise defaults to the first container in the Pod.
             stdin:
                 If set, read stdin to the container.
             stdout:

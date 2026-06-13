@@ -8,6 +8,7 @@ import platform
 import tempfile
 import time
 from contextlib import suppress
+from unittest.mock import MagicMock
 
 import anyio
 import httpx
@@ -1178,6 +1179,100 @@ async def test_configmap_exec_raises():
     )
     with pytest.raises(NotImplementedError):
         await cm.exec(["date"])
+
+
+async def test_pod_resolve_container_explicit():
+    """Explicit container parameter takes precedence over annotation."""
+    pod = Pod(
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "name": "test",
+                "namespace": "default",
+                "annotations": {
+                    "kubectl.kubernetes.io/default-container": "annotated",
+                },
+            },
+            "spec": {
+                "containers": [
+                    {"name": "first", "image": "busybox"},
+                    {"name": "annotated", "image": "busybox"},
+                ],
+            },
+        },
+        api=MagicMock(),
+    )
+    assert pod._resolve_container("explicit") == "explicit"
+
+
+async def test_pod_resolve_container_annotation():
+    """Annotation is used when no explicit container is given."""
+    pod = Pod(
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "name": "test",
+                "namespace": "default",
+                "annotations": {
+                    "kubectl.kubernetes.io/default-container": "second",
+                },
+            },
+            "spec": {
+                "containers": [
+                    {"name": "first", "image": "busybox"},
+                    {"name": "second", "image": "busybox"},
+                ],
+            },
+        },
+        api=MagicMock(),
+    )
+    assert pod._resolve_container() == "second"
+
+
+async def test_pod_resolve_container_no_annotation():
+    """Without annotation, returns None so caller falls back to first container."""
+    pod = Pod(
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {"name": "test", "namespace": "default"},
+            "spec": {
+                "containers": [
+                    {"name": "first", "image": "busybox"},
+                    {"name": "second", "image": "busybox"},
+                ],
+            },
+        },
+        api=MagicMock(),
+    )
+    assert pod._resolve_container() is None
+
+
+async def test_pod_resolve_container_annotation_not_in_spec():
+    """Annotation pointing to a non-existent container is ignored."""
+    pod = Pod(
+        {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "metadata": {
+                "name": "test",
+                "namespace": "default",
+                "annotations": {
+                    "kubectl.kubernetes.io/default-container": "does-not-exist",
+                },
+            },
+            "spec": {
+                "containers": [
+                    {"name": "first", "image": "busybox"},
+                    {"name": "second", "image": "busybox"},
+                ],
+            },
+        },
+        api=MagicMock(),
+    )
+    assert pod._resolve_container() is None
 
 
 async def test_configmap_data(ns):
