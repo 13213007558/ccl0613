@@ -257,21 +257,53 @@ class Pipeline(Node):
 
         del (self.nodes[node.id])
 
-    def replace(self, node: Node, new_node) -> Node:
+    def replace(self, node: Node, new_node: Node) -> Node:
         """
-        Replaces `node` with `new_node` while keeping dependencies intact
+        Replaces `node` with `new_node` while keeping dependencies intact.
+
+        Bypasses ``add()`` auto-wiring and ``add_dependency()`` auto-cleanup so
+        that no spurious edges to/from ``initial_node``/``final_node`` are
+        created and no legitimate upstream edges are destroyed.
+
         Args:
             node: The node to replace
-            new_node: The new node
+            new_node: The replacement node
+        Returns:
+            The new node that replaced the old one
         """
-        for upstream in copy.copy(node.upstreams):
-            self.add_dependency(upstream, new_node)
+        # 1. Capture old dependencies before any mutation
+        upstreams = copy.copy(node.upstreams)
+        downstreams = copy.copy(node.downstreams)
 
-        for downstream in copy.copy(node.downstreams):
-            self.add_dependency(new_node, downstream)
+        # 2. Detach old node: remove edges without bridging (new_node takes over)
+        for upstream in upstreams:
+            self.remove_dependency(upstream, node)
+        for downstream in downstreams:
+            self.remove_dependency(node, downstream)
 
-        self.remove(node)
-        self.add(new_node)
+        # 3. Unregister old node
+        if self.initial_node == node:
+            self.initial_node = None
+        if self.final_node == node:
+            self.final_node = None
+        del self.nodes[node.id]
+
+        # 4. Register new node directly (bypass add() auto-wiring)
+        if new_node.id in self.nodes:
+            raise ValueError(
+                f'A node with id "{new_node.id}" already exists in pipeline "{self.id}"')
+        self.nodes[new_node.id] = new_node
+        new_node.parent = self
+
+        # 5. Wire dependencies directly (bypass add_dependency() auto-cleanup)
+        for upstream in upstreams:
+            upstream.downstreams.add(new_node)
+            new_node.upstreams.add(upstream)
+        for downstream in downstreams:
+            new_node.downstreams.add(downstream)
+            downstream.upstreams.add(new_node)
+
+        return new_node
 
     def add_dependency(self, upstream: Union[Node, str], downstream: Union[Node, str]):
         if isinstance(upstream, str):
