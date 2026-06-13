@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, Kr8s Developers (See LICENSE for list)
 # SPDX-License-Identifier: BSD 3-Clause License
 import base64
+import json
 import os
 import ssl
 import sys
@@ -465,3 +466,241 @@ def test_namespace_with_url_sync(k8s_cluster, ns):
         api = kr8s.api(kubeconfig=f.name, url=server_url)
         assert api.namespace == ns
         assert api.auth.server == server_url
+
+
+# --- Exec credential caching tests (no real cluster required) ---
+
+
+def _make_exec_kubeconfig(exec_block: dict) -> dict:
+    """Build a minimal dict kubeconfig with the given exec block."""
+    return {
+        "apiVersion": "v1",
+        "kind": "Config",
+        "clusters": [
+            {
+                "name": "test-cluster",
+                "cluster": {
+                    "server": "https://localhost:6443",
+                    "insecure-skip-tls-verify": True,
+                },
+            }
+        ],
+        "contexts": [
+            {
+                "name": "test-context",
+                "context": {"cluster": "test-cluster", "user": "test-user"},
+            }
+        ],
+        "current-context": "test-context",
+        "users": [
+            {
+                "name": "test-user",
+                "user": {"exec": exec_block},
+            }
+        ],
+    }
+
+
+async def test_exec_credential_cached(monkeypatch):
+    """When expirationTimestamp is in the future, the plugin should only be called once."""
+    call_count = 0
+
+    async def fake_check_output(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return json.dumps(
+            {
+                "apiVersion": "client.authentication.k8s.io/v1beta1",
+                "kind": "ExecCredential",
+                "status": {
+                    "token": "tok-1",
+                    "expirationTimestamp": "2099-01-01T00:00:00Z",
+                },
+            }
+        )
+
+    monkeypatch.setattr("kr8s._auth.check_output", fake_check_output)
+
+    auth = KubeAuth(kubeconfig=_make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "fake-cmd",
+    }))
+    await auth.reauthenticate()
+    assert auth.token == "tok-1"
+
+    await auth.reauthenticate()
+    assert auth.token == "tok-1"
+    assert call_count == 1, "Plugin should be called only once when cached"
+
+
+async def test_exec_credential_expired(monkeypatch):
+    """When expirationTimestamp is in the past, the plugin should be re-invoked."""
+    call_count = 0
+
+    async def fake_check_output(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return json.dumps(
+            {
+                "apiVersion": "client.authentication.k8s.io/v1beta1",
+                "kind": "ExecCredential",
+                "status": {
+                    "token": f"tok-{call_count}",
+                    "expirationTimestamp": "2000-01-01T00:00:00Z",
+                },
+            }
+        )
+
+    monkeypatch.setattr("kr8s._auth.check_output", fake_check_output)
+
+    auth = KubeAuth(kubeconfig=_make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "fake-cmd",
+    }))
+    await auth.reauthenticate()
+    assert auth.token == "tok-1"
+
+    await auth.reauthenticate()
+    assert auth.token == "tok-2"
+    assert call_count == 2, "Plugin should be called again when credential is expired"
+
+
+async def test_exec_credential_no_expiration_not_cached(monkeypatch):
+    """Without expirationTimestamp, the plugin should be called every time."""
+    call_count = 0
+
+    async def fake_check_output(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return json.dumps(
+            {
+                "apiVersion": "client.authentication.k8s.io/v1beta1",
+                "kind": "ExecCredential",
+                "status": {"token": f"tok-{call_count}"},
+            }
+        )
+
+    monkeypatch.setattr("kr8s._auth.check_output", fake_check_output)
+
+    auth = KubeAuth(kubeconfig=_make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "fake-cmd",
+    }))
+    await auth.reauthenticate()
+    assert auth.token == "tok-1"
+
+    await auth.reauthenticate()
+    assert auth.token == "tok-2"
+    assert call_count == 2, "Plugin should be called every time without expirationTimestamp"
+
+
+async def test_exec_credential_safety_margin(monkeypatch):
+    """When expiration is within the 10s safety margin, re-run the plugin."""
+    from datetime import datetime, timedelta, timezone
+
+    call_count = 0
+
+    async def fake_check_output(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        # Expires in 5 seconds — within the 10s safety margin
+        exp = (datetime.now(tz=timezone.utc) + timedelta(seconds=5)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        return json.dumps(
+            {
+                "apiVersion": "client.authentication.k8s.io/v1beta1",
+                "kind": "ExecCredential",
+                "status": {
+                    "token": f"tok-{call_count}",
+                    "expirationTimestamp": exp,
+                },
+            }
+        )
+
+    monkeypatch.setattr("kr8s._auth.check_output", fake_check_output)
+
+    auth = KubeAuth(kubeconfig=_make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "fake-cmd",
+    }))
+    await auth.reauthenticate()
+    assert auth.token == "tok-1"
+
+    await auth.reauthenticate()
+    assert auth.token == "tok-2"
+    assert call_count == 2, "Plugin should be re-run when within safety margin"
+
+
+async def test_exec_config_change_invalidates_cache(monkeypatch):
+    """When exec config changes, the cache should be invalidated."""
+    call_count = 0
+    commands_seen = []
+
+    async def fake_check_output(cmd, *args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        commands_seen.append(cmd)
+        return json.dumps(
+            {
+                "apiVersion": "client.authentication.k8s.io/v1beta1",
+                "kind": "ExecCredential",
+                "status": {
+                    "token": f"tok-{call_count}",
+                    "expirationTimestamp": "2099-01-01T00:00:00Z",
+                },
+            }
+        )
+
+    monkeypatch.setattr("kr8s._auth.check_output", fake_check_output)
+
+    kc1 = _make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "cmd-a",
+    })
+    auth = KubeAuth(kubeconfig=kc1)
+    await auth.reauthenticate()
+    assert auth.token == "tok-1"
+
+    # Swap to a different exec command
+    kc2 = _make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "cmd-b",
+    })
+    auth._kubeconfig_path_or_dict = kc2
+    await auth.reauthenticate()
+    assert auth.token == "tok-2"
+    assert call_count == 2
+    assert commands_seen == ["cmd-a", "cmd-b"]
+
+
+async def test_exec_credential_client_cert_cached(monkeypatch):
+    """Caching should work for client certificate credentials too."""
+    call_count = 0
+
+    async def fake_check_output(*args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        return json.dumps(
+            {
+                "apiVersion": "client.authentication.k8s.io/v1beta1",
+                "kind": "ExecCredential",
+                "status": {
+                    "clientCertificateData": "-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----",
+                    "clientKeyData": "-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----",
+                    "expirationTimestamp": "2099-01-01T00:00:00Z",
+                },
+            }
+        )
+
+    monkeypatch.setattr("kr8s._auth.check_output", fake_check_output)
+
+    auth = KubeAuth(kubeconfig=_make_exec_kubeconfig({
+        "apiVersion": "client.authentication.k8s.io/v1beta1",
+        "command": "fake-cmd",
+    }))
+    await auth.reauthenticate()
+    assert auth.client_cert_file is not None
+
+    await auth.reauthenticate()
+    assert call_count == 1, "Plugin should be called only once for cached cert credential"

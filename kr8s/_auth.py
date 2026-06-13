@@ -7,6 +7,7 @@ import logging
 import os
 import pathlib
 import ssl
+from datetime import datetime, timezone
 from typing import Optional, Union
 
 import anyio
@@ -58,6 +59,10 @@ class KubeAuth:
             self._kubeconfig_path_or_dict = os.environ.get(
                 "KUBECONFIG", "~/.kube/config"
             )
+
+        self._exec_cache: Optional[dict] = None
+        self._exec_cache_expires: Optional[float] = None
+        self._exec_cache_key: Optional[tuple] = None
 
         self.__auth_lock: anyio.Lock = anyio.Lock()
 
@@ -124,6 +129,55 @@ class KubeAuth:
             return self._cluster["proxy-url"]
         return None
 
+    async def _resolve_exec_credential(self) -> dict:
+        """Run the exec credential plugin or return cached result if still valid."""
+        exec_config = self._user["exec"]
+        if (
+            exec_config.get("apiVersion")
+            == "client.authentication.k8s.io/v1alpha1"
+        ):
+            raise ValueError(
+                "client.authentication.k8s.io/v1alpha1 is not supported for exec auth"
+            )
+
+        command = exec_config["command"]
+        args = exec_config.get("args") or []
+        extra_env = {
+            e["name"]: e["value"] for e in exec_config.get("env") or []
+        }
+        cache_key = (command, tuple(args), tuple(sorted(extra_env.items())))
+
+        now = datetime.now(tz=timezone.utc).timestamp()
+        if (
+            self._exec_cache is not None
+            and self._exec_cache_key == cache_key
+            and self._exec_cache_expires is not None
+            and now < self._exec_cache_expires
+        ):
+            logger.debug("Using cached exec credential")
+            return self._exec_cache
+
+        logger.debug("Running exec credential plugin")
+        env = os.environ.copy()
+        env.update(extra_env)
+        data = json.loads(await check_output(command, *args, env=env))["status"]
+
+        expiration = data.get("expirationTimestamp")
+        if expiration:
+            # Parse RFC3339 timestamp (handle both "Z" suffix and "+00:00")
+            exp_dt = datetime.fromisoformat(expiration.replace("Z", "+00:00"))
+            # Subtract 10s safety margin to avoid using nearly-expired credentials
+            self._exec_cache_expires = exp_dt.timestamp() - 10
+            self._exec_cache = data
+            self._exec_cache_key = cache_key
+        else:
+            # No expiration info — don't cache, re-run every time
+            self._exec_cache = None
+            self._exec_cache_expires = None
+            self._exec_cache_key = None
+
+        return data
+
     async def _load_kubeconfig(self) -> None:
         """Load kubernetes auth from kubeconfig."""
         logger.debug("Loading kubeconfig")
@@ -177,27 +231,16 @@ class KubeAuth:
             self.tls_server_name = self._cluster["tls-server-name"]
 
         if "exec" in self._user:
-            if (
-                self._user["exec"]["apiVersion"]
-                == "client.authentication.k8s.io/v1alpha1"
-            ):
-                raise ValueError(
-                    "client.authentication.k8s.io/v1alpha1 is not supported for exec auth"
-                )
-            command = self._user["exec"]["command"]
-            args = self._user["exec"].get("args") or []
-            env = os.environ.copy()
-            env.update(
-                **{e["name"]: e["value"] for e in self._user["exec"].get("env") or []}
-            )
-            data = json.loads(await check_output(command, *args, env=env))["status"]
+            data = await self._resolve_exec_credential()
             if "token" in data:
                 self._user["token"] = data["token"]
             elif "clientCertificateData" in data and "clientKeyData" in data:
                 self._user["client-certificate-data"] = data["clientCertificateData"]
                 self._user["client-key-data"] = data["clientKeyData"]
             else:
-                raise KeyError(f"Did not find credentials in {command} output.")
+                raise KeyError(
+                    f"Did not find credentials in {self._user['exec']['command']} output."
+                )
 
         if "client-key" in self._user:
             client_key_path = anyio.Path(self._user["client-key"])
