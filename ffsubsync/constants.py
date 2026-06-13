@@ -18,6 +18,10 @@ DEFAULT_VAD: str = "subs_then_webrtc"
 DEFAULT_MAX_OFFSET_SECONDS: int = 60
 DEFAULT_APPLY_OFFSET_SECONDS: int = 0
 
+# Multi-segment sync defaults
+DEFAULT_SEGMENT_COUNT: int = 8
+DEFAULT_PARALLEL_WORKERS: int = 4
+
 # Quality gating (--skip-sync-on-low-quality). The score's sign is meaningful even
 # though its magnitude is not, so 0.0 rejects only anti-correlated alignments. The
 # framerate-deviation default clears every real correction (discrete ratios reach

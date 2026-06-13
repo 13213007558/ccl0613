@@ -21,7 +21,7 @@ from ffsubsync.constants import (
 # set the env magic so that we look for resources in the right place
 if SUBSYNC_RESOURCES_ENV_MAGIC not in os.environ:
     os.environ[SUBSYNC_RESOURCES_ENV_MAGIC] = getattr(sys, "_MEIPASS", "")
-from ffsubsync.ffsubsync import run, add_cli_only_args
+from ffsubsync.ffsubsync import run, add_cli_only_args, add_shared_advanced_args
 from ffsubsync.version import get_version, update_available
 
 logging.basicConfig(level=logging.INFO)
@@ -85,7 +85,6 @@ def make_parser():
     )
     advanced_group = parser.add_argument_group("Advanced")
 
-    # TODO: these are shared between gui and cli; don't duplicate this code
     advanced_group.add_argument(
         "--merge-with-reference",
         "--merge",
@@ -109,6 +108,10 @@ def make_parser():
         "formatted according to ffmpeg conventions. For example, s:0 "
         "uses the first subtitle track; a:3 would use the fourth audio track.",
     )
+
+    # Long-video / remote-media sync and quality-gate options (shared with CLI).
+    add_shared_advanced_args(advanced_group)
+
     return parser
 
 

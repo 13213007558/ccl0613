@@ -27,6 +27,8 @@ from ffsubsync.constants import (
     DEFAULT_MIN_SCORE,
     DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
     DEFAULT_MAX_FRAMERATE_DEVIATION,
+    DEFAULT_SEGMENT_COUNT,
+    DEFAULT_PARALLEL_WORKERS,
     is_remote_url,
 )
 from ffsubsync.ffmpeg_utils import ffmpeg_bin_path
@@ -794,7 +796,120 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_shared_advanced_args(group) -> None:
+    """Add long-video / remote-media sync options shared by CLI and GUI.
+
+    *group* may be an ``argparse.ArgumentParser`` or an argument group
+    (anything that exposes ``add_argument``).  The GUI's Advanced tab and
+    the CLI both call this so the option definitions stay in sync.
+    """
+    group.add_argument(
+        "--max-duration-seconds",
+        type=float,
+        default=None,
+        help="If specified, only process the first this-many seconds of the "
+        "reference (measured from --start-seconds). Useful for speeding up "
+        "long or remote references, since ffmpeg stops reading/downloading "
+        "once this duration is reached.",
+    )
+    group.add_argument(
+        "--extract-audio-first",
+        action="store_true",
+        help="For remote URL references, first copy the audio track to a local "
+        "temp file (no re-encode) and run speech detection on that, instead of "
+        "streaming the full container over the network during detection. Can be "
+        "more stable on flaky connections; ignored for local references.",
+    )
+    group.add_argument(
+        "--multi-segment-sync",
+        action="store_true",
+        help="Sample a few short segments spread across the reference and run "
+        "speech detection only on those, instead of the whole reference. Speeds "
+        "up long or remote references; the usual framerate and offset search is "
+        "unchanged. Only applies to video / audio references.",
+    )
+    group.add_argument(
+        "--segment-count",
+        type=int,
+        default=DEFAULT_SEGMENT_COUNT,
+        help="Number of segments to sample for --multi-segment-sync "
+        "(default=%d)." % DEFAULT_SEGMENT_COUNT,
+    )
+    group.add_argument(
+        "--skip-intro-outro",
+        action="store_true",
+        help="With --multi-segment-sync, skip the first 30s and last 60s of the "
+        "reference when placing segments (intros/credits often lack dialogue).",
+    )
+    group.add_argument(
+        "--parallel-workers",
+        type=int,
+        default=DEFAULT_PARALLEL_WORKERS,
+        help="How many segments to extract in parallel for --multi-segment-sync "
+        "(default=%d); useful for overlapping downloads of remote references."
+        % DEFAULT_PARALLEL_WORKERS,
+    )
+    group.add_argument(
+        "--skip-sync-on-low-quality",
+        action="store_true",
+        help="If the alignment looks untrustworthy (see the thresholds below), "
+        "leave the subtitles unmodified instead of applying a probably-wrong "
+        "sync. Useful for batch jobs where a bad sync is worse than none.",
+    )
+    group.add_argument(
+        "--min-score",
+        type=float,
+        default=DEFAULT_MIN_SCORE,
+        help="With --skip-sync-on-low-quality, reject alignments scoring below "
+        "this. The score's magnitude is not normalized, but its sign is "
+        "meaningful, so the default of %.1f rejects only anti-correlated "
+        "(clearly wrong) alignments." % DEFAULT_MIN_SCORE,
+    )
+    group.add_argument(
+        "--quality-max-offset-seconds",
+        type=float,
+        default=DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
+        help="With --skip-sync-on-low-quality, reject alignments whose offset "
+        "exceeds this many seconds (default=%.1f)."
+        % DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
+    )
+    group.add_argument(
+        "--max-framerate-deviation",
+        type=float,
+        default=DEFAULT_MAX_FRAMERATE_DEVIATION,
+        help="With --skip-sync-on-low-quality, reject alignments whose framerate "
+        "scale deviates from 1.0 by more than this. The default of %.2f permits "
+        "every framerate correction ffsubsync can make (so it never rejects a "
+        "legitimate one); tighten it only when you know the framerate should not "
+        "change." % DEFAULT_MAX_FRAMERATE_DEVIATION,
+    )
+
+
 def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
+    # Skip args already registered (e.g. by the GUI's first-pass parser, which
+    # may have added shared advanced options before this function is called).
+    _existing = set()
+    for _a in parser._actions:
+        _existing.update(_a.option_strings)
+
+    _orig_add = parser.add_argument
+
+    def _safe_add(*args, **kwargs):
+        if args and isinstance(args[0], str) and args[0].startswith("-") and args[0] in _existing:
+            return None
+        return _orig_add(*args, **kwargs)
+
+    parser.add_argument = _safe_add  # type: ignore[assignment]
+    try:
+        _add_cli_only_args_inner(parser)
+        # Shared long-video / quality options -- skipped automatically if the
+        # GUI already registered them.
+        add_shared_advanced_args(parser)
+    finally:
+        parser.add_argument = _orig_add  # type: ignore[assignment]
+
+
+def _add_cli_only_args_inner(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-v",
         "--version",
@@ -839,89 +954,11 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "(default=%d seconds)." % DEFAULT_MAX_OFFSET_SECONDS,
     )
     parser.add_argument(
-        "--max-duration-seconds",
-        type=float,
-        default=None,
-        help="If specified, only process the first this-many seconds of the "
-        "reference (measured from --start-seconds). Useful for speeding up "
-        "long or remote references, since ffmpeg stops reading/downloading "
-        "once this duration is reached.",
-    )
-    parser.add_argument(
-        "--extract-audio-first",
-        action="store_true",
-        help="For remote URL references, first copy the audio track to a local "
-        "temp file (no re-encode) and run speech detection on that, instead of "
-        "streaming the full container over the network during detection. Can be "
-        "more stable on flaky connections; ignored for local references.",
-    )
-    parser.add_argument(
-        "--multi-segment-sync",
-        action="store_true",
-        help="Sample a few short segments spread across the reference and run "
-        "speech detection only on those, instead of the whole reference. Speeds "
-        "up long or remote references; the usual framerate and offset search is "
-        "unchanged. Only applies to video / audio references.",
-    )
-    parser.add_argument(
-        "--segment-count",
-        type=int,
-        default=8,
-        help="Number of segments to sample for --multi-segment-sync (default=8).",
-    )
-    parser.add_argument(
-        "--skip-intro-outro",
-        action="store_true",
-        help="With --multi-segment-sync, skip the first 30s and last 60s of the "
-        "reference when placing segments (intros/credits often lack dialogue).",
-    )
-    parser.add_argument(
-        "--parallel-workers",
-        type=int,
-        default=4,
-        help="How many segments to extract in parallel for --multi-segment-sync "
-        "(default=4); useful for overlapping downloads of remote references.",
-    )
-    parser.add_argument(
         "--apply-offset-seconds",
         type=float,
         default=DEFAULT_APPLY_OFFSET_SECONDS,
         help="Apply a predefined offset in seconds to all subtitle segments "
         "(default=%d seconds)." % DEFAULT_APPLY_OFFSET_SECONDS,
-    )
-    parser.add_argument(
-        "--skip-sync-on-low-quality",
-        action="store_true",
-        help="If the alignment looks untrustworthy (see the thresholds below), "
-        "leave the subtitles unmodified instead of applying a probably-wrong "
-        "sync. Useful for batch jobs where a bad sync is worse than none.",
-    )
-    parser.add_argument(
-        "--min-score",
-        type=float,
-        default=DEFAULT_MIN_SCORE,
-        help="With --skip-sync-on-low-quality, reject alignments scoring below "
-        "this. The score's magnitude is not normalized, but its sign is "
-        "meaningful, so the default of %.1f rejects only anti-correlated "
-        "(clearly wrong) alignments." % DEFAULT_MIN_SCORE,
-    )
-    parser.add_argument(
-        "--quality-max-offset-seconds",
-        type=float,
-        default=DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
-        help="With --skip-sync-on-low-quality, reject alignments whose offset "
-        "exceeds this many seconds (default=%.1f)."
-        % DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
-    )
-    parser.add_argument(
-        "--max-framerate-deviation",
-        type=float,
-        default=DEFAULT_MAX_FRAMERATE_DEVIATION,
-        help="With --skip-sync-on-low-quality, reject alignments whose framerate "
-        "scale deviates from 1.0 by more than this. The default of %.2f permits "
-        "every framerate correction ffsubsync can make (so it never rejects a "
-        "legitimate one); tighten it only when you know the framerate should not "
-        "change." % DEFAULT_MAX_FRAMERATE_DEVIATION,
     )
     parser.add_argument(
         "--frame-rate",
