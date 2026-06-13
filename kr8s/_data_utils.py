@@ -173,3 +173,54 @@ def escape_rfc6901(path: str) -> str:
         The escaped path.
     """
     return path.replace("~", "~0").replace("/", "~1")
+
+
+def filter_resources(
+    resources: list[dict],
+    *,
+    api_group: str | None = None,
+    namespaced: bool | None = None,
+    categories: list[str] | None = None,
+    verbs: list[str] | None = None,
+    sort_by: str | None = None,
+) -> list[dict]:
+    """Filter and sort a list of Kubernetes API resource definitions.
+
+    Args:
+        resources: Resource definitions as returned by :meth:`kr8s.Api.api_resources`.
+        api_group: Keep only resources whose ``version`` starts with this API group.
+        namespaced: Keep only namespaced (``True``) or non-namespaced (``False``) resources.
+        categories: Keep only resources that belong to all of these categories.
+        verbs: Keep only resources that support all of these verbs.
+        sort_by: Sort the resources by ``"name"`` or ``"kind"``.
+
+    Returns:
+        A new list of resource definitions matching the filters, optionally sorted.
+        The input list is not modified.
+
+    Raises:
+        ValueError: If ``sort_by`` is not ``None``, ``"name"`` or ``"kind"``.
+
+    Examples:
+        >>> from kr8s._data_utils import filter_resources
+        >>> filter_resources(resources, api_group="rbac.authorization.k8s.io")
+        >>> filter_resources(resources, namespaced=False, sort_by="name")
+    """
+    if sort_by is not None and sort_by not in ("name", "kind"):
+        raise ValueError(
+            f"Invalid sort_by value {sort_by!r}, must be 'name' or 'kind'."
+        )
+    filtered = [
+        resource
+        for resource in resources
+        if (not api_group or resource["version"].startswith(api_group))
+        and (
+            categories is None
+            or set(categories).issubset(set(resource.get("categories", [])))
+        )
+        and (namespaced is None or resource["namespaced"] == namespaced)
+        and (verbs is None or set(verbs).issubset(set(resource.get("verbs", []))))
+    ]
+    if sort_by is not None:
+        filtered = sorted(filtered, key=lambda r: r[sort_by])
+    return filtered

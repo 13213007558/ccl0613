@@ -282,6 +282,80 @@ async def test_api_resources() -> None:
     assert "deploy" in deployment["shortNames"]
 
 
+async def test_api_resources_filter_api_group() -> None:
+    resources = await kr8s.asyncio.api_resources(api_group="rbac.authorization.k8s.io")
+    assert resources
+    assert all(r["version"].startswith("rbac.authorization.k8s.io") for r in resources)
+    names = [r["name"] for r in resources]
+    assert "roles" in names
+    assert "pods" not in names
+
+
+async def test_api_resources_filter_namespaced() -> None:
+    non_namespaced = await kr8s.asyncio.api_resources(namespaced=False)
+    assert all(not r["namespaced"] for r in non_namespaced)
+    names = [r["name"] for r in non_namespaced]
+    assert "nodes" in names
+    assert "namespaces" in names
+    assert "pods" not in names
+
+    namespaced = await kr8s.asyncio.api_resources(namespaced=True)
+    assert all(r["namespaced"] for r in namespaced)
+    names = [r["name"] for r in namespaced]
+    assert "pods" in names
+    assert "nodes" not in names
+
+
+async def test_api_resources_filter_verbs_and_categories() -> None:
+    gettable = await kr8s.asyncio.api_resources(verbs=["get"])
+    assert all("get" in r["verbs"] for r in gettable)
+    assert "pods" in [r["name"] for r in gettable]
+
+    all_category = await kr8s.asyncio.api_resources(categories=["all"])
+    assert all("all" in r.get("categories", []) for r in all_category)
+    assert "pods" in [r["name"] for r in all_category]
+
+
+async def test_api_resources_sort_by() -> None:
+    by_name = await kr8s.asyncio.api_resources(sort_by="name")
+    assert [r["name"] for r in by_name] == sorted(r["name"] for r in by_name)
+
+    by_kind = await kr8s.asyncio.api_resources(sort_by="kind")
+    assert [r["kind"] for r in by_kind] == sorted(r["kind"] for r in by_kind)
+
+
+async def test_api_resources_invalid_sort_by() -> None:
+    with pytest.raises(ValueError, match="sort_by"):
+        await kr8s.asyncio.api_resources(sort_by="version")
+
+    api = await kr8s.asyncio.api()
+    with pytest.raises(ValueError, match="sort_by"):
+        await api.api_resources(sort_by="version")
+
+
+def test_api_resources_filter_sync() -> None:
+    resources = kr8s.api_resources(api_group="rbac.authorization.k8s.io")
+    assert resources
+    assert all(r["version"].startswith("rbac.authorization.k8s.io") for r in resources)
+    assert "roles" in [r["name"] for r in resources]
+
+    api = kr8s.api()
+    non_namespaced = api.api_resources(namespaced=False)
+    names = [r["name"] for r in non_namespaced]
+    assert "nodes" in names
+    assert "pods" not in names
+
+    by_name = kr8s.api_resources(sort_by="name")
+    assert [r["name"] for r in by_name] == sorted(r["name"] for r in by_name)
+
+
+def test_api_resources_invalid_sort_by_sync() -> None:
+    with pytest.raises(ValueError, match="sort_by"):
+        kr8s.api_resources(sort_by="version")
+    with pytest.raises(ValueError, match="sort_by"):
+        kr8s.api().api_resources(sort_by="version")
+
+
 async def test_ns(ns) -> None:
     api = await kr8s.asyncio.api(namespace=ns)
     assert ns == api.namespace

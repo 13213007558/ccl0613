@@ -69,10 +69,25 @@ async def api_resources(
 
     """
     kubernetes = await kr8s.asyncio.api()
-    categories = [c.strip() for c in categories.split(",")] if categories else None
-    verbs = [v.strip() for v in verbs.split(",")] if verbs else None
+    categories_list = [c.strip() for c in categories.split(",")] if categories else None
+    verbs_list = [v.strip() for v in verbs.split(",")] if verbs else None
+    namespaced_filter = None if namespaced is None else namespaced.lower() == "true"
 
-    resources = await kubernetes.api_resources()
+    resources = await kubernetes.api_resources(
+        api_group=api_group or None,
+        namespaced=namespaced_filter,
+        categories=categories_list,
+        verbs=verbs_list,
+        sort_by=sort_by,
+    )
+
+    if output == "name":
+        for resource in resources:
+            if resource["version"] != "v1":
+                console.print(f"{resource['name']}.{resource['version'].split('/')[0]}")
+            else:
+                console.print(resource["name"])
+        return
 
     table = Table(box=box.SIMPLE, show_header=headers)
     table.add_column("Name", style="cyan", no_wrap=True)
@@ -84,49 +99,17 @@ async def api_resources(
         table.add_column("Verbs", no_wrap=True)
         table.add_column("Categories", no_wrap=True)
 
-    if output == "name":
-        for resource in resources:
-            if resource["version"] != "v1":
-                console.print(f"{resource['name']}.{resource['version'].split('/')[0]}")
-            else:
-                console.print(resource["name"])
-        return
-
-    if sort_by == "name":
-        resources = sorted(resources, key=lambda r: r["name"])
-    elif sort_by == "kind":
-        resources = sorted(resources, key=lambda r: r["kind"])
-
     for resource in resources:
-        if (
-            (not api_group or resource["version"].startswith(api_group))
-            and (
-                categories is None
-                or set(categories).issubset(set(resource.get("categories", [])))
-            )
-            and (
-                namespaced is None or str(resource["namespaced"]).lower() == namespaced
-            )
-            and (verbs is None or set(verbs).issubset(set(resource.get("verbs", []))))
-        ):
-            if output == "name":
-                if resource["version"] != "v1":
-                    console.print(
-                        f"{resource['name']}.{resource['version'].split('/')[0]}"
-                    )
-                else:
-                    console.print(resource["name"])
-            data = [
-                resource["name"],
-                "[magenta]" + ",".join(resource.get("shortNames", [])),
-                resource["version"],
-                "[green]true" if resource["namespaced"] else "[indian_red1]false",
-                resource["kind"],
-            ]
-            if output == "wide":
-                data.append(",".join(resource["verbs"]))
-                data.append(",".join(resource.get("categories", [])))
-            table.add_row(*data)
+        data = [
+            resource["name"],
+            "[magenta]" + ",".join(resource.get("shortNames", [])),
+            resource["version"],
+            "[green]true" if resource["namespaced"] else "[indian_red1]false",
+            resource["kind"],
+        ]
+        if output == "wide":
+            data.append(",".join(resource["verbs"]))
+            data.append(",".join(resource.get("categories", [])))
+        table.add_row(*data)
 
-    if output != "name":
-        console.print(table)
+    console.print(table)

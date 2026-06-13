@@ -29,7 +29,7 @@ from ._constants import (
     KUBERNETES_MAXIMUM_SUPPORTED_VERSION,
     KUBERNETES_MINIMUM_SUPPORTED_VERSION,
 )
-from ._data_utils import dict_to_selector, sort_versions
+from ._data_utils import dict_to_selector, filter_resources, sort_versions
 from ._exceptions import APITimeoutError, ServerError
 from ._vendored.asyncache import cached  # type: ignore
 from ._version import __version__
@@ -666,14 +666,61 @@ class Api:
             if not restart_watch:
                 return
 
-    async def api_resources(self) -> list[dict]:
-        """Get the Kubernetes API resources."""
-        return await self.async_api_resources()
+    async def api_resources(
+        self,
+        *,
+        api_group: str | None = None,
+        namespaced: bool | None = None,
+        categories: list[str] | None = None,
+        verbs: list[str] | None = None,
+        sort_by: str | None = None,
+    ) -> list[dict]:
+        """Get the Kubernetes API resources.
+
+        Args:
+            api_group: Limit to resources whose version starts with this API group.
+            namespaced: Limit to namespaced (``True``) or non-namespaced (``False``) resources.
+            categories: Limit to resources that belong to all of these categories.
+            verbs: Limit to resources that support all of these verbs.
+            sort_by: Sort the resources by ``"name"`` or ``"kind"``.
+
+        Returns:
+            The Kubernetes API resources matching the given filters.
+
+        Raises:
+            ValueError: If ``sort_by`` is not ``None``, ``"name"`` or ``"kind"``.
+        """
+        return await self.async_api_resources(
+            api_group=api_group,
+            namespaced=namespaced,
+            categories=categories,
+            verbs=verbs,
+            sort_by=sort_by,
+        )
+
+    async def async_api_resources(
+        self,
+        *,
+        api_group: str | None = None,
+        namespaced: bool | None = None,
+        categories: list[str] | None = None,
+        verbs: list[str] | None = None,
+        sort_by: str | None = None,
+    ) -> list[dict]:
+        resources = await self._async_api_resources_cached()
+        return filter_resources(
+            resources,
+            api_group=api_group,
+            namespaced=namespaced,
+            categories=categories,
+            verbs=verbs,
+            sort_by=sort_by,
+        )
 
     # Cache for 6 hours because kubectl does
     # https://github.com/kubernetes/cli-runtime/blob/980bedf450ab21617b33d68331786942227fe93a/pkg/genericclioptions/config_flags.go#L297
     @cached(TTLCache(1, 60 * 60 * 6))
-    async def async_api_resources(self) -> list[dict]:
+    async def _async_api_resources_cached(self) -> list[dict]:
         return await self.async_api_resources_uncached()
 
     async def async_api_resources_uncached(self) -> list[dict]:

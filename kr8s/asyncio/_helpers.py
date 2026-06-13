@@ -102,10 +102,25 @@ async def watch(
         yield (t, o)
 
 
-async def api_resources(api=None, _asyncio=True):
+async def api_resources(
+    api=None,
+    _asyncio=True,
+    *,
+    api_group: Optional[str] = None,
+    namespaced: Optional[bool] = None,
+    categories: Optional[list[str]] = None,
+    verbs: Optional[list[str]] = None,
+    sort_by: Optional[str] = None,
+):
     if api is None:
         api = await _api(_asyncio=_asyncio)
-    return await api.async_api_resources()
+    return await api.async_api_resources(
+        api_group=api_group,
+        namespaced=namespaced,
+        categories=categories,
+        verbs=verbs,
+        sort_by=sort_by,
+    )
 
 
 async def whoami(api=None, _asyncio=True):

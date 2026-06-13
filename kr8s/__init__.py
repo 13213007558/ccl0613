@@ -120,8 +120,22 @@ class Api(_AsyncApi):
             ),
         )
 
-    def api_resources(self) -> list[dict]:  # type: ignore[override]
-        return _as_sync_func(self.async_api_resources)()
+    def api_resources(  # type: ignore[override]
+        self,
+        *,
+        api_group: str | None = None,
+        namespaced: bool | None = None,
+        categories: list[str] | None = None,
+        verbs: list[str] | None = None,
+        sort_by: str | None = None,
+    ) -> list[dict]:
+        return _as_sync_func(self.async_api_resources)(
+            api_group=api_group,
+            namespaced=namespaced,
+            categories=categories,
+            verbs=verbs,
+            sort_by=sort_by,
+        )
 
     def api_versions(self) -> Generator[str]:  # type: ignore[override]
         yield from _as_sync_generator(self.async_api_versions)()
