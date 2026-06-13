@@ -190,16 +190,30 @@ class StyleGuide:
         return self.check_files([filename])
 
 
-def get_style_guide(**kwargs: Any) -> StyleGuide:
+def get_style_guide(
+    config_file: str | None = None,
+    **kwargs: Any,
+) -> StyleGuide:
     r"""Provision a StyleGuide for use.
 
+    :param config_file:
+        Optional path to an explicit flake8 configuration file. When provided,
+        this file becomes the authoritative configuration source (equivalent to
+        the ``--config`` command-line option) and all other configuration files
+        are ignored. When ``None`` (the default), Flake8 discovers
+        configuration as it normally would.
     :param \*\*kwargs:
-        Keyword arguments that provide some options for the StyleGuide.
+        Keyword arguments that provide some options for the StyleGuide. These
+        take precedence over any values loaded from ``config_file``.
     :returns:
         An initialized StyleGuide
+
+    .. versionchanged:: 7.3.0
+        Added the ``config_file`` parameter.
     """
     application = app.Application()
-    application.plugins, application.options = parse_args([])
+    argv = [] if config_file is None else ["--config", config_file]
+    application.plugins, application.options = parse_args(argv)
     # We basically want application.initialize to be called but with these
     # options set instead before we make our formatter, notifier, internal
     # style guide and file checker manager.
