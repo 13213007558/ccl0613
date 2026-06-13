@@ -168,7 +168,7 @@ consul_tests(){
     echo
     echo "creating leader key $leader_lock:"
     local result
-    result="$(curl -s -X PUT -d '<body>' "http://$CONSUL_HOST:$CONSUL_PORT/v1/kv/$leader_lock?acquire=$session")"
+    result="$(curl -s -X PUT -d 'leader-node-1' "http://$CONSUL_HOST:$CONSUL_PORT/v1/kv/$leader_lock?acquire=$session")"
     if [ "$result" != "true" ]; then
         echo "Failed to acquire leader lock!"
         echo
@@ -183,6 +183,15 @@ consul_tests(){
 
         echo "checking leader lock is now and expected server matches regex:"
         run ./check_consul_service_leader_elected.py -k "$leader_lock" -r '^[A-Za-z0-9]+$'
+
+        echo "checking leader lock KV value matches value-regex:"
+        run ./check_consul_service_leader_elected.py -k "$leader_lock" -V '^leader-node-[0-9]+$'
+
+        echo "checking leader lock KV value does NOT match wrong value-regex:"
+        run_fail 2 ./check_consul_service_leader_elected.py -k "$leader_lock" -V 'wrongvalue'
+
+        echo "checking leader lock with both --regex and --value-regex:"
+        run ./check_consul_service_leader_elected.py -k "$leader_lock" -r '^[A-Za-z0-9]+$' -V '^leader-node-1$'
     fi
 
     echo "checking leader lock exists but doesn't contain the expected server name"
@@ -190,7 +199,7 @@ consul_tests(){
 
     echo "releasing leader lock:"
     local result
-    result="$(curl -s -X PUT -d '<body>' "http://$CONSUL_HOST:$CONSUL_PORT/v1/kv/$leader_lock?release=$session")"
+    result="$(curl -s -X PUT -d 'leader-node-1' "http://$CONSUL_HOST:$CONSUL_PORT/v1/kv/$leader_lock?release=$session")"
     if [ "$result" != "true" ]; then
         echo "Failed to release leader lock!"
         exit 1

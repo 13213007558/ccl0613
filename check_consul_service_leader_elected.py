@@ -30,6 +30,7 @@ from __future__ import division
 from __future__ import print_function
 from __future__ import unicode_literals
 
+import base64
 import json
 import os
 import re
@@ -48,7 +49,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2'
+__version__ = '0.3'
 
 
 class CheckConsulServiceLeaderElected(RestNagiosPlugin):
@@ -61,6 +62,7 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
         self.key = None
         self.auth = False
         self.regex = None
+        self.value_regex = None
         self.msg = 'Consul message not defined yet'
 
     # closure factory
@@ -80,17 +82,22 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
         self.add_opt('-r', '--regex',
                      help="Regex to compare the service's elected leader's hostname value against" + \
                           "(optional - this will incur an extra query against the session info)")
+        self.add_opt('-V', '--value-regex',
+                     help="Regex to compare the decoded KV value against (optional)")
 
     def process_options(self):
         super(CheckConsulServiceLeaderElected, self).process_options()
         self.key = self.get_opt('key')
         self.regex = self.get_opt('regex')
+        self.value_regex = self.get_opt('value-regex')
         if not self.key:
             self.usage('--key not defined')
         self.key = self.key.lstrip('/')
         validate_chars(self.key, 'key', r'\w\/-')
         if self.regex:
             validate_regex(self.regex, 'key')
+        if self.value_regex:
+            validate_regex(self.value_regex, 'value')
         self.path += '{}'.format(self.key)
 
     def parse_consul_json(self, name, content):
@@ -133,6 +140,27 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
             self.critical()
             self.msg += " (doesn't match expected regex '{}')".format(self.regex)
 
+    def extract_value(self, req):
+        json_data = self.parse_consul_json('key', req.content)
+        try:
+            value = json_data[0]['Value']
+        except (KeyError, IndexError):
+            raise UnknownError("couldn't find field 'Value' in response from consul for key '{}'. {}"
+                               .format(self.key, support_msg_api()))
+        try:
+            decoded = base64.decodestring(value)
+        except TypeError:
+            raise UnknownError("invalid base64 data returned for key '{0}', failed to decode".format(self.key))
+        if isinstance(decoded, bytes):
+            decoded = decoded.decode('utf-8', errors='replace')
+        return decoded
+
+    def validate_value(self, value):
+        self.msg += ", kv_value='{}'".format(value)
+        if not re.match(self.value_regex, value):
+            self.critical()
+            self.msg += " (doesn't match expected value regex '{}')".format(self.value_regex)
+
     def run(self):
         self.request.check_response_code = \
             self.check_response_code("failed to retrieve Consul key '{0}'".format(self.key))
@@ -145,6 +173,9 @@ class CheckConsulServiceLeaderElected(RestNagiosPlugin):
         self.msg = 'Consul service leader found'
         #if self.verbose:
         #    self.msg += " for service at key '{}'".format(self.key)
+        if self.value_regex:
+            value = self.extract_value(req)
+            self.validate_value(value)
         if self.regex:
             self.path = '/v1/session/info/{}'.format(session)
             req = self.query()
