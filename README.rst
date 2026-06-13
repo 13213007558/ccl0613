@@ -68,7 +68,7 @@ Mongo Connector provides support for installing and uninstalling itself as
 a service daemon under System V Init on Linux. Following install of the
 package, install or uninstall using the following command:
 
-    $ python -m mongo_connector.service.system-v [un]install
+    $ python -m mongo_connector.service.system_v [un]install
 
 Development
 ~~~~~~~~~~~
