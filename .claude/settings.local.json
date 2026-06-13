@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m pytest tests/test_version_consistency.py -v)",
+      "Bash(python3:*)",
+      "Bash(git -C /Users/guo/cc_pro/L1/workspace/zy12754/runs/cc/repo status --short)",
+      "Bash(git -C /Users/guo/cc_pro/L1/workspace/zy12754/runs/cc/repo diff --stat)"
+    ]
+  }
+}

@@ -12,9 +12,13 @@ The release version must match in all of these places:
 
 - `pyproject.toml`
 - `cli/__init__.py`
+- `flake.nix`
 - Git tag, e.g. `vx.x.x`
 
-The release workflow validates this and fails if they differ.
+`tests/test_version_consistency.py` checks the source files against each other
+offline (run via `python3 -m pytest`), so drift is caught early. The release
+workflow additionally validates the source files against the git tag and fails
+if they differ.
 
 ## Prepare a release
 
@@ -70,7 +74,7 @@ The release workflow validates this and fails if they differ.
 5. Commit and push.
 
    ```bash
-   git add pyproject.toml cli/__init__.py CHANGELOG.md
+   git add pyproject.toml cli/__init__.py flake.nix CHANGELOG.md
    git commit -m "release: prepare vx.x.x"
    git push -u origin release/x.x.x
    ```
