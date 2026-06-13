@@ -108,6 +108,8 @@ class Api(_AsyncApi):
         label_selector: str | dict | None = None,
         field_selector: str | dict | None = None,
         since: str | None = None,
+        timeout_seconds: int | None = None,
+        allow_watch_bookmarks: bool = False,
     ) -> Generator[tuple[str, objects.APIObject]]:
         yield from cast(
             Generator[tuple[str, objects.APIObject]],
@@ -117,6 +119,8 @@ class Api(_AsyncApi):
                 label_selector=label_selector,
                 field_selector=field_selector,
                 since=since,
+                timeout_seconds=timeout_seconds,
+                allow_watch_bookmarks=allow_watch_bookmarks,
             ),
         )
 

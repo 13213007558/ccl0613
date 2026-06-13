@@ -87,6 +87,8 @@ async def watch(
     label_selector: Optional[Union[str, dict]] = None,
     field_selector: Optional[Union[str, dict]] = None,
     since: Optional[str] = None,
+    timeout_seconds: Optional[int] = None,
+    allow_watch_bookmarks: bool = False,
     api=None,
     _asyncio=True,
 ):
@@ -98,6 +100,8 @@ async def watch(
         label_selector=label_selector,
         field_selector=field_selector,
         since=since,
+        timeout_seconds=timeout_seconds,
+        allow_watch_bookmarks=allow_watch_bookmarks,
     ):
         yield (t, o)
 

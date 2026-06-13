@@ -613,14 +613,59 @@ class Api:
         label_selector: str | dict | None = None,
         field_selector: str | dict | None = None,
         since: str | None = None,
+        timeout_seconds: int | None = None,
+        allow_watch_bookmarks: bool = False,
     ) -> AsyncGenerator[tuple[str, APIObject]]:
-        """Watch a Kubernetes resource."""
+        """Watch a Kubernetes resource for changes.
+
+        Yields ``(event_type, object)`` tuples where ``event_type`` is one of
+        ``ADDED``, ``MODIFIED`` or ``DELETED``.
+
+        The watch is resilient to ``410 Gone`` responses: when the server expires
+        the ``resourceVersion`` being watched, the latest ``resourceVersion`` is
+        fetched and the watch is resumed from there automatically.
+
+        Args:
+            kind: The kind of resource to watch.
+            namespace: The namespace to watch the resource in.
+            label_selector: The label selector to filter the resources by.
+            field_selector: The field selector to filter the resources by.
+            since: The ``resourceVersion`` to start watching from.
+            timeout_seconds: Ask the server to close the watch after this many
+                seconds. The watch is transparently restarted when this happens,
+                so the generator keeps yielding events. This is useful for keeping
+                long-running watches healthy by periodically re-establishing them.
+            allow_watch_bookmarks: Ask the server to send periodic ``BOOKMARK``
+                events. These are not yielded to the caller; they are used to keep
+                the resume ``resourceVersion`` up to date so that reconnects and
+                ``410 Gone`` recoveries are cheaper and less likely.
+
+        Returns:
+            An iterator of ``(event_type, object)`` tuples.
+
+        Examples:
+            >>> import kr8s
+            >>> for event, pod in kr8s.watch("pods", namespace="default"):
+            ...     print(event, pod.name)
+
+            Keep a long-running watch healthy with bookmarks and a server-side
+            timeout:
+
+            >>> for event, pod in kr8s.watch(
+            ...     "pods",
+            ...     allow_watch_bookmarks=True,
+            ...     timeout_seconds=300,
+            ... ):
+            ...     print(event, pod.name)
+        """
         async for t, object in self.async_watch(
             kind,
             namespace=namespace,
             label_selector=label_selector,
             field_selector=field_selector,
             since=since,
+            timeout_seconds=timeout_seconds,
+            allow_watch_bookmarks=allow_watch_bookmarks,
         ):
             yield t, object
 
@@ -631,17 +676,26 @@ class Api:
         label_selector: str | dict | None = None,
         field_selector: str | dict | None = None,
         since: str | None = None,
+        timeout_seconds: int | None = None,
+        allow_watch_bookmarks: bool = False,
         allow_unknown_type: bool = True,
     ) -> AsyncGenerator[tuple[str, APIObject]]:
         """Watch a Kubernetes resource."""
         while True:
             restart_watch = False
+            params: dict = {}
+            if since:
+                params["resourceVersion"] = since
+            if timeout_seconds is not None:
+                params["timeoutSeconds"] = str(timeout_seconds)
+            if allow_watch_bookmarks:
+                params["allowWatchBookmarks"] = "true"
             async with self.async_get_kind(
                 kind,
                 namespace=namespace,
                 label_selector=label_selector,
                 field_selector=field_selector,
-                params={"resourceVersion": since} if since else None,
+                params=params or None,
                 watch=True,
                 timeout=None,
                 allow_unknown_type=allow_unknown_type,
@@ -651,20 +705,73 @@ class Api:
                 )
                 async for line in response.aiter_lines():
                     event = json.loads(line)
+                    event_type = event["type"]
+                    event_object = event["object"]
                     if (
-                        event["object"]["kind"] == "Status"
-                        and event["object"].get("code") == 410
+                        event_object.get("kind") == "Status"
+                        and event_object.get("code") == 410
                     ):
+                        # The resourceVersion we were watching from is too old.
+                        # Fetch the latest resourceVersion and restart the watch
+                        # from there, otherwise we'd immediately get 410 again.
                         restart_watch = True
+                        since = await self._latest_resource_version(
+                            kind,
+                            namespace=namespace,
+                            label_selector=label_selector,
+                            field_selector=field_selector,
+                            allow_unknown_type=allow_unknown_type,
+                        )
                         logger.debug(
                             f"Got 410 Gone: Restarting watch of {kind} at resourceVersion {since}"
                         )
                         break
-                    obj = obj_cls(event["object"], api=self)
+                    if event_type == "BOOKMARK":
+                        # Bookmarks carry no object data, they only advance the
+                        # resourceVersion so we can resume efficiently. Don't
+                        # surface them to the caller, just remember where we are.
+                        since = event_object.get("metadata", {}).get(
+                            "resourceVersion", since
+                        )
+                        continue
+                    obj = obj_cls(event_object, api=self)
                     since = obj.metadata.resourceVersion
-                    yield event["type"], obj
-            if not restart_watch:
-                return
+                    yield event_type, obj
+            if restart_watch:
+                continue
+            if timeout_seconds is not None:
+                # The server closed the watch after timeoutSeconds. Transparently
+                # restart it so long-running watches continue uninterrupted.
+                logger.debug(
+                    f"Watch of {kind} timed out after {timeout_seconds}s, restarting"
+                    f"{' at resourceVersion ' + since if since else ''}"
+                )
+                continue
+            return
+
+    async def _latest_resource_version(
+        self,
+        kind: str,
+        namespace: str | None = None,
+        label_selector: str | dict | None = None,
+        field_selector: str | dict | None = None,
+        allow_unknown_type: bool = True,
+    ) -> str | None:
+        """Return the most recent collection ``resourceVersion`` for a resource.
+
+        This is used to resume a watch after a ``410 Gone`` response, where the
+        previously held ``resourceVersion`` is no longer valid.
+        """
+        async with self.async_get_kind(
+            kind,
+            namespace=namespace,
+            label_selector=label_selector,
+            field_selector=field_selector,
+            params={"limit": 1},
+            allow_unknown_type=allow_unknown_type,
+        ) as (_, response):
+            data = response.json()
+            return data.get("metadata", {}).get("resourceVersion")
 
     async def api_resources(self) -> list[dict]:
         """Get the Kubernetes API resources."""
