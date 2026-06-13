@@ -123,9 +123,9 @@ def parser(_, objconf, skip=False, **kwargs):
     else:
         url = get_abspath(objconf.url)
         rss = autorss.get_rss(url)
-        objconf.url = get_abspath(next(rss)["link"])
+        link = get_abspath(next(rss)["link"])
 
-        parsed = parse_rss(**objconf)
+        parsed = parse_rss(url=link)
         stream = gen_entries(parsed)
 
     return stream
