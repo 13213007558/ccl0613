@@ -54,7 +54,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2.0'
+__version__ = '0.3.0'
 
 
 class CheckAwsEC2InstanceStates(NagiosPlugin):
@@ -78,6 +78,10 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
                      help="Max instances in stopped / stopping / shutting-down state (default: 0)")
         self.add_opt('-T', '--max-terminated', default=0, type=int,
                      help="Max instances in terminated state (default: 0)")
+        self.add_opt('--tag', action='append', dest='tags', default=[],
+                     help="Filter instances by tag in Key=Value format (repeatable). "
+                          "Only instances matching ALL specified tags are counted. "
+                          "Example: --tag Environment=prod --tag Service=api")
 
     def process_args(self):
         self.no_args()
@@ -87,6 +91,18 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
             'stopped': self.get_opt('max_stopped'),
             'terminated': self.get_opt('max_terminated'),
         }
+        raw_tags = self.get_opt('tags') or []
+        self.tag_filters = []
+        for tag in raw_tags:
+            if '=' not in tag:
+                self.usage("--tag value must be in Key=Value format, got: '{}'".format(tag))
+            key, value = tag.split('=', 1)
+            if not key:
+                self.usage("--tag key must not be empty in: '{}'".format(tag))
+            self.tag_filters.append({
+                'Name': 'tag:{}'.format(key),
+                'Values': [value],
+            })
 
     def run(self):
         log.info('testing AWS API call')
@@ -104,8 +120,15 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
             ]
         )
         flatten = lambda _: [item for sublist in _ for item in sublist]
+        paginate_kwargs = {}
+        if self.tag_filters:
+            paginate_kwargs['Filters'] = self.tag_filters
+            log.info('filtering by tags: %s', ', '.join(
+                '{}={}'.format(f['Name'].replace('tag:', '', 1), f['Values'][0])
+                for f in self.tag_filters
+            ))
         # this might time out if there are a lot of EC2 instances
-        for instances_response in describe_instances.paginate():
+        for instances_response in describe_instances.paginate(**paginate_kwargs):
             if log.isEnabledFor(logging.DEBUG):
                 log.debug('\n\n%s', jsonpp(instances_response))
             instances = flatten([_['Instances'] for _ in instances_response['Reservations']])
@@ -115,6 +138,12 @@ class CheckAwsEC2InstanceStates(NagiosPlugin):
                 #    log.debug('\n\n%s', instance)
                 statuses[instance['State']['Name']] = statuses.get(instance['State']['Name'], 0) + 1
         self.msg = 'AWS EC2 instance total = {}'.format(self.instance_count)
+        if self.tag_filters:
+            tag_desc = ', '.join(
+                '{}={}'.format(f['Name'].replace('tag:', '', 1), f['Values'][0])
+                for f in self.tag_filters
+            )
+            self.msg += ' (filtered by {})'.format(tag_desc)
         self.check_statuses(statuses)
 
     def check_statuses(self, statuses):
