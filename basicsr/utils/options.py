@@ -96,6 +96,49 @@ def _postprocess_yml_value(value):
     return value
 
 
+def _force_yml_options(opt, force_yml, allow_new_keys=False):
+    """Update the option dict in place according to ``--force_yml`` entries.
+
+    Each entry has the form ``key1:key2:...:keyN=value``, where the colon
+    separated keys describe a (possibly nested) path into ``opt`` and ``value``
+    is converted by :func:`_postprocess_yml_value` (so types/lists are kept).
+
+    Args:
+        opt (dict): Option dict to be updated in place.
+        force_yml (list[str] | None): List of ``--force_yml`` entries. If
+            ``None``, ``opt`` is returned unchanged.
+        allow_new_keys (bool): If ``False`` (default), only existing paths can
+            be overridden; a missing key raises ``KeyError`` so that typos do
+            not silently create phantom options. If ``True``, missing
+            intermediate dicts and new leaf keys are created on the fly, which
+            is handy for adding a few nested options during temporary
+            experiments.
+
+    Returns:
+        dict: The updated ``opt`` (the same object as the input).
+    """
+    if force_yml is None:
+        return opt
+    for entry in force_yml:
+        keys, value = entry.split('=')
+        keys, value = keys.strip(), value.strip()
+        value = _postprocess_yml_value(value)
+        *parent_keys, leaf_key = keys.split(':')
+        node = opt
+        for key in parent_keys:
+            if key not in node:
+                if not allow_new_keys:
+                    raise KeyError(f"Key '{key}' from --force_yml entry '{entry}' does not exist. "
+                                   'Pass --force_yml_new_keys to create new (nested) keys.')
+                node[key] = OrderedDict()
+            node = node[key]
+        if leaf_key not in node and not allow_new_keys:
+            raise KeyError(f"Key '{leaf_key}' from --force_yml entry '{entry}' does not exist. "
+                           'Pass --force_yml_new_keys to create new (nested) keys.')
+        node[leaf_key] = value
+    return opt
+
+
 def parse_options(root_path, is_train=True):
     parser = argparse.ArgumentParser()
     parser.add_argument('-opt', type=str, required=True, help='Path to option YAML file.')
@@ -105,6 +148,10 @@ def parse_options(root_path, is_train=True):
     parser.add_argument('--local_rank', type=int, default=0)
     parser.add_argument(
         '--force_yml', nargs='+', default=None, help='Force to update yml files. Examples: train:ema_decay=0.999')
+    parser.add_argument(
+        '--force_yml_new_keys',
+        action='store_true',
+        help='Allow --force_yml to create new (possibly nested) keys instead of only overriding existing ones.')
     args = parser.parse_args()
 
     # parse yml to dict
@@ -130,18 +177,7 @@ def parse_options(root_path, is_train=True):
     set_random_seed(seed + opt['rank'])
 
     # force to update yml options
-    if args.force_yml is not None:
-        for entry in args.force_yml:
-            # now do not support creating new keys
-            keys, value = entry.split('=')
-            keys, value = keys.strip(), value.strip()
-            value = _postprocess_yml_value(value)
-            eval_str = 'opt'
-            for key in keys.split(':'):
-                eval_str += f'["{key}"]'
-            eval_str += '=value'
-            # using exec function
-            exec(eval_str)
+    opt = _force_yml_options(opt, args.force_yml, allow_new_keys=args.force_yml_new_keys)
 
     opt['auto_resume'] = args.auto_resume
     opt['is_train'] = is_train

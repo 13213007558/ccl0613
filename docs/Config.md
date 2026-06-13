@@ -8,6 +8,7 @@
 1. [Configuration Explanation](#Configuration-Explanation)
     1. [Training Configuration](#Training-Configuration)
     1. [Testing Configuration](#Testing-Configuration)
+1. [Override Options from the Command Line](#Override-Options-from-the-Command-Line)
 
 ## Experiment Name Convention
 
@@ -330,3 +331,33 @@ val:
       crop_border: 4
       test_y_channel: false
 ```
+
+## Override Options from the Command Line
+
+Besides editing the yml file, you can override options on the fly with the `--force_yml` argument. This is handy for quick sweeps and temporary experiments. Each item is a colon-separated path into the config followed by `=value`:
+
+```bash
+python basicsr/train.py -opt options/train/SRResNet_SRGAN/train_MSRResNet_x4.yml \
+  --force_yml train:ema_decay=0.999 train:optim_g:lr=!!float 1e-3
+```
+
+The value is type-converted automatically: `~`/`none` → `None`, `true`/`false` → `bool`, integers and floats are parsed as numbers, `!!float 1e-3` forces a float, and `[1, 2, 3]` is parsed as a list. Otherwise it is kept as a string.
+
+By default `--force_yml` can only **override existing** paths. If any key in the path does not exist (for example a typo), a `KeyError` is raised so you do not silently create a wrong option.
+
+When you want to add a few **new** (possibly nested) options for a temporary experiment, add the `--force_yml_new_keys` flag. Missing intermediate sections and new leaf keys are then created on the fly:
+
+```bash
+python basicsr/train.py -opt options/train/SRResNet_SRGAN/train_MSRResNet_x4.yml \
+  --force_yml train:new_block:lr=0.01 train:new_block:enabled=true \
+  --force_yml_new_keys
+```
+
+This adds `train.new_block.lr = 0.01` (float) and `train.new_block.enabled = True` (bool) without editing the yml file, while leaving all existing options untouched.
+
+The behavior is covered by unit tests in [`tests/test_utils/test_options.py`](../tests/test_utils/test_options.py). Run them with:
+
+```bash
+pytest -o addopts="" tests/test_utils/test_options.py
+```
+
