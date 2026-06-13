@@ -260,3 +260,62 @@ class AnsibleValidator(RenderedFilesValidator):
     @staticmethod
     def _is_dependency_resolution_failure(message: str) -> bool:
         return ("the role" in message and "was not found" in message) or "couldn't resolve module/action" in message
+
+
+class PythonValidator(RenderedFilesValidator):
+    """Validate generated Python sources by byte-compiling them.
+
+    Sources are checked with the built-in :func:`compile`, which parses and
+    byte-compiles the code but never runs it. This is safe to use against
+    untrusted rendered templates and requires no external interpreter or
+    subprocess, so the validator is always available.
+    """
+
+    validator_name = "python compile"
+
+    def is_available(self) -> bool:
+        return True
+
+    def validate_directory(self, workdir: Path) -> KindValidationResult:
+        result = KindValidationResult(validator=self.validator_name)
+        sources = sorted(path for path in workdir.rglob("*.py") if path.is_file())
+        if not sources:
+            result.skipped = True
+            result.warnings.append("Rendered files do not include Python sources")
+            return result
+
+        for path in sources:
+            relative_path = path.relative_to(workdir).as_posix()
+            failure = self._compile_source(path, relative_path)
+            if failure is not None:
+                result.failures.append(failure)
+        return result
+
+    def _compile_source(self, path: Path, relative_path: str) -> KindValidationFailure | None:
+        source = path.read_text(encoding="utf-8")
+        try:
+            compile(source, relative_path, "exec", dont_inherit=True)
+        except SyntaxError as error:
+            return KindValidationFailure(
+                file_path=relative_path,
+                validator=self.validator_name,
+                message=self._format_syntax_error(error),
+            )
+        except ValueError as error:
+            # compile() raises ValueError for sources that contain null bytes.
+            return KindValidationFailure(
+                file_path=relative_path,
+                validator=self.validator_name,
+                message=str(error) or "invalid Python source",
+            )
+        return None
+
+    @staticmethod
+    def _format_syntax_error(error: SyntaxError) -> str:
+        message = error.msg or "syntax error"
+        if error.lineno is None:
+            return message
+        location = f"line {error.lineno}"
+        if error.offset:
+            location += f", column {error.offset}"
+        return f"{message} ({location})"
