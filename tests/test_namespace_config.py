@@ -208,6 +208,50 @@ class TestNamespaceConfig(unittest.TestCase):
             with self.assertRaises(errors.InvalidConfiguration):
                 NamespaceConfig(**kwargs)
 
+    def test_lookup_negative_cache_invalidation(self):
+        """A namespace that misses lookup must not be cached as not-included
+        forever. Once it becomes includable via an explicit or wildcard
+        mapping, lookup must return the mapping instead of None.
+        """
+        namespace_config = NamespaceConfig(namespace_set=["keep.*"])
+        # Looked up before it is includable: not included yet, returns None.
+        # This seeds the negative cache.
+        self.assertIsNone(namespace_config.map_namespace("ghost.col"))
+        self.assertIsNone(namespace_config.map_namespace("ghost.col"))
+        # The namespace later becomes includable, e.g. via a wildcard match
+        # or an explicit mapping registered during a lookup.
+        namespace_config._add_plain_namespace(
+            Namespace(dest_name="new.ghost", source_name="ghost.col")
+        )
+        # The stale negative-cache entry must have been invalidated.
+        self.assertEqual(namespace_config.map_namespace("ghost.col"), "new.ghost")
+        self.assertEqual(
+            namespace_config.lookup("ghost.col"),
+            Namespace(dest_name="new.ghost", source_name="ghost.col"),
+        )
+
+    def test_lookup_negative_cache_preserves_exclude_priority(self):
+        """The not-included negative cache must not interfere with excluded
+        namespaces. Excluded namespaces always take priority and stay
+        excluded even after a lookup populates the negative cache.
+        """
+        namespace_config = NamespaceConfig(
+            namespace_set=["keep.*"], ex_namespace_set=["drop.it"]
+        )
+        # A not-included namespace seeds the negative cache but must not be
+        # treated as an explicitly excluded namespace.
+        self.assertIsNone(namespace_config.map_namespace("other.col"))
+        # Explicitly excluded namespace is still excluded.
+        self.assertIsNone(namespace_config.map_namespace("drop.it"))
+        # Included namespace still maps correctly.
+        self.assertEqual(namespace_config.map_namespace("keep.col"), "keep.col")
+        # Even if a mapping is registered for an excluded namespace, exclude
+        # takes priority and the lookup still returns None.
+        namespace_config._add_plain_namespace(
+            Namespace(dest_name="drop.it", source_name="drop.it")
+        )
+        self.assertIsNone(namespace_config.map_namespace("drop.it"))
+
     def test_unmap_namespace_wildcard(self):
         """Test un-mapping a namespace that was never explicitly mapped."""
         namespace_config = NamespaceConfig(

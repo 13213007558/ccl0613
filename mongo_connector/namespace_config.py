@@ -163,6 +163,13 @@ class NamespaceConfig(object):
         # The set of, possibly wildcard, namespaces to exclude.
         self._ex_namespace_set = RegexSet.from_namespaces(ex_namespace_set)
 
+        # A negative cache of plain source namespaces that were looked up but
+        # are not included. This is kept separate from _ex_namespace_set so
+        # that excluded namespaces always take priority and so that an entry
+        # can be invalidated (see _add_plain_namespace) if the namespace later
+        # becomes includable via a wildcard or explicit mapping.
+        self._not_included_cache = set()
+
         for namespace in namespaces:
             self._register_namespace_and_command(namespace)
 
@@ -199,6 +206,9 @@ class NamespaceConfig(object):
             )
 
         self._plain[src_name] = namespace
+        # This namespace is now included, so invalidate any stale negative
+        # cache entry that previously marked it as not included.
+        self._not_included_cache.discard(src_name)
         src_db, _ = src_name.split(".", 1)
         target_db, _ = target_name.split(".", 1)
         self._plain_db.setdefault(src_db, set()).add(target_db)
@@ -207,7 +217,7 @@ class NamespaceConfig(object):
         """Given a plain source namespace, return the corresponding Namespace
         object, or None if it is not included.
         """
-        # Ignore the namespace if it is excluded.
+        # Excluded namespaces take priority over everything else.
         if plain_src_ns in self._ex_namespace_set:
             return None
         # Include all namespaces if there are no included namespaces.
@@ -218,6 +228,11 @@ class NamespaceConfig(object):
                 include_fields=self._include_fields,
                 exclude_fields=self._exclude_fields,
             )
+        # Fast path for namespaces already known to not be included. This
+        # cache is invalidated by _add_plain_namespace if the namespace later
+        # becomes includable.
+        if plain_src_ns in self._not_included_cache:
+            return None
         # First, search for the namespace in the plain namespaces.
         try:
             return self._plain[plain_src_ns]
@@ -235,9 +250,11 @@ class NamespaceConfig(object):
                 self._add_plain_namespace(new_namespace)
                 return new_namespace
 
-        # Save the not included namespace to the excluded namespaces so
-        # that future lookups of the same namespace are fast.
-        self._ex_namespace_set.add(plain_src_ns)
+        # Save the not included namespace to the negative cache so that future
+        # lookups of the same namespace are fast. This is kept separate from
+        # _ex_namespace_set so the entry can be invalidated if the namespace
+        # later becomes includable.
+        self._not_included_cache.add(plain_src_ns)
         return None
 
     def map_namespace(self, plain_src_ns):
