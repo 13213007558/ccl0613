@@ -37,6 +37,10 @@ Additional methods available:
 
 Exits with exit code 4 if duplicates are found
 
+Use --json to emit a machine-readable JSON report instead of the text report. The JSON groups duplicate file sets
+under the method that detected them ("name", "size", "checksum" and/or "regex"), eg. for feeding a backup cleanup
+pipeline. The default text output, --quiet output and the exit code 4 on finding duplicates are all unchanged.
+
 Can restrict methods of finding duplicates to any combination of --name / --size / --checksum (checksum implies size as
 an efficiency shortcut) / --regex. If none are specified then will try name, size + checksum. If specifying any one of
 these options then the others will not run unless also explicitly specified.
@@ -71,6 +75,7 @@ from __future__ import print_function
 
 import hashlib
 import itertools
+import json
 import logging
 import os
 import re
@@ -100,6 +105,7 @@ class FindDuplicateFiles(CLI):
         # super().__init__()
         self.failed = False
         self.quiet = False
+        self.json_output = False
         self.timeout_default = 86400
         self.regex = None
         self.re_compiled = None
@@ -138,6 +144,10 @@ class FindDuplicateFiles(CLI):
                      + 'of small files)')
         self.add_opt('-q', '--quiet', action='store_true', default=False,
                      help='Only output file paths with duplicates (for use in shell scripts)')
+        self.add_opt('-j', '--json', action='store_true', default=False,
+                     help='Output a JSON report instead of the text report, with duplicate file sets grouped '
+                     + 'under the method that detected them (name/size/checksum/regex) for automated/pipeline '
+                     + 'processing. The default text output, --quiet output and exit code 4 are unchanged')
 
     # @override, must use instance method, not static method, in order to match
     def setup(self):  # pylint: disable=no-self-use
@@ -157,6 +167,7 @@ class FindDuplicateFiles(CLI):
         self.compare_by_checksum = self.get_opt('checksum')
         self.regex = self.get_opt('regex')
         self.quiet = self.get_opt('quiet')
+        self.json_output = self.get_opt('json')
         self.no_short_circuit = self.get_opt('no_short_circuit')
         self.include_dot_dirs = self.get_opt('include_dot_dirs')
         if self.regex:
@@ -205,6 +216,9 @@ class FindDuplicateFiles(CLI):
            self.dups_by_size or \
            self.dups_by_hash or \
            self.dups_by_regex:
+            if self.json_output:
+                self.print_json_report()
+                sys.exit(4)
             if self.quiet:
                 for _ in self.dups_by_name:
                     self.dup_filepaths.add(_)
@@ -246,8 +260,36 @@ class FindDuplicateFiles(CLI):
         elif self.failed:
             sys.exit(2)
         else:
+            if self.json_output:
+                self.print_json_report()
+                sys.exit(0)
             print('# No Duplicates Found')
             sys.exit(0)
+
+    def build_json_report(self):
+        # group duplicate file sets by the method that detected them so downstream automation
+        # can tell whether files were matched by name, size, checksum or regex
+        duplicates = {}
+        if self.dups_by_name:
+            duplicates['name'] = {
+                basename: sorted(filepaths) for basename, filepaths in self.dups_by_name.items()
+            }
+        if self.dups_by_size:
+            duplicates['size'] = {
+                size: sorted(filepaths) for size, filepaths in self.dups_by_size.items()
+            }
+        if self.dups_by_hash:
+            duplicates['checksum'] = {
+                checksum: sorted(filepaths) for checksum, filepaths in self.dups_by_hash.items()
+            }
+        if self.dups_by_regex:
+            duplicates['regex'] = {
+                capture: sorted(filepaths) for capture, filepaths in self.dups_by_regex.items()
+            }
+        return {'duplicates': duplicates}
+
+    def print_json_report(self):
+        print(json.dumps(self.build_json_report(), sort_keys=True, indent=2))
 
 #    def check_path(self, path):
 #        if os.path.isfile(path):
