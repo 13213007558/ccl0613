@@ -173,7 +173,89 @@ or install LLM libraries separately
 This is required to use the \\llm command.
 """
 
-_SQL_CODE_FENCE = r"```sql\n(.*?)\n```"
+# Matches a fenced code block. ``lang`` is the info string on the opening fence
+# (e.g. ``sql``/``SQL``/``mysql``, possibly with trailing tokens) and may be
+# empty; ``body`` is the block's contents. Tolerant of CRLF line endings.
+_CODE_FENCE_RE = re.compile(
+    r"```[ \t]*(?P<lang>[^\n`]*)\r?\n(?P<body>.*?)\r?\n?```",
+    re.DOTALL,
+)
+
+# Language tags (lower-cased) that we treat as SQL.
+_SQL_LANGS = {"sql", "mysql", "mariadb"}
+
+# Keywords used to recognize SQL inside an untagged code fence.
+_SQL_KEYWORDS = {
+    "SELECT",
+    "INSERT",
+    "UPDATE",
+    "DELETE",
+    "REPLACE",
+    "WITH",
+    "CREATE",
+    "ALTER",
+    "DROP",
+    "TRUNCATE",
+    "SHOW",
+    "EXPLAIN",
+    "DESCRIBE",
+    "DESC",
+    "USE",
+    "SET",
+    "GRANT",
+    "REVOKE",
+    "CALL",
+}
+
+
+def _info_lang(info: str) -> str:
+    """Return the language identifier from a fence info string, lower-cased.
+
+    The info string may carry extra attributes (e.g. ``sql {.class}``); only the
+    first whitespace-delimited token is significant.
+    """
+    tokens = info.strip().split()
+    return tokens[0].lower() if tokens else ""
+
+
+def _looks_like_sql(body: str) -> bool:
+    """Heuristic: does an untagged code block contain a SQL statement?"""
+    words = body.lstrip().split(None, 1)
+    if not words:
+        return False
+    keyword = words[0].lstrip("(").upper()
+    return keyword in _SQL_KEYWORDS
+
+
+def extract_sql_from_response(text: str) -> str | None:
+    """Extract a SQL statement from an LLM markdown response.
+
+    Handles common fence styles, including case variations like ```` ```SQL ````
+    and dialect tags like ```` ```mysql ````, CRLF line endings, and responses
+    that contain multiple code blocks. A block explicitly tagged as a SQL dialect
+    is preferred; otherwise the first untagged block that looks like SQL is used.
+
+    Returns the stripped SQL, or ``None`` when nothing suitable is found.
+    """
+    sql_blocks: list[str] = []
+    untagged_blocks: list[str] = []
+    for match in _CODE_FENCE_RE.finditer(text):
+        lang = _info_lang(match.group("lang"))
+        body = match.group("body").strip()
+        if not body:
+            continue
+        if lang in _SQL_LANGS:
+            sql_blocks.append(body)
+        elif not lang:
+            untagged_blocks.append(body)
+
+    if sql_blocks:
+        return sql_blocks[0]
+    for body in untagged_blocks:
+        if _looks_like_sql(body):
+            return body
+    return None
+
 
 PROMPT = """
 You are a helpful assistant who is a MySQL expert. You are embedded in a mysql
@@ -257,10 +339,8 @@ def handle_llm(
             start = time()
             _, output = run_external_cmd("llm", *args, capture_output=capture_output)
             end = time()
-            match = re.search(_SQL_CODE_FENCE, output, re.DOTALL)
-            if match:
-                sql = match.group(1).strip()
-            else:
+            sql = extract_sql_from_response(output)
+            if sql is None:
                 raise FinishIteration(results=[SQLResult(preamble=output)])
             return (output if command_verbosity == CommandVerbosity.SUCCINCT else "", sql, end - start)
         else:
@@ -396,9 +476,5 @@ def sql_using_llm(
     click.echo("Invoking llm command with schema information and sample data")
     _, result = run_external_cmd("llm", *args, capture_output=True)
     click.echo("Received response from the llm command")
-    match = re.search(_SQL_CODE_FENCE, result, re.DOTALL)
-    if match:
-        sql = match.group(1).strip()
-    else:
-        sql = ""
+    sql = extract_sql_from_response(result) or ""
     return (result, sql)

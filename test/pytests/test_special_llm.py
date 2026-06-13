@@ -14,6 +14,7 @@ from mycli.packages.special.llm import (
     _build_command_tree,
     build_command_tree,
     ensure_mycli_template,
+    extract_sql_from_response,
     get_completions,
     get_sample_data,
     get_schema,
@@ -546,3 +547,93 @@ def test_handle_llm_registered_aliases_without_args(prefix, executor, monkeypatc
     with pytest.raises(llm_module.FinishIteration) as exc_info:
         handle_llm(prefix, executor, 'mysql', 0, 0)
     assert exc_info.value.results == [SQLResult(preamble=USAGE)]
+
+
+# ---------------------------------------------------------------------------
+# SQL code-fence extraction
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("response", "expected"),
+    [
+        # Plain lowercase fence (the historically-supported form).
+        ("```sql\nSELECT 1;\n```", "SELECT 1;"),
+        # Uppercase / mixed-case language tags must work too.
+        ("```SQL\nSELECT 1;\n```", "SELECT 1;"),
+        ("```Sql\nSELECT 1;\n```", "SELECT 1;"),
+        # Other SQL dialect tags.
+        ("```mysql\nSELECT 1;\n```", "SELECT 1;"),
+        ("```mariadb\nSELECT 1;\n```", "SELECT 1;"),
+        # Surrounding prose with an uppercase fence.
+        ("Here you go:\n```SQL\nSELECT a FROM t;\n```\nDone.", "SELECT a FROM t;"),
+        # Trailing whitespace and extra info-string tokens after the language.
+        ("```sql   \nSELECT trailing;\n```", "SELECT trailing;"),
+        ("```sql {.highlight}\nSELECT extra;\n```", "SELECT extra;"),
+        # CRLF line endings.
+        ("```sql\r\nSELECT crlf;\r\n```", "SELECT crlf;"),
+        # Multiple blocks: a non-SQL block precedes the SQL block.
+        (
+            "Example output:\n```\n+----+\n| id |\n+----+\n```\nQuery:\n```sql\nSELECT id FROM t;\n```",
+            "SELECT id FROM t;",
+        ),
+        # Multiple blocks: a python block precedes an uppercase SQL block.
+        ("```python\nprint(1)\n```\n```SQL\nSELECT 2;\n```", "SELECT 2;"),
+        # Multiple SQL blocks: the first one wins.
+        ("```sql\nSELECT first;\n```\n```sql\nSELECT second;\n```", "SELECT first;"),
+        # An empty SQL block is skipped in favor of the next non-empty one.
+        ("```sql\n\n```\n```sql\nSELECT real;\n```", "SELECT real;"),
+        # Untagged fence whose body looks like SQL is used as a fallback.
+        ("Here's the query:\n```\nSELECT untagged;\n```", "SELECT untagged;"),
+        ("```\n(SELECT paren)\n```", "(SELECT paren)"),
+        # No fence at all -> nothing extracted.
+        ("Hello, no SQL today.", None),
+        # Untagged fence that is not SQL -> nothing extracted.
+        ("```\njust some prose\n```", None),
+        # Explicitly non-SQL language tag is respected even if it contains SQL.
+        ("```text\nSELECT nope;\n```", None),
+    ],
+)
+def test_extract_sql_from_response(response, expected):
+    assert extract_sql_from_response(response) == expected
+
+
+@patch("mycli.packages.special.llm.llm")
+@patch("mycli.packages.special.llm.run_external_cmd")
+def test_llm_command_with_c_flag_uppercase_fence(mock_run_cmd, mock_llm, executor):
+    r"""\llm -c with an uppercase ```SQL fence still extracts the SQL."""
+    sql_text = "SELECT * FROM users;"
+    mock_run_cmd.return_value = (0, f"Sure thing:\n```SQL\n{sql_text}\n```")
+    result, sql, duration = handle_llm(r"\llm -c 'Rewrite SQL'", executor, 'mysql', 0, 0)
+    assert sql == sql_text
+    assert result == ""
+    assert isinstance(duration, float)
+
+
+@patch("mycli.packages.special.llm.llm")
+@patch("mycli.packages.special.llm.run_external_cmd")
+def test_llm_command_with_c_flag_multiple_blocks(mock_run_cmd, mock_llm, executor):
+    r"""\llm -c picks the SQL block when the response has multiple code blocks."""
+    sql_text = "SELECT id FROM orders;"
+    fenced = f"Example result:\n```\n+----+\n| id |\n+----+\n```\nQuery:\n```sql\n{sql_text}\n```"
+    mock_run_cmd.return_value = (0, fenced)
+    _, sql, _ = handle_llm(r"\llm -c 'Question?'", executor, 'mysql', 0, 0)
+    assert sql == sql_text
+
+
+@patch("mycli.packages.special.llm.run_external_cmd")
+def test_sql_using_llm_extracts_uppercase_and_multiblock(mock_run_cmd, monkeypatch):
+    """sql_using_llm extracts SQL from an uppercase fence among multiple blocks."""
+    monkeypatch.setattr(llm_module, "get_schema", lambda cur, dbname, truncate: "schema")
+    monkeypatch.setattr(llm_module, "get_sample_data", lambda cur, dbname, field_truncate, section_truncate: {"t": [("c", 1)]})
+    monkeypatch.setattr(llm_module.click, "echo", lambda message: None)
+
+    fenced = "Intro\n```python\nprint(1)\n```\nAnswer:\n```SQL\nSELECT 7;\n```"
+    mock_run_cmd.return_value = (0, fenced)
+
+    class DummyCursor:
+        pass
+
+    result, sql = sql_using_llm(cast(Any, DummyCursor()), question="q", dbname="mysql")
+    assert sql == "SELECT 7;"
+    assert result == fenced
