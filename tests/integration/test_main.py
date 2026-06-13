@@ -71,6 +71,47 @@ t.py:2:1: F401 'sys' imported but unused
     assert err == ""
 
 
+def test_statistics_by_file_option(tmpdir, capsys):
+    """Ensure that `flake8 --statistics-by-file` works."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\nimport sys\n")
+        tmpdir.join("b.py").write("import os\n")
+        tmpdir.join("c.py").write("import os\n")
+        assert cli.main(["--statistics-by-file", "a.py", "b.py", "c.py"]) == 1
+
+    # totals are sorted from most violations to fewest, with ties broken
+    # alphabetically by filename (so b.py precedes c.py).
+    expected = """\
+a.py:1:1: F401 'os' imported but unused
+a.py:2:1: F401 'sys' imported but unused
+b.py:1:1: F401 'os' imported but unused
+c.py:1:1: F401 'os' imported but unused
+2     a.py
+1     b.py
+1     c.py
+"""
+    out, err = capsys.readouterr()
+    assert out == expected
+    assert err == ""
+
+
+def test_statistics_by_file_does_not_change_statistics(tmpdir, capsys):
+    """Ensure --statistics output is unchanged and prints before by-file."""
+    with tmpdir.as_cwd():
+        tmpdir.join("t.py").write("import os\nimport sys\n")
+        assert cli.main(["--statistics", "--statistics-by-file", "t.py"]) == 1
+
+    expected = """\
+t.py:1:1: F401 'os' imported but unused
+t.py:2:1: F401 'sys' imported but unused
+2     F401 'os' imported but unused
+2     t.py
+"""
+    out, err = capsys.readouterr()
+    assert out == expected
+    assert err == ""
+
+
 def test_show_source_option(tmpdir, capsys):
     """Ensure that --show-source and --no-show-source work."""
     with tmpdir.as_cwd():

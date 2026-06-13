@@ -130,6 +130,7 @@ def register_default_options(option_manager: OptionManager) -> None:
     - ``--disable-noqa``
     - ``--show-source``
     - ``--statistics``
+    - ``--statistics-by-file``
     - ``--exit-zero``
     - ``-j``/``--jobs``
     - ``--tee``
@@ -348,6 +349,15 @@ def register_default_options(option_manager: OptionManager) -> None:
         action="store_true",
         parse_from_config=True,
         help="Count errors.",
+    )
+
+    add_option(
+        "--statistics-by-file",
+        action="store_true",
+        parse_from_config=True,
+        help="Count errors per file and print the totals, ordered from the "
+        "most violations to the fewest. Useful when migrating large "
+        "codebases. This does not affect --statistics.",
     )
 
     # Flake8 options

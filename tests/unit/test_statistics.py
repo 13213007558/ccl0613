@@ -122,3 +122,15 @@ def test_statistic_for_retrieves_more_than_one_value():
 
     statistics = list(aggregator.statistics_for("W22"))
     assert len(statistics) == 10
+
+
+def test_filenames():
+    """Show we retrieve unique filenames, sorted, regardless of code."""
+    aggregator = stats.Statistics()
+    assert aggregator.filenames() == []
+
+    aggregator.record(make_error(filename="b.py"))
+    aggregator.record(make_error(filename="b.py", code="E200"))
+    aggregator.record(make_error(filename="a.py"))
+
+    assert aggregator.filenames() == ["a.py", "b.py"]

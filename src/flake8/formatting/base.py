@@ -122,6 +122,23 @@ class BaseFormatter:
             count += sum(stat.count for stat in stats_for_error_code)
             self._write(f"{count:<5} {error_code} {statistic.message}")
 
+    def show_statistics_by_file(self, statistics: Statistics) -> None:
+        """Format and print the per-file violation totals.
+
+        Files are ordered from the most violations to the fewest so that the
+        noisiest files surface first; ties are broken alphabetically by
+        filename to keep the output deterministic.
+        """
+        totals = [
+            (
+                sum(stat.count for stat in statistics.statistics_for("", fn)),
+                fn,
+            )
+            for fn in statistics.filenames()
+        ]
+        for count, filename in sorted(totals, key=lambda t: (-t[0], t[1])):
+            self._write(f"{count:<5} {filename}")
+
     def show_benchmarks(self, benchmarks: list[tuple[str, float]]) -> None:
         """Format and print the benchmarks."""
         # NOTE(sigmavirus24): The format strings are a little confusing, even

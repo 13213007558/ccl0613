@@ -149,12 +149,15 @@ class Application:
     def report_statistics(self) -> None:
         """Aggregate and report statistics from this run."""
         assert self.options is not None
-        if not self.options.statistics:
+        if not (self.options.statistics or self.options.statistics_by_file):
             return
 
         assert self.formatter is not None
         assert self.guide is not None
-        self.formatter.show_statistics(self.guide.stats)
+        if self.options.statistics:
+            self.formatter.show_statistics(self.guide.stats)
+        if self.options.statistics_by_file:
+            self.formatter.show_statistics_by_file(self.guide.stats)
 
     def initialize(self, argv: Sequence[str]) -> None:
         """Initialize the application to be run.
