@@ -130,6 +130,67 @@ class TestMongoConnector(unittest.TestCase):
         config_file.close()
         os.unlink("temp_oplog.timestamp")
 
+    def test_write_oplog_progress_write_failure_recovery(self):
+        """Test that a failed write does not corrupt the existing checkpoint.
+
+        When writing the new checkpoint to the temp file raises an IOError,
+        the original checkpoint file must remain intact and no temp/backup
+        files should be left behind.
+        """
+        checkpoint = "temp_oplog_fail.timestamp"
+        # Clean up any leftovers from previous runs.
+        for suffix in ("", ".tmp", ".backup"):
+            try:
+                os.unlink(checkpoint + suffix)
+            except OSError:
+                pass
+
+        conn = Connector(
+            mongo_address=self.repl_set.uri,
+            oplog_checkpoint=checkpoint,
+            **connector_opts
+        )
+
+        # Seed the checkpoint file with known content.
+        conn.oplog_progress.get_dict()["oplog1"] = Timestamp(10, 20)
+        conn.write_oplog_progress()
+
+        with open(checkpoint, "r") as f:
+            original_content = f.read()
+
+        # Update the in-memory progress so write_oplog_progress has new data.
+        conn.oplog_progress.get_dict()["oplog1"] = Timestamp(99, 99)
+
+        # Patch open() so that any write to the ".tmp" file raises IOError.
+        import builtins
+        real_open = builtins.open
+
+        def failing_open(path, *args, **kwargs):
+            fh = real_open(path, *args, **kwargs)
+            if isinstance(path, str) and path.endswith(".tmp") and "w" in str(args[0] if args else kwargs.get("mode", "")):
+                real_write = fh.write
+                def write_raises(data):
+                    raise IOError("simulated disk full")
+                fh.write = write_raises
+            return fh
+
+        try:
+            builtins.open = failing_open
+            conn.write_oplog_progress()
+        finally:
+            builtins.open = real_open
+
+        # The original file must be untouched.
+        self.assertTrue(os.path.exists(checkpoint))
+        with open(checkpoint, "r") as f:
+            self.assertEqual(f.read(), original_content)
+
+        # No leftover temp or backup files.
+        self.assertFalse(os.path.exists(checkpoint + ".tmp"))
+        self.assertFalse(os.path.exists(checkpoint + ".backup"))
+
+        os.unlink(checkpoint)
+
     def test_read_oplog_progress(self):
         """Test read_oplog_progress
         """

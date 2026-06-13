@@ -247,27 +247,46 @@ class Connector(threading.Thread):
         if not items:
             return
 
-        # write to temp file
-        backup_file = self.oplog_checkpoint + ".backup"
-        os.rename(self.oplog_checkpoint, backup_file)
+        if len(items) == 1:
+            # Write 1-dimensional array, as in previous versions.
+            json_str = json.dumps(items[0])
+        else:
+            # Write a 2d array to support sharded clusters.
+            json_str = json.dumps(items)
 
-        # for each of the threads write to file
-        with open(self.oplog_checkpoint, "w") as dest:
-            if len(items) == 1:
-                # Write 1-dimensional array, as in previous versions.
-                json_str = json.dumps(items[0])
-            else:
-                # Write a 2d array to support sharded clusters.
-                json_str = json.dumps(items)
-            try:
+        # Write new content to a temp file first, so the existing
+        # checkpoint is never disturbed until new data is safely on disk.
+        tmp_file = self.oplog_checkpoint + ".tmp"
+        try:
+            with open(tmp_file, "w") as dest:
                 dest.write(json_str)
-            except IOError:
-                # Basically wipe the file, copy from backup
-                dest.truncate()
-                with open(backup_file, "r") as backup:
-                    shutil.copyfile(backup, dest)
+        except IOError:
+            # Failed to write new content; leave existing checkpoint intact.
+            if os.path.exists(tmp_file):
+                os.remove(tmp_file)
+            return
 
-        os.remove(backup_file)
+        # New content is on disk.  Swap the temp file into place, keeping
+        # a backup of the old checkpoint so we can restore on failure.
+        backup_file = self.oplog_checkpoint + ".backup"
+        try:
+            if os.path.exists(self.oplog_checkpoint):
+                os.rename(self.oplog_checkpoint, backup_file)
+            os.rename(tmp_file, self.oplog_checkpoint)
+        except OSError:
+            # The rename into place failed.  Restore the backup if we
+            # moved the original out of the way.
+            if os.path.exists(backup_file):
+                if os.path.exists(self.oplog_checkpoint):
+                    os.remove(self.oplog_checkpoint)
+                os.rename(backup_file, self.oplog_checkpoint)
+            if os.path.exists(tmp_file):
+                os.remove(tmp_file)
+            return
+
+        # Everything succeeded; clean up the backup.
+        if os.path.exists(backup_file):
+            os.remove(backup_file)
 
     def read_oplog_progress(self):
         """Reads oplog progress from file provided by user.
