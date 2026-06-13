@@ -12,10 +12,13 @@
   },
   "scripts": {
     "ng": "ng",
+    "generate:version": "node scripts/generate-version.mjs",
+    "prestart": "npm run generate:version",
     "start": "ng serve -o",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "prebuild": "ng test --watch=false",
+    "prebuild": "npm run generate:version && ng test --watch=false",
+    "pretest": "npm run generate:version",
     "test": "ng test"
   },
   "private": true,

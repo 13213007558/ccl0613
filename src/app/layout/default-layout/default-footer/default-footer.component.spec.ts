@@ -22,4 +22,16 @@ describe('DefaultFooterComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('should display the template version', () => {
+    expect(fixture.nativeElement.textContent).toContain(component.templateVersion);
+  });
+
+  it('should link the docs version to the configured CoreUI docs URL', () => {
+    const link: HTMLAnchorElement | null = fixture.nativeElement.querySelector(
+      `a[href="${component.coreUiDocsUrl}"]`
+    );
+    expect(link).not.toBeNull();
+    expect(link?.textContent).toContain(component.coreUiDocsVersion);
+  });
 });
