@@ -1,6 +1,8 @@
 # Modified from https://github.com/open-mmlab/mmcv/blob/master/mmcv/fileio/file_client.py  # noqa: E501
 from abc import ABCMeta, abstractmethod
 
+import requests
+
 
 class BaseStorageBackend(metaclass=ABCMeta):
     """Abstract class of storage backends.
@@ -129,6 +131,41 @@ class LmdbBackend(BaseStorageBackend):
         raise NotImplementedError
 
 
+class HttpBackend(BaseStorageBackend):
+    """HTTP/HTTPS read-only storage backend.
+
+    Read files from an HTTP/HTTPS server, e.g. an internal static file
+    service. The ``filepath`` passed to ``get``/``get_text`` is the full
+    URL of the file. This backend is read-only.
+
+    Args:
+        timeout (int | float | tuple, optional): How many seconds to wait for
+            the server before giving up, passed to ``requests.get``.
+            Default: 10.
+
+    Attributes:
+        timeout (int | float | tuple): Request timeout in seconds.
+        kwargs (dict): Extra keyword arguments forwarded to ``requests.get``
+            (e.g. ``headers``, ``auth``, ``verify``).
+    """
+
+    def __init__(self, timeout=10, **kwargs):
+        self.timeout = timeout
+        self.kwargs = kwargs
+
+    def get(self, filepath):
+        filepath = str(filepath)
+        response = requests.get(filepath, timeout=self.timeout, **self.kwargs)
+        response.raise_for_status()
+        return response.content
+
+    def get_text(self, filepath):
+        filepath = str(filepath)
+        response = requests.get(filepath, timeout=self.timeout, **self.kwargs)
+        response.raise_for_status()
+        return response.text
+
+
 class FileClient(object):
     """A general file client to access files in different backend.
 
@@ -138,7 +175,7 @@ class FileClient(object):
 
     Attributes:
         backend (str): The storage backend type. Options are "disk",
-            "memcached" and "lmdb".
+            "memcached", "lmdb" and "http".
         client (:obj:`BaseStorageBackend`): The backend object.
     """
 
@@ -146,6 +183,7 @@ class FileClient(object):
         'disk': HardDiskBackend,
         'memcached': MemcachedBackend,
         'lmdb': LmdbBackend,
+        'http': HttpBackend,
     }
 
     def __init__(self, backend='disk', **kwargs):
