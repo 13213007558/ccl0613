@@ -23,6 +23,10 @@ Thresholds apply to the permitted number of worker nodes with recent failure rat
 
 In verbose mode outputs the list of nodes with recent failure ratios > max ratio threshold
 
+Worker nodes matching the --exclude regex (eg. nodes under maintenance) are excluded from the check entirely -
+they do not count towards the failure ratio thresholds and are not included in the reported max recent failure
+ratio. The number of excluded nodes is shown in the output and perfdata (num_nodes_excluded)
+
 Will raise Warning if no presto worker nodes are found
 
 Will get a '404 Not Found' if you try to run it against a Presto Worker as this information
@@ -51,14 +55,14 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import log, UnknownError, support_msg_api, isList, validate_float, isFloat
+    from harisekhon.utils import log, UnknownError, support_msg_api, isList, validate_float, validate_regex, isFloat
     from harisekhon import RestNagiosPlugin
 except ImportError:
     print(traceback.format_exc(), end='')
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3'
+__version__ = '0.4'
 
 
 class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
