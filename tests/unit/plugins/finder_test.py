@@ -265,7 +265,8 @@ unrelated = unrelated:main
             unrelated_dist,
         ],
     ):
-        ret = set(finder._find_importlib_plugins())
+        ret, banned = finder._find_importlib_plugins()
+    ret = set(ret)
 
     assert ret == {
         finder.Plugin(
@@ -347,7 +348,7 @@ def test_duplicate_dists(flake8_dist):
             flake8_dist,
         ],
     ):
-        ret = list(finder._find_importlib_plugins())
+        ret, banned = finder._find_importlib_plugins()
 
     # we should not have duplicates
     assert len(ret) == len(set(ret))
@@ -585,7 +586,9 @@ def test_find_plugins_plugin_is_present(flake8_foo_dist):
         finder.find_plugins(cfg, options_not_required)
 
 
-def test_find_plugins_plugin_is_missing(flake8_dist, flake8_foo_dist):
+def test_find_plugins_plugin_is_missing(
+    flake8_dist, flake8_foo_dist, pyflakes_dist, pycodestyle_dist,
+):
     cfg = configparser.RawConfigParser()
     options_flake8_foo_required = finder.PluginOptions(
         local_plugin_paths=(),
@@ -598,10 +601,24 @@ def test_find_plugins_plugin_is_missing(flake8_dist, flake8_foo_dist):
         require_plugins=frozenset(),
     )
 
+    dist_lookup = {
+        "pyflakes": pyflakes_dist,
+        "pycodestyle": pycodestyle_dist,
+    }
+
+    def fake_distribution(name):
+        if name in dist_lookup:
+            return dist_lookup[name]
+        raise importlib.metadata.PackageNotFoundError(name)
+
     with mock.patch.object(
         importlib.metadata,
         "distributions",
         return_value=[flake8_dist],
+    ), mock.patch.object(
+        importlib.metadata,
+        "distribution",
+        side_effect=fake_distribution,
     ):
         # this is ok, no special requirements
         finder.find_plugins(cfg, options_not_required)
@@ -615,7 +632,9 @@ def test_find_plugins_plugin_is_missing(flake8_dist, flake8_foo_dist):
             "required plugins were not installed!\n"
             "- installed: flake8, pycodestyle, pyflakes\n"
             "- expected: flake8-foo\n"
-            "- missing: flake8-foo"
+            "- missing: flake8-foo\n"
+            "- not installed: flake8-foo\n"
+            "  Install them with: pip install flake8-foo"
         )
 
 
@@ -843,3 +862,227 @@ def test_load_plugins():
         reporters={},
         disabled=[],
     )
+
+
+def test_find_plugins_required_plugin_is_banned(
+    tmp_path, flake8_dist, mock_distribution,
+):
+    """When a required plugin is banned, the error says so."""
+    flake8_colors_metadata = """\
+Metadata-Version: 2.1
+Name: flake8-colors
+Version: 1.0.0
+"""
+    flake8_colors_eps = """\
+[flake8.extension]
+flake8-colors = flake8_colors:ColorFormatter
+"""
+    d = tmp_path.joinpath("flake8_colors.dist-info")
+    d.mkdir()
+    d.joinpath("METADATA").write_text(flake8_colors_metadata)
+    d.joinpath("entry_points.txt").write_text(flake8_colors_eps)
+    flake8_colors_dist = importlib.metadata.PathDistribution(d)
+
+    cfg = configparser.RawConfigParser()
+    opts = finder.PluginOptions(
+        local_plugin_paths=(),
+        enable_extensions=frozenset(),
+        require_plugins=frozenset(("flake8-colors",)),
+    )
+
+    with mock.patch.object(
+        importlib.metadata,
+        "distributions",
+        return_value=[flake8_dist, flake8_colors_dist],
+    ):
+        with pytest.raises(ExecutionError) as excinfo:
+            finder.find_plugins(cfg, opts)
+
+    (msg,) = excinfo.value.args
+    assert "banned: flake8-colors (banned since flake8>=5.0)" in msg
+    assert (
+        "Remove these from your --require-plugins list." in msg
+    )
+
+
+def test_find_plugins_required_plugin_installed_no_entrypoints(
+    tmp_path, flake8_dist,
+):
+    """When a required package is installed but has no flake8 eps, say so."""
+    no_eps_metadata = """\
+Metadata-Version: 2.1
+Name: some-random-package
+Version: 2.0.0
+"""
+    no_eps_eps = """\
+[console_scripts]
+random-cli = some_random_package:main
+"""
+    d = tmp_path.joinpath("some_random_package.dist-info")
+    d.mkdir()
+    d.joinpath("METADATA").write_text(no_eps_metadata)
+    d.joinpath("entry_points.txt").write_text(no_eps_eps)
+    no_eps_dist = importlib.metadata.PathDistribution(d)
+
+    cfg = configparser.RawConfigParser()
+    opts = finder.PluginOptions(
+        local_plugin_paths=(),
+        enable_extensions=frozenset(),
+        require_plugins=frozenset(("some-random-package",)),
+    )
+
+    dist_lookup = {
+        "some-random-package": no_eps_dist,
+    }
+
+    def fake_distribution(name):
+        if name in dist_lookup:
+            return dist_lookup[name]
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    with mock.patch.object(
+        importlib.metadata,
+        "distributions",
+        return_value=[flake8_dist, no_eps_dist],
+    ), mock.patch.object(
+        importlib.metadata,
+        "distribution",
+        side_effect=fake_distribution,
+    ):
+        with pytest.raises(ExecutionError) as excinfo:
+            finder.find_plugins(cfg, opts)
+
+    (msg,) = excinfo.value.args
+    assert (
+        "installed but without flake8 entry points: some-random-package"
+        in msg
+    )
+    assert "Check for version compatibility issues." in msg
+
+
+def test_check_required_plugins_mixed_diagnosis():
+    """Mixed: one banned, one not-installed, one no-entrypoints."""
+    installed_plugins = [
+        _plugin(package="flake8"),
+        _plugin(package="pyflakes"),
+    ]
+    expected = frozenset((
+        "flake8-colors",       # banned
+        "totally-missing",     # not installed
+        "no-eps-package",      # installed but no flake8 entry points
+    ))
+    banned = {finder.BannedPlugin("flake8-colors", "5.0")}
+
+    def fake_distribution(name):
+        if name == "no-eps-package":
+            # Return a distribution with no flake8 entry points
+            ep = importlib.metadata.EntryPoint(
+                "cli", "pkg:main", "console_scripts",
+            )
+            d = mock.Mock()
+            d.entry_points = [ep]
+            return d
+        raise importlib.metadata.PackageNotFoundError(name)
+
+    with mock.patch.object(
+        importlib.metadata, "distribution", side_effect=fake_distribution,
+    ):
+        with pytest.raises(ExecutionError) as excinfo:
+            finder._check_required_plugins(
+                installed_plugins, expected, banned,
+            )
+
+    (msg,) = excinfo.value.args
+    # banned
+    assert "banned: flake8-colors (banned since flake8>=5.0)" in msg
+    assert "Remove these from your --require-plugins list." in msg
+    # not installed
+    assert "not installed: totally-missing" in msg
+    assert "Install them with: pip install totally-missing" in msg
+    # installed but no flake8 entry points
+    assert (
+        "installed but without flake8 entry points: no-eps-package"
+        in msg
+    )
+
+
+def test_check_required_plugins_no_banned_arg():
+    """_check_required_plugins works without banned argument (back-compat)."""
+    plugins = [_plugin(package="flake8")]
+    expected = frozenset(("some-missing-plugin",))
+
+    with mock.patch.object(
+        importlib.metadata,
+        "distribution",
+        side_effect=importlib.metadata.PackageNotFoundError("x"),
+    ):
+        with pytest.raises(ExecutionError) as excinfo:
+            finder._check_required_plugins(plugins, expected)
+
+    (msg,) = excinfo.value.args
+    assert "not installed: some-missing-plugin" in msg
+
+
+def test_dist_has_flake8_entrypoints_not_installed():
+    """_dist_has_flake8_entrypoints returns False when pkg is missing."""
+    with mock.patch.object(
+        importlib.metadata,
+        "distribution",
+        side_effect=importlib.metadata.PackageNotFoundError("x"),
+    ):
+        assert finder._dist_has_flake8_entrypoints("nope") is False
+
+
+def test_dist_has_flake8_entrypoints_no_eps():
+    """_dist_has_flake8_entrypoints returns False when no flake8 eps."""
+    ep = importlib.metadata.EntryPoint("cli", "pkg:main", "console_scripts")
+    d = mock.Mock()
+    d.entry_points = [ep]
+    with mock.patch.object(
+        importlib.metadata, "distribution", return_value=d,
+    ):
+        assert finder._dist_has_flake8_entrypoints("pkg") is False
+
+
+def test_dist_has_flake8_entrypoints_has_eps():
+    """_dist_has_flake8_entrypoints returns True when flake8 eps exist."""
+    ep = importlib.metadata.EntryPoint(
+        "Q", "pkg:Plugin", "flake8.extension",
+    )
+    d = mock.Mock()
+    d.entry_points = [ep]
+    with mock.patch.object(
+        importlib.metadata, "distribution", return_value=d,
+    ):
+        assert finder._dist_has_flake8_entrypoints("pkg") is True
+
+
+def test_find_importlib_plugins_returns_banned(
+    tmp_path, flake8_dist, mock_distribution,
+):
+    """_find_importlib_plugins returns banned plugins in the second element."""
+    flake8_colors_metadata = """\
+Metadata-Version: 2.1
+Name: flake8-colors
+Version: 1.0.0
+"""
+    flake8_colors_eps = """\
+[flake8.extension]
+flake8-colors = flake8_colors:ColorFormatter
+"""
+    d = tmp_path.joinpath("flake8_colors.dist-info")
+    d.mkdir()
+    d.joinpath("METADATA").write_text(flake8_colors_metadata)
+    d.joinpath("entry_points.txt").write_text(flake8_colors_eps)
+    flake8_colors_dist = importlib.metadata.PathDistribution(d)
+
+    with mock.patch.object(
+        importlib.metadata,
+        "distributions",
+        return_value=[flake8_dist, flake8_colors_dist],
+    ):
+        plugins, banned = finder._find_importlib_plugins()
+
+    assert banned == {finder.BannedPlugin("flake8-colors", "5.0")}
+    # banned plugin should not appear in the plugins list
+    assert all(p.package != "flake8-colors" for p in plugins)

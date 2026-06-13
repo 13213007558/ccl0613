@@ -27,6 +27,13 @@ BANNED_PLUGINS = {
 }
 
 
+class BannedPlugin(NamedTuple):
+    """A plugin that was skipped because it is banned."""
+
+    name: str
+    since_version: str
+
+
 class Plugin(NamedTuple):
     """A plugin before loading."""
 
@@ -173,7 +180,11 @@ def _flake8_plugins(
             yield Plugin(name, version, ep)
 
 
-def _find_importlib_plugins() -> Generator[Plugin]:
+def _find_importlib_plugins() -> (
+    tuple[list[Plugin], set[BannedPlugin]]
+):
+    plugins: list[Plugin] = []
+    banned: set[BannedPlugin] = set()
     # some misconfigured pythons (RHEL) have things on `sys.path` twice
     seen = set()
     for dist in importlib.metadata.distributions():
@@ -198,16 +209,23 @@ def _find_importlib_plugins() -> Generator[Plugin]:
                 meta["name"],
                 BANNED_PLUGINS[meta["name"]],
             )
+            banned.add(
+                BannedPlugin(meta["name"], BANNED_PLUGINS[meta["name"]]),
+            )
             continue
         elif meta["name"] == "flake8":
             # special case flake8 which provides plugins for pyflakes /
             # pycodestyle
-            yield from _flake8_plugins(eps, meta["name"], meta["version"])
+            plugins.extend(
+                _flake8_plugins(eps, meta["name"], meta["version"]),
+            )
             continue
 
         for ep in eps:
             if ep.group in FLAKE8_GROUPS:
-                yield Plugin(meta["name"], meta["version"], ep)
+                plugins.append(Plugin(meta["name"], meta["version"], ep))
+
+    return plugins, banned
 
 
 def _find_local_plugins(
@@ -228,6 +246,7 @@ def _find_local_plugins(
 def _check_required_plugins(
     plugins: list[Plugin],
     expected: frozenset[str],
+    banned: set[BannedPlugin] | None = None,
 ) -> None:
     plugin_names = {
         utils.normalize_pypi_name(plugin.package) for plugin in plugins
@@ -235,13 +254,73 @@ def _check_required_plugins(
     expected_names = {utils.normalize_pypi_name(name) for name in expected}
     missing_plugins = expected_names - plugin_names
 
-    if missing_plugins:
-        raise ExecutionError(
-            f"required plugins were not installed!\n"
-            f"- installed: {', '.join(sorted(plugin_names))}\n"
-            f"- expected: {', '.join(sorted(expected_names))}\n"
-            f"- missing: {', '.join(sorted(missing_plugins))}",
+    if not missing_plugins:
+        return
+
+    if banned is None:
+        banned = set()
+    banned_by_normalized = {
+        utils.normalize_pypi_name(b.name): b for b in banned
+    }
+
+    lines = ["required plugins were not installed!"]
+    lines.append(f"- installed: {', '.join(sorted(plugin_names))}")
+    lines.append(f"- expected: {', '.join(sorted(expected_names))}")
+    lines.append(f"- missing: {', '.join(sorted(missing_plugins))}")
+
+    banned_missing = sorted(
+        m for m in missing_plugins if m in banned_by_normalized
+    )
+    not_installed = sorted(
+        m
+        for m in missing_plugins
+        if m not in banned_by_normalized
+        and not _dist_has_flake8_entrypoints(m)
+    )
+    no_entrypoints = sorted(
+        m
+        for m in missing_plugins
+        if m not in banned_by_normalized
+        and _dist_has_flake8_entrypoints(m)
+    )
+
+    if banned_missing:
+        details = ", ".join(
+            f"{m} (banned since flake8>={banned_by_normalized[m].since_version})"
+            for m in banned_missing
         )
+        lines.append(f"- banned: {details}")
+        lines.append(
+            "  Remove these from your --require-plugins list.",
+        )
+    if not_installed:
+        lines.append(
+            f"- not installed: {', '.join(not_installed)}",
+        )
+        lines.append(
+            "  Install them with: pip install "
+            f"{' '.join(not_installed)}",
+        )
+    if no_entrypoints:
+        lines.append(
+            f"- installed but without flake8 entry points: "
+            f"{', '.join(no_entrypoints)}",
+        )
+        lines.append(
+            "  These packages are installed but do not register "
+            "flake8 plugins. Check for version compatibility issues.",
+        )
+
+    raise ExecutionError("\n".join(lines))
+
+
+def _dist_has_flake8_entrypoints(name: str) -> bool:
+    """Check if a distribution is installed but lacks flake8 entry points."""
+    try:
+        dist = importlib.metadata.distribution(name)
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return any(ep.group in FLAKE8_GROUPS for ep in dist.entry_points)
 
 
 def find_plugins(
@@ -249,12 +328,13 @@ def find_plugins(
     opts: PluginOptions,
 ) -> list[Plugin]:
     """Discovers all plugins (but does not load them)."""
-    ret = [*_find_importlib_plugins(), *_find_local_plugins(cfg)]
+    importlib_plugins, banned = _find_importlib_plugins()
+    ret = [*importlib_plugins, *_find_local_plugins(cfg)]
 
     # for determinism, sort the list
     ret.sort()
 
-    _check_required_plugins(ret, opts.require_plugins)
+    _check_required_plugins(ret, opts.require_plugins, banned)
 
     return ret
 
