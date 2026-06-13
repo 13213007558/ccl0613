@@ -30,7 +30,7 @@
 
       <!-- ===== Content Area Start ===== -->
       <div
-        class="relative flex flex-col flex-1 overflow-x-hidden overflow-y-auto"
+        class="relative flex flex-1 flex-col overflow-x-hidden overflow-y-auto"
       >
         <!-- Small Device Overlay Start -->
         <include src="./partials/overlay.html" />
@@ -42,7 +42,7 @@
 
         <!-- ===== Main Content Start ===== -->
         <main>
-          <div class="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6">
+          <div class="mx-auto max-w-(--breakpoint-2xl) p-4 md:p-6">
             <!-- Breadcrumb Start -->
             <div x-data="{ pageName: `Basic Tables`}">
               <include src="./partials/breadcrumb.html" />
@@ -59,13 +59,103 @@
                   >
                     Basic Table 1
                   </h3>
+                  <p
+                    class="text-theme-xs mt-1 text-gray-500 dark:text-gray-400"
+                  >
+                    Click column headers to sort. Use Previous / Next to
+                    paginate.
+                  </p>
                 </div>
                 <div
-                  class="p-5 border-t border-gray-100 dark:border-gray-800 sm:p-6"
+                  class="border-t border-gray-100 p-5 sm:p-6 dark:border-gray-800"
                 >
                   <!-- ====== Table Six Start -->
                   <include src="./partials/table/table-06.html" />
                   <!-- ====== Table Six End -->
+                </div>
+              </div>
+
+              <!-- Empty-state demo -->
+              <div
+                class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
+              >
+                <div class="px-5 py-4 sm:px-6 sm:py-5">
+                  <h3
+                    class="text-base font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Basic Table 2 — Empty State
+                  </h3>
+                  <p
+                    class="text-theme-xs mt-1 text-gray-500 dark:text-gray-400"
+                  >
+                    Demonstrates the empty state placeholder when no rows are
+                    present.
+                  </p>
+                </div>
+                <div
+                  class="border-t border-gray-100 p-5 sm:p-6 dark:border-gray-800"
+                >
+                  <!-- ====== Empty Table Start -->
+                  <div
+                    class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
+                  >
+                    <div class="max-w-full overflow-x-auto">
+                      <table
+                        class="min-w-full"
+                        data-table-enhance
+                        data-table-empty-text="No projects have been created yet."
+                      >
+                        <thead>
+                          <tr
+                            class="border-b border-gray-100 dark:border-gray-800"
+                          >
+                            <th class="px-5 py-3 sm:px-6">
+                              <div class="flex items-center">
+                                <p
+                                  class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
+                                >
+                                  User
+                                </p>
+                              </div>
+                            </th>
+                            <th class="px-5 py-3 sm:px-6">
+                              <div class="flex items-center">
+                                <p
+                                  class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
+                                >
+                                  Project Name
+                                </p>
+                              </div>
+                            </th>
+                            <th class="px-5 py-3 sm:px-6">
+                              <div class="flex items-center">
+                                <p
+                                  class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
+                                >
+                                  Status
+                                </p>
+                              </div>
+                            </th>
+                            <th class="px-5 py-3 sm:px-6">
+                              <div class="flex items-center">
+                                <p
+                                  class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
+                                >
+                                  Budget
+                                </p>
+                              </div>
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody
+                          class="divide-y divide-gray-100 dark:divide-gray-800"
+                        >
+                          <!-- intentionally empty -->
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <!-- ====== Empty Table End -->
                 </div>
               </div>
             </div>

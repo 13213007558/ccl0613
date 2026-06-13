@@ -2,23 +2,28 @@
   class="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
 >
   <div class="max-w-full overflow-x-auto">
-    <table class="min-w-full">
+    <table
+      class="min-w-full"
+      data-table-enhance
+      data-table-page-size="5"
+      data-table-empty-text="No records found"
+    >
       <!-- table header start -->
       <thead>
         <tr class="border-b border-gray-100 dark:border-gray-800">
-          <th class="px-5 py-3 sm:px-6">
+          <th class="px-5 py-3 sm:px-6" data-sort="string">
             <div class="flex items-center">
               <p
-                class="font-medium text-gray-500 text-theme-xs dark:text-gray-400"
+                class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
               >
                 User
               </p>
             </div>
           </th>
-          <th class="px-5 py-3 sm:px-6">
+          <th class="px-5 py-3 sm:px-6" data-sort="string">
             <div class="flex items-center">
               <p
-                class="font-medium text-gray-500 text-theme-xs dark:text-gray-400"
+                class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
               >
                 Project Name
               </p>
@@ -27,25 +32,25 @@
           <th class="px-5 py-3 sm:px-6">
             <div class="flex items-center">
               <p
-                class="font-medium text-gray-500 text-theme-xs dark:text-gray-400"
+                class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
               >
                 Team
               </p>
             </div>
           </th>
-          <th class="px-5 py-3 sm:px-6">
+          <th class="px-5 py-3 sm:px-6" data-sort="string">
             <div class="flex items-center">
               <p
-                class="font-medium text-gray-500 text-theme-xs dark:text-gray-400"
+                class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
               >
                 Status
               </p>
             </div>
           </th>
-          <th class="px-5 py-3 sm:px-6">
+          <th class="px-5 py-3 sm:px-6" data-sort="number">
             <div class="flex items-center">
               <p
-                class="font-medium text-gray-500 text-theme-xs dark:text-gray-400"
+                class="text-theme-xs font-medium text-gray-500 dark:text-gray-400"
               >
                 Budget
               </p>
@@ -60,18 +65,17 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 overflow-hidden rounded-full">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
                   <img src="./images/user/user-17.jpg" alt="brand" />
                 </div>
-
                 <div>
                   <span
-                    class="block font-medium text-gray-800 text-theme-sm dark:text-white/90"
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
                   >
                     Lindsey Curtis
                   </span>
                   <span
-                    class="block text-gray-500 text-theme-xs dark:text-gray-400"
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
                   >
                     Web Designer
                   </span>
@@ -81,7 +85,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 Agency Website
               </p>
             </div>
@@ -90,17 +94,17 @@
             <div class="flex items-center">
               <div class="flex -space-x-2">
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-22.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-23.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-24.jpg" alt="user" />
                 </div>
@@ -110,7 +114,7 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <p
-                class="rounded-full bg-success-50 px-2 py-0.5 text-theme-xs font-medium text-success-700 dark:bg-success-500/15 dark:text-success-500"
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
               >
                 Active
               </p>
@@ -118,7 +122,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">3.9K</p>
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">3.9K</p>
             </div>
           </td>
         </tr>
@@ -126,18 +130,17 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 overflow-hidden rounded-full">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
                   <img src="./images/user/user-18.jpg" alt="brand" />
                 </div>
-
                 <div>
                   <span
-                    class="block font-medium text-gray-800 text-theme-sm dark:text-white/90"
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
                   >
                     Kaiya George
                   </span>
                   <span
-                    class="block text-gray-500 text-theme-xs dark:text-gray-400"
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
                   >
                     Project Manager
                   </span>
@@ -147,7 +150,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 Technology
               </p>
             </div>
@@ -156,12 +159,12 @@
             <div class="flex items-center">
               <div class="flex -space-x-2">
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-25.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-26.jpg" alt="user" />
                 </div>
@@ -171,7 +174,7 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <p
-                class="rounded-full bg-warning-50 px-2 py-0.5 text-theme-xs font-medium text-warning-700 dark:bg-warning-500/15 dark:text-warning-400"
+                class="bg-warning-50 text-theme-xs text-warning-700 dark:bg-warning-500/15 dark:text-warning-400 rounded-full px-2 py-0.5 font-medium"
               >
                 Pending
               </p>
@@ -179,7 +182,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 24.9K
               </p>
             </div>
@@ -189,18 +192,17 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 overflow-hidden rounded-full">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
                   <img src="./images/user/user-19.jpg" alt="brand" />
                 </div>
-
                 <div>
                   <span
-                    class="block font-medium text-gray-800 text-theme-sm dark:text-white/90"
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
                   >
                     Zain Geidt
                   </span>
                   <span
-                    class="block text-gray-500 text-theme-xs dark:text-gray-400"
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
                   >
                     Content Writer
                   </span>
@@ -210,7 +212,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 Blog Writing
               </p>
             </div>
@@ -219,7 +221,7 @@
             <div class="flex items-center">
               <div class="flex -space-x-2">
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-27.jpg" alt="user" />
                 </div>
@@ -229,7 +231,7 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <p
-                class="rounded-full bg-success-50 px-2 py-0.5 text-theme-xs font-medium text-success-700 dark:bg-success-500/15 dark:text-success-500"
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
               >
                 Active
               </p>
@@ -237,7 +239,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 12.7K
               </p>
             </div>
@@ -247,18 +249,17 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 overflow-hidden rounded-full">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
                   <img src="./images/user/user-20.jpg" alt="brand" />
                 </div>
-
                 <div>
                   <span
-                    class="block font-medium text-gray-800 text-theme-sm dark:text-white/90"
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
                   >
                     Abram Schleifer
                   </span>
                   <span
-                    class="block text-gray-500 text-theme-xs dark:text-gray-400"
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
                   >
                     Digital Marketer
                   </span>
@@ -268,7 +269,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 Social Media
               </p>
             </div>
@@ -277,17 +278,17 @@
             <div class="flex items-center">
               <div class="flex -space-x-2">
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-28.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-29.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-30.jpg" alt="user" />
                 </div>
@@ -297,7 +298,7 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <p
-                class="rounded-full bg-error-50 px-2 py-0.5 text-theme-xs font-medium text-error-700 dark:bg-error-500/15 dark:text-error-500"
+                class="bg-error-50 text-theme-xs text-error-700 dark:bg-error-500/15 dark:text-error-500 rounded-full px-2 py-0.5 font-medium"
               >
                 Cancel
               </p>
@@ -305,7 +306,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">2.8K</p>
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">2.8K</p>
             </div>
           </td>
         </tr>
@@ -313,18 +314,17 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 overflow-hidden rounded-full">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
                   <img src="./images/user/user-21.jpg" alt="brand" />
                 </div>
-
                 <div>
                   <span
-                    class="block font-medium text-gray-800 text-theme-sm dark:text-white/90"
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
                   >
                     Carla George
                   </span>
                   <span
-                    class="block text-gray-500 text-theme-xs dark:text-gray-400"
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
                   >
                     Front-end Developer
                   </span>
@@ -334,7 +334,7 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
                 Website
               </p>
             </div>
@@ -343,17 +343,17 @@
             <div class="flex items-center">
               <div class="flex -space-x-2">
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-31.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-32.jpg" alt="user" />
                 </div>
                 <div
-                  class="w-6 h-6 overflow-hidden border-2 border-white rounded-full dark:border-gray-900"
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
                 >
                   <img src="./images/user/user-33.jpg" alt="user" />
                 </div>
@@ -363,7 +363,7 @@
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
               <p
-                class="rounded-full bg-success-50 px-2 py-0.5 text-theme-xs font-medium text-success-700 dark:bg-success-500/15 dark:text-success-500"
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
               >
                 Active
               </p>
@@ -371,7 +371,437 @@
           </td>
           <td class="px-5 py-4 sm:px-6">
             <div class="flex items-center">
-              <p class="text-gray-500 text-theme-sm dark:text-gray-400">4,5K</p>
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">4.5K</p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-22.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Emilia Clarke
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    Backend Developer
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                API Integration
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-23.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-24.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
+              >
+                Active
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                18.2K
+              </p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-25.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Marcus Chen
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    UX Researcher
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                User Testing
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-26.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-warning-50 text-theme-xs text-warning-700 dark:bg-warning-500/15 dark:text-warning-400 rounded-full px-2 py-0.5 font-medium"
+              >
+                Pending
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">6.1K</p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-27.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Olivia Santos
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    Product Owner
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                Mobile App
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-28.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-29.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-30.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
+              >
+                Active
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                45.0K
+              </p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-31.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Daniel Wright
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    DevOps Engineer
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                Cloud Migration
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-32.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-33.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-error-50 text-theme-xs text-error-700 dark:bg-error-500/15 dark:text-error-500 rounded-full px-2 py-0.5 font-medium"
+              >
+                Cancel
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                32.5K
+              </p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-22.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Sophie Turner
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    QA Tester
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                E-commerce Platform
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-17.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-18.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-warning-50 text-theme-xs text-warning-700 dark:bg-warning-500/15 dark:text-warning-400 rounded-full px-2 py-0.5 font-medium"
+              >
+                Pending
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                15.8K
+              </p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-24.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    James Wilson
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    Data Analyst
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                Analytics Dashboard
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-19.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-20.jpg" alt="user" />
+                </div>
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-21.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
+              >
+                Active
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                28.3K
+              </p>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 overflow-hidden rounded-full">
+                  <img src="./images/user/user-26.jpg" alt="brand" />
+                </div>
+                <div>
+                  <span
+                    class="text-theme-sm block font-medium text-gray-800 dark:text-white/90"
+                  >
+                    Ava Martinez
+                  </span>
+                  <span
+                    class="text-theme-xs block text-gray-500 dark:text-gray-400"
+                  >
+                    Graphic Designer
+                  </span>
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">
+                Brand Identity
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <div class="flex -space-x-2">
+                <div
+                  class="h-6 w-6 overflow-hidden rounded-full border-2 border-white dark:border-gray-900"
+                >
+                  <img src="./images/user/user-22.jpg" alt="user" />
+                </div>
+              </div>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p
+                class="bg-success-50 text-theme-xs text-success-700 dark:bg-success-500/15 dark:text-success-500 rounded-full px-2 py-0.5 font-medium"
+              >
+                Active
+              </p>
+            </div>
+          </td>
+          <td class="px-5 py-4 sm:px-6">
+            <div class="flex items-center">
+              <p class="text-theme-sm text-gray-500 dark:text-gray-400">8.4K</p>
             </div>
           </td>
         </tr>
