@@ -15,7 +15,8 @@
 import logging
 import re
 
-from collections import namedtuple, MutableSet
+from collections import namedtuple
+from collections.abc import MutableSet
 from itertools import combinations
 
 from mongo_connector import errors
@@ -98,6 +99,7 @@ class RegexSet(MutableSet):
 
     def discard(self, string):
         self._plain.discard(string)
+        self._not_found_cache.discard(string)
 
     @staticmethod
     def from_namespaces(namespaces):
@@ -143,6 +145,12 @@ class NamespaceConfig(object):
         # created in `self.plain` for faster subsequent lookups.
         self._regex_map = []
 
+        # Cache for namespaces that were looked up but not found in any
+        # include pattern. This is separate from the user-configured exclude
+        # set (_ex_namespace_set) so that lookup misses do not permanently
+        # poison the exclusion logic.
+        self._not_found_cache = set()
+
         # Fields to include or exclude from all namespaces
         self._include_fields = validate_include_fields(include_fields)
         self._exclude_fields = validate_exclude_fields(exclude_fields)
@@ -181,6 +189,9 @@ class NamespaceConfig(object):
             self._regex_map.append((namespace_to_regex(src_name), namespace))
         else:
             self._add_plain_namespace(namespace)
+        # Invalidate the miss cache: a new pattern or explicit mapping may
+        # now cover namespaces that were previously cached as misses.
+        self._not_found_cache.clear()
 
     def _add_plain_namespace(self, namespace):
         """Add an included and possibly renamed non-wildcard Namespace."""
@@ -207,7 +218,7 @@ class NamespaceConfig(object):
         """Given a plain source namespace, return the corresponding Namespace
         object, or None if it is not included.
         """
-        # Ignore the namespace if it is excluded.
+        # Excluded namespaces always take precedence over everything else.
         if plain_src_ns in self._ex_namespace_set:
             return None
         # Include all namespaces if there are no included namespaces.
@@ -222,22 +233,32 @@ class NamespaceConfig(object):
         try:
             return self._plain[plain_src_ns]
         except KeyError:
-            # Search for the namespace in the wildcard namespaces.
-            for regex, namespace in self._regex_map:
-                new_name = match_replace_regex(regex, plain_src_ns, namespace.dest_name)
-                if not new_name:
-                    continue
-                # Save the new target Namespace in the plain namespaces so
-                # future lookups are fast.
-                new_namespace = namespace.with_options(
-                    dest_name=new_name, source_name=plain_src_ns
-                )
-                self._add_plain_namespace(new_namespace)
-                return new_namespace
+            pass
 
-        # Save the not included namespace to the excluded namespaces so
-        # that future lookups of the same namespace are fast.
-        self._ex_namespace_set.add(plain_src_ns)
+        # Check the miss cache: if we already determined this namespace
+        # does not match any include pattern, return None quickly.
+        # The exclude check above still takes precedence, so a namespace
+        # that was later added to the exclude set is caught there first.
+        if plain_src_ns in self._not_found_cache:
+            return None
+
+        # Search for the namespace in the wildcard namespaces.
+        for regex, namespace in self._regex_map:
+            new_name = match_replace_regex(regex, plain_src_ns, namespace.dest_name)
+            if not new_name:
+                continue
+            # Save the new target Namespace in the plain namespaces so
+            # future lookups are fast.
+            new_namespace = namespace.with_options(
+                dest_name=new_name, source_name=plain_src_ns
+            )
+            self._add_plain_namespace(new_namespace)
+            return new_namespace
+
+        # Cache the miss in a dedicated set, separate from the exclusion
+        # set, so that future lookups of the same namespace are fast
+        # without permanently poisoning the exclude logic.
+        self._not_found_cache.add(plain_src_ns)
         return None
 
     def map_namespace(self, plain_src_ns):

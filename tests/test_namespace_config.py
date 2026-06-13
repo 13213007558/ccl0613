@@ -452,6 +452,83 @@ class TestNamespaceConfig(unittest.TestCase):
         self.assertFalse(wildcards_overlap("foo.*", "food.*"))
         self.assertFalse(wildcards_overlap("a*b*c", "*c*d"))
 
+    def test_lookup_miss_does_not_poison_exclude_set(self):
+        """A lookup miss must not be cached in _ex_namespace_set.
+
+        Regression: the old code added missed namespaces to the user's
+        exclude set, permanently blocking them from future lookups.
+        """
+        namespace_config = NamespaceConfig(namespace_set=["db.*"])
+        # db_other does not match "db.*" (dot in pattern matches literal dot).
+        self.assertIsNone(namespace_config.lookup("db_other.col"))
+        # The miss should NOT appear in the exclude set.
+        self.assertFalse("db_other.col" in namespace_config._ex_namespace_set)
+        # But it should appear in the dedicated miss cache.
+        self.assertIn("db_other.col", namespace_config._not_found_cache)
+
+    def test_lookup_miss_then_explicit_add(self):
+        """After a miss, adding an explicit mapping should make it findable.
+
+        Regression: the old code cached misses in _ex_namespace_set, so
+        even after the namespace was added to _plain, the next lookup
+        still returned None because the exclude check ran first.
+        """
+        namespace_config = NamespaceConfig(namespace_set=["db.*"])
+        # First lookup: miss (doesn't match "db.*").
+        self.assertIsNone(namespace_config.lookup("other.col"))
+        # Simulate the namespace being explicitly added later.
+        namespace_config._add_plain_namespace(
+            Namespace(dest_name="other.col", source_name="other.col")
+        )
+        # Now the lookup should find it.
+        result = namespace_config.lookup("other.col")
+        self.assertIsNotNone(result)
+        self.assertEqual(result.dest_name, "other.col")
+
+    def test_lookup_miss_then_wildcard_match(self):
+        """After a miss, adding a matching wildcard should make it findable.
+
+        Regression: the old code permanently blocked a missed namespace
+        from being matched by a later-added wildcard pattern.
+        """
+        namespace_config = NamespaceConfig(namespace_set=["db.*"])
+        # First lookup: miss.
+        self.assertIsNone(namespace_config.lookup("other.col"))
+        # Simulate a new wildcard mapping being added via _add_namespace,
+        # which invalidates the miss cache.
+        namespace_config._add_namespace(
+            Namespace(dest_name="other.*", source_name="other.*")
+        )
+        # Now the lookup should find it via the new wildcard.
+        result = namespace_config.lookup("other.col")
+        self.assertIsNotNone(result)
+        self.assertEqual(result.dest_name, "other.col")
+
+    def test_exclude_takes_precedence_over_miss_cache(self):
+        """An excluded namespace returns None regardless of miss cache state.
+
+        Even if a namespace was previously cached as a miss, adding it to
+        the exclude set later should still cause lookup to return None
+        (exclude always wins).
+        """
+        namespace_config = NamespaceConfig(namespace_set=["db.*"])
+        # Miss: not matched by "db.*".
+        self.assertIsNone(namespace_config.lookup("other.col"))
+        self.assertIn("other.col", namespace_config._not_found_cache)
+        # Now explicitly exclude it.
+        namespace_config._ex_namespace_set.add("other.col")
+        # Should still return None, and the exclude check fires first.
+        self.assertIsNone(namespace_config.lookup("other.col"))
+
+    def test_lookup_miss_cache_speeds_up_repeat(self):
+        """A cached miss should return None without scanning regex patterns."""
+        namespace_config = NamespaceConfig(namespace_set=["db.*"])
+        # First lookup populates the miss cache.
+        self.assertIsNone(namespace_config.lookup("nope.col"))
+        self.assertIn("nope.col", namespace_config._not_found_cache)
+        # Second lookup should also return None (from the miss cache).
+        self.assertIsNone(namespace_config.lookup("nope.col"))
+
 
 class TestRegexSet(unittest.TestCase):
     """Test the RegexSet class."""
@@ -490,6 +567,27 @@ class TestRegexSet(unittest.TestCase):
         self.assertTrue("db.bar" in regex_set)
         regex_set.discard("db.bar")
         self.assertFalse("db.bar" in regex_set)
+
+    def test_discard_invalidates_not_found_cache(self):
+        """Test that discard() invalidates the _not_found_cache.
+
+        Regression: after a membership query caches a miss, discard()
+        should clear that entry so a subsequent re-add is visible.
+        """
+        regex_set = RegexSet.from_namespaces(["db.bar"])
+        # Trigger the not-found cache for a non-member.
+        self.assertFalse("db.other" in regex_set)
+        self.assertIn("db.other", regex_set._not_found_cache)
+        # Discard (even if not present) should clear the cache entry.
+        regex_set.discard("db.other")
+        self.assertNotIn("db.other", regex_set._not_found_cache)
+
+        # Now verify the round-trip: miss → discard → add → found.
+        self.assertFalse("db.foo" in regex_set)
+        self.assertIn("db.foo", regex_set._not_found_cache)
+        regex_set.discard("db.foo")
+        regex_set.add("db.foo")
+        self.assertTrue("db.foo" in regex_set)
 
 
 if __name__ == "__main__":
