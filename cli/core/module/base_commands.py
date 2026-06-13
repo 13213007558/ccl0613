@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -52,6 +54,7 @@ class GenerationConfig:
     var: list[str] | None = None
     var_file: str | None = None
     dry_run: bool = False
+    dry_run_format: str = "text"
     show_files: bool = False
     quiet: bool = False
     name: str | None = None
@@ -301,20 +304,21 @@ def execute_dry_run(
     rendered_files: dict[str, str],
     show_files: bool,
     display: DisplayManager,
-) -> tuple[int, int, str]:
+) -> tuple[list[tuple[str, int, str]], int, int, int, int]:
     """Execute dry run mode - preview files without writing.
 
     Returns:
-        Tuple of (total_files, overwrite_files, size_str) for summary display
+        Tuple of (file_operations, total_size, new_files, overwrite_files, total_size_bytes)
+        where file_operations is a list of (path, size_bytes, status) tuples.
     """
-    _file_operations, total_size, _new_files, overwrite_files = _analyze_file_operations(output_dir, rendered_files)
+    file_operations, total_size, new_files, overwrite_files = _analyze_file_operations(output_dir, rendered_files)
     size_str = _format_size(total_size)
 
     if show_files:
         _display_rendered_file_contents(rendered_files, display)
 
     logger.info(f"Dry run completed for template '{id}' - {len(rendered_files)} files, {total_size} bytes")
-    return len(rendered_files), overwrite_files, size_str
+    return file_operations, total_size, new_files, overwrite_files, total_size
 
 
 def execute_remote_dry_run(
@@ -323,9 +327,14 @@ def execute_remote_dry_run(
     rendered_files: dict[str, str],
     show_files: bool,
     display: DisplayManager,
-) -> tuple[int, str]:
-    """Preview a remote upload without writing files."""
-    total_files, _total_size, size_str = _get_rendered_file_stats(rendered_files)
+) -> tuple[int, int, str, int]:
+    """Preview a remote upload without writing files.
+
+    Returns:
+        Tuple of (total_files, total_size_bytes, size_str, total_size_bytes) for summary display.
+        The last element is kept for backward-compatible unpacking convenience.
+    """
+    total_files, total_size, size_str = _get_rendered_file_stats(rendered_files)
 
     if show_files:
         _display_rendered_file_contents(rendered_files, display)
@@ -335,7 +344,7 @@ def execute_remote_dry_run(
         format_remote_destination(remote_host, remote_path),
         total_files,
     )
-    return total_files, size_str
+    return total_files, total_size, size_str, total_size
 
 
 def _validate_output_name(name: str) -> str:
@@ -475,11 +484,92 @@ def _display_generic_error(display: DisplayManager, template_id: str, error: Exc
     display.error(f"Failed to generate boilerplate from template '{template_id}'", details=error_msg)
 
 
+def _build_remote_file_list(rendered_files: dict[str, str]) -> list[dict]:
+    """Build a file list for remote dry-run JSON output (all files are uploads)."""
+    files = []
+    for file_path, content in sorted(rendered_files.items()):
+        file_size = len(content.encode("utf-8"))
+        files.append({"path": file_path, "size_bytes": file_size, "status": "upload"})
+    return files
+
+
+def _emit_dry_run_json(
+    template_id: str,
+    module_name: str,
+    destination,
+    rendered_files: dict[str, str],
+    local_stats: tuple | None = None,
+    remote_stats: tuple | None = None,
+) -> None:
+    """Emit structured JSON dry-run output to stdout.
+
+    Args:
+        template_id: Template identifier
+        module_name: Module name (e.g. "compose")
+        destination: Resolved GenerationDestination
+        rendered_files: Dict of rendered file paths to content
+        local_stats: (file_operations, total_size, new_files, overwrite_files, total_size_bytes) from execute_dry_run
+        remote_stats: (total_files, total_size_bytes, size_str, total_size_bytes) from execute_remote_dry_run
+    """
+    if destination.is_remote:
+        total_files, total_size_bytes, size_str, _ = remote_stats
+        payload = {
+            "template_id": template_id,
+            "module": module_name,
+            "mode": "remote",
+            "destination": format_remote_destination(
+                destination.remote_host or "",
+                destination.remote_path or "",
+            ),
+            "total_files": total_files,
+            "new_files": None,
+            "overwrite_files": None,
+            "total_size_bytes": total_size_bytes,
+            "total_size_display": size_str,
+            "files": _build_remote_file_list(rendered_files),
+        }
+    else:
+        file_operations, total_size, new_files, overwrite_files, total_size_bytes = local_stats
+        size_str = _format_size(total_size)
+        output_dir = destination.local_output_dir or Path.cwd()
+        payload = {
+            "template_id": template_id,
+            "module": module_name,
+            "mode": "local",
+            "destination": str(output_dir),
+            "total_files": len(rendered_files),
+            "new_files": new_files,
+            "overwrite_files": overwrite_files,
+            "total_size_bytes": total_size_bytes,
+            "total_size_display": size_str,
+            "files": [
+                {"path": path, "size_bytes": size, "status": status.lower()}
+                for path, size, status in file_operations
+            ],
+        }
+
+    sys.stdout.write(json.dumps(payload, indent=2) + "\n")
+
+
+def _emit_dry_run_error(template_id: str, module_name: str, error: str) -> None:
+    """Emit structured JSON error output to stdout."""
+    payload = {
+        "error": True,
+        "template_id": template_id,
+        "module": module_name,
+        "message": error,
+    }
+    sys.stdout.write(json.dumps(payload, indent=2) + "\n")
+
+
 def generate_template(module_instance, config: GenerationConfig) -> None:  # noqa: PLR0912, PLR0915
     """Generate from template."""
     logger.info(f"Starting generation for template '{config.id}' from module '{module_instance.name}'")
 
-    display = DisplayManager(quiet=config.quiet) if config.quiet else module_instance.display
+    json_mode = config.dry_run and config.dry_run_format == "json"
+    # In JSON mode, suppress all Rich display (equivalent to quiet)
+    effective_quiet = config.quiet or json_mode
+    display = DisplayManager(quiet=effective_quiet) if effective_quiet else module_instance.display
     template = _prepare_template(module_instance, config.id, config.var_file, config.var, display)
     slug = getattr(template, "slug", template.id)
     used_implicit_dry_run_destination = False
@@ -490,7 +580,7 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
         display.error(str(e), context="template generation")
         raise Exit(code=1) from None
 
-    if not config.quiet:
+    if not effective_quiet:
         # Display template header
         module_instance.display.templates.render_template_header(template, config.id)
         # Display file tree
@@ -527,25 +617,35 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
             remote_host = destination.remote_host or ""
             remote_path = destination.remote_path or f"~/{slug}"
             if config.dry_run:
-                if not config.quiet:
-                    dry_run_stats = execute_remote_dry_run(
-                        remote_host,
-                        remote_path,
-                        rendered_files,
-                        config.show_files,
-                        display,
-                    )
+                dry_run_stats = execute_remote_dry_run(
+                    remote_host,
+                    remote_path,
+                    rendered_files,
+                    config.show_files,
+                    display,
+                )
             else:
                 write_rendered_files_remote(remote_host, remote_path, rendered_files)
         else:
             output_dir = destination.local_output_dir or (Path.cwd() / slug)
             if config.dry_run:
-                if not config.quiet:
-                    dry_run_stats = execute_dry_run(config.id, output_dir, rendered_files, config.show_files, display)
+                dry_run_stats = execute_dry_run(config.id, output_dir, rendered_files, config.show_files, display)
             else:
                 write_rendered_files(output_dir, rendered_files)
 
-        # Display final status message at the end
+        # JSON structured output mode
+        if json_mode and config.dry_run and dry_run_stats:
+            _emit_dry_run_json(
+                template_id=config.id,
+                module_name=module_instance.name,
+                destination=destination,
+                rendered_files=rendered_files,
+                local_stats=dry_run_stats if not destination.is_remote else None,
+                remote_stats=dry_run_stats if destination.is_remote else None,
+            )
+            return
+
+        # Display final status message at the end (human-readable text mode)
         if not config.quiet:
             display.text("")
             display.text("─" * 80, style="dim")
@@ -555,14 +655,16 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
                 remote_path = destination.remote_path or f"~/{slug}"
                 remote_target = format_remote_destination(remote_host, remote_path)
                 if config.dry_run and dry_run_stats:
-                    total_files, size_str = dry_run_stats
+                    total_files, _total_size_bytes, size_str, _ = dry_run_stats
                     display.success(
                         f"Dry run complete: {total_files} files ({size_str}) would be uploaded to '{remote_target}'"
                     )
                 else:
                     display.success(f"Boilerplate uploaded successfully to '{remote_target}'")
             elif config.dry_run and dry_run_stats:
-                total_files, overwrite_files, size_str = dry_run_stats
+                _file_operations, _total_size, _new_files, overwrite_files, _total_size_bytes = dry_run_stats
+                total_files = len(rendered_files)
+                size_str = _format_size(_total_size)
                 if used_implicit_dry_run_destination:
                     display.success(
                         "Dry run complete: boilerplate rendered successfully "
@@ -581,10 +683,16 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
                 display.success(f"Boilerplate generated successfully in '{output_dir}'")
 
     except TemplateRenderError as e:
-        _display_template_error(display, config.id, e)
+        if json_mode:
+            _emit_dry_run_error(config.id, module_instance.name, str(e))
+        else:
+            _display_template_error(display, config.id, e)
         raise Exit(code=1) from None
     except Exception as e:
-        _display_generic_error(display, config.id, e)
+        if json_mode:
+            _emit_dry_run_error(config.id, module_instance.name, str(e))
+        else:
+            _display_generic_error(display, config.id, e)
         raise Exit(code=1) from None
 
 

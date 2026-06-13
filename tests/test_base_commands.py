@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import json
 from types import SimpleNamespace
 
 from cli.core.module.base_commands import (
@@ -235,3 +237,160 @@ def test_validate_all_templates_keeps_basic_validation_by_default(monkeypatch) -
     _validate_all_templates(module_instance, ValidationConfig(verbose=False))
 
     assert any("All templates are valid" in line for line in display.lines)
+
+
+def test_generate_dry_run_json_local(monkeypatch, tmp_path, capsys) -> None:
+    """Local dry-run with --dry-run-format json should emit valid structured JSON to stdout."""
+    display = _DisplayCapture()
+    template = SimpleNamespace(id="whoami", slug="whoami")
+    module_instance = SimpleNamespace(name="compose", display=display)
+
+    monkeypatch.setattr("cli.core.module.base_commands._prepare_template", lambda *_args, **_kwargs: template)
+    monkeypatch.setattr(
+        "cli.core.module.base_commands._render_template",
+        lambda *_args, **_kwargs: ({"compose.yaml": "services:\n", "Dockerfile": "FROM alpine\n"}, {}),
+    )
+    monkeypatch.setattr("cli.core.module.base_commands.prompt_generation_destination", _raise_destination_prompt)
+    monkeypatch.setattr("cli.core.module.base_commands.check_output_directory", _raise_output_check)
+
+    generate_template(
+        module_instance,
+        GenerationConfig(
+            id="whoami",
+            output=str(tmp_path),
+            interactive=False,
+            dry_run=True,
+            dry_run_format="json",
+        ),
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+
+    assert payload["template_id"] == "whoami"
+    assert payload["module"] == "compose"
+    assert payload["mode"] == "local"
+    assert payload["destination"] == str(tmp_path)
+    assert payload["total_files"] == 2
+    assert payload["new_files"] == 2
+    assert payload["overwrite_files"] == 0
+    assert payload["total_size_bytes"] > 0
+    assert len(payload["files"]) == 2
+    file_paths = {f["path"] for f in payload["files"]}
+    assert file_paths == {"compose.yaml", "Dockerfile"}
+    for f in payload["files"]:
+        assert f["status"] == "create"
+        assert isinstance(f["size_bytes"], int)
+
+
+def test_generate_dry_run_json_local_with_overwrites(monkeypatch, tmp_path, capsys) -> None:
+    """Local JSON dry-run should report overwrite status for files that already exist."""
+    # Pre-create a file that will be overwritten
+    (tmp_path / "compose.yaml").write_text("old content")
+
+    display = _DisplayCapture()
+    template = SimpleNamespace(id="whoami", slug="whoami")
+    module_instance = SimpleNamespace(name="compose", display=display)
+
+    monkeypatch.setattr("cli.core.module.base_commands._prepare_template", lambda *_args, **_kwargs: template)
+    monkeypatch.setattr(
+        "cli.core.module.base_commands._render_template",
+        lambda *_args, **_kwargs: ({"compose.yaml": "services:\n", "Dockerfile": "FROM alpine\n"}, {}),
+    )
+    monkeypatch.setattr("cli.core.module.base_commands.prompt_generation_destination", _raise_destination_prompt)
+    monkeypatch.setattr("cli.core.module.base_commands.check_output_directory", _raise_output_check)
+
+    generate_template(
+        module_instance,
+        GenerationConfig(
+            id="whoami",
+            output=str(tmp_path),
+            interactive=False,
+            dry_run=True,
+            dry_run_format="json",
+        ),
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+
+    assert payload["overwrite_files"] == 1
+    assert payload["new_files"] == 1
+    file_statuses = {f["path"]: f["status"] for f in payload["files"]}
+    assert file_statuses["compose.yaml"] == "overwrite"
+    assert file_statuses["Dockerfile"] == "create"
+
+
+def test_generate_dry_run_json_remote(monkeypatch, capsys) -> None:
+    """Remote JSON dry-run should emit JSON with mode=remote and upload status for all files."""
+    display = _DisplayCapture()
+    template = SimpleNamespace(id="whoami", slug="whoami")
+    module_instance = SimpleNamespace(name="compose", display=display)
+
+    monkeypatch.setattr("cli.core.module.base_commands._prepare_template", lambda *_args, **_kwargs: template)
+    monkeypatch.setattr(
+        "cli.core.module.base_commands._render_template",
+        lambda *_args, **_kwargs: ({"compose.yaml": "services:\n"}, {}),
+    )
+
+    generate_template(
+        module_instance,
+        GenerationConfig(
+            id="whoami",
+            remote="example.com",
+            remote_path="~/deploy",
+            interactive=False,
+            dry_run=True,
+            dry_run_format="json",
+        ),
+    )
+
+    captured = capsys.readouterr()
+    payload = json.loads(captured.out)
+
+    assert payload["template_id"] == "whoami"
+    assert payload["mode"] == "remote"
+    assert payload["destination"] == "example.com:~/deploy"
+    assert payload["total_files"] == 1
+    assert payload["new_files"] is None
+    assert payload["overwrite_files"] is None
+    assert payload["total_size_bytes"] > 0
+    assert len(payload["files"]) == 1
+    assert payload["files"][0]["path"] == "compose.yaml"
+    assert payload["files"][0]["status"] == "upload"
+
+
+def test_generate_dry_run_text_default_unchanged(monkeypatch) -> None:
+    """Default dry-run (no --dry-run-format) should still produce human-readable output, not JSON."""
+    display = _DisplayCapture()
+    template = SimpleNamespace(id="whoami", slug="whoami")
+    module_instance = SimpleNamespace(name="compose", display=display)
+
+    monkeypatch.setattr("cli.core.module.base_commands._prepare_template", lambda *_args, **_kwargs: template)
+    monkeypatch.setattr(
+        "cli.core.module.base_commands._render_template",
+        lambda *_args, **_kwargs: ({"compose.yaml": "services:\n"}, {}),
+    )
+    monkeypatch.setattr("cli.core.module.base_commands.prompt_generation_destination", _raise_destination_prompt)
+    monkeypatch.setattr("cli.core.module.base_commands.check_output_directory", _raise_output_check)
+
+    generate_template(
+        module_instance,
+        GenerationConfig(
+            id="whoami",
+            interactive=True,
+            dry_run=True,
+        ),
+    )
+
+    # Human-readable output should be present, not JSON
+    assert any("boilerplate rendered successfully" in line for line in display.lines)
+    assert any("preview only" in line for line in display.lines)
+    # Verify no JSON was emitted by checking display lines don't contain JSON-like content
+    for line in display.lines:
+        try:
+            parsed = json.loads(line)
+            # If it parsed as JSON, it should NOT have our structured output keys
+            assert "template_id" not in parsed, "JSON structured output should not appear in text mode"
+        except (json.JSONDecodeError, TypeError):
+            pass  # Expected: most lines are not JSON

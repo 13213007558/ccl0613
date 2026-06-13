@@ -219,6 +219,13 @@ class Module(ABC):
             bool,
             Option("--dry-run", help="Preview template generation without writing files"),
         ] = False,
+        dry_run_format: Annotated[
+            str,
+            Option(
+                "--dry-run-format",
+                help="Dry-run output format: 'text' (default) or 'json' for machine-readable output",
+            ),
+        ] = "text",
         show_files: Annotated[
             bool,
             Option(
@@ -246,6 +253,7 @@ class Module(ABC):
             var_file=var_file,
             name=name,
             dry_run=dry_run,
+            dry_run_format=dry_run_format,
             show_files=show_files,
             quiet=quiet,
         )
