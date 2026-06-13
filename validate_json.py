@@ -33,6 +33,11 @@ Works like a standard unix filter program - if no files are passed as arguments 
 standard input (--multi-line must be specified explicitly if feeding to stdin as can't rewind the standard input
 stream to test for multi-line on a second pass).
 
+By default validation stops at the first invalid file (exiting with a CRITICAL exit code). Pass --summary to instead
+check every file / directory tree and print a summary at the end of which files passed, which failed and which were
+excluded. Summary mode still exits with a CRITICAL exit code if any file failed validation, so it remains safe to use
+in CI to fail a build while showing the full picture in one run.
+
 """
 
 from __future__ import absolute_import
@@ -85,6 +90,14 @@ class JsonValidatorTool(CLI):
         self.msg = None
         self.failed = False
         self.exclude = None
+        self.summary = False
+        # per-file state, reset at the start of each check() so we can report a per-file outcome in summary mode
+        self.file_failed = False
+        self.file_excluded = False
+        # collected outcomes for summary mode
+        self.summary_passed = []
+        self.summary_failed = []
+        self.summary_excluded = []
 
     def add_options(self):
         self.add_opt('-m', '--multi-record', action='store_true',
@@ -100,6 +113,10 @@ class JsonValidatorTool(CLI):
                      ' systems like MongoDB are ok with single quotes)')
         self.add_opt('-e', '--exclude', metavar='regex', default=os.getenv('EXCLUDE'),
                      help='Regex of file / directory paths to exclude from checking ($EXCLUDE)')
+        self.add_opt('-S', '--summary', dest='summary', action='store_true',
+                     help='Summary mode: check every file / directory tree and print a summary of which files ' +
+                     'passed, failed or were excluded, instead of stopping at the first invalid file. ' +
+                     'Still exits %s if any file failed, so CI builds still fail.' % ERRORS['CRITICAL'])
 
     def process_options(self):
         self.exclude = self.get_opt('exclude')
@@ -135,12 +152,14 @@ class JsonValidatorTool(CLI):
             else:
                 log.debug('invalid multirecord json')
                 self.failed = True
-                if not self.passthru:
+                self.file_failed = True
+                if not self.passthru and not self.summary:
                     die(self.invalid_json_msg)
                 return False
         if count == 0:
             log.debug('blank input, detected zero lines while multirecord checking')
             self.failed = True
+            self.file_failed = True
             return False
         # self.multi_record_detected = True
         log.debug('multirecord json (all %s lines passed)', count)
@@ -152,7 +171,9 @@ class JsonValidatorTool(CLI):
                 log.warning('mixture of normal and single quoted json detected, ' + \
                             'may cause issues for data processing engines')
         if not self.passthru:
-            print('{0} (multi-record format{1}, {2} records)'.format(self.valid_json_msg, extra_info, count))
+            prefix = self.filename if self.summary else ''
+            print('{0}{1} (multi-record format{2}, {3} records)'.format(prefix, self.valid_json_msg,
+                                                                        extra_info, count))
         return True
 
     def check_json_line_single_quoted(self, line):
@@ -209,7 +230,8 @@ class JsonValidatorTool(CLI):
             if self.rewind_check_multirecord_json():
                 return True
             self.failed = True
-            if not self.passthru:
+            self.file_failed = True
+            if not self.passthru and not self.summary:
                 die(self.invalid_json_msg_single_quotes)
         else:
             log.debug('not valid json')
@@ -222,7 +244,8 @@ class JsonValidatorTool(CLI):
             #     except Exception as _:
             #         print(_)
             self.failed = True
-            if not self.passthru:
+            self.file_failed = True
+            if not self.passthru and not self.summary:
                 die(self.invalid_json_msg)
         return False
 
@@ -250,6 +273,7 @@ class JsonValidatorTool(CLI):
     def run(self):
         self.permit_single_quotes = self.get_opt('permit_single_quotes')
         self.passthru = self.get_opt('passthru')
+        self.summary = self.get_opt('summary')
         if not self.args:
             self.args.append('-')
         args = uniq_list_ordered(self.args)
@@ -267,6 +291,8 @@ class JsonValidatorTool(CLI):
                 die("path '%s' could not be determined as either a file or directory" % arg)
         for arg in args:
             self.check_path(arg)
+        if self.summary:
+            self.print_summary()
         if self.failed:
             sys.exit(ERRORS['CRITICAL'])
 
@@ -294,6 +320,8 @@ class JsonValidatorTool(CLI):
                     self.check(file_path)
 
     def check(self, filename):
+        self.file_failed = False
+        self.file_excluded = False
         if filename == '-':
             filename = '<STDIN>'
         self.filename = filename
@@ -305,18 +333,22 @@ class JsonValidatorTool(CLI):
             if self.get_opt('multi_record'):
                 if not self.check_multirecord_json():
                     self.failed = True
+                    self.file_failed = True
                     self.msg = self.invalid_json_msg
-                    if not self.passthru:
+                    if not self.passthru and not self.summary:
                         die(self.msg)
             else:
                 self.check_json(sys.stdin.read())
         else:
             self.check_file(filename)
-        if self.failed:
+        if self.summary:
+            self.record_summary()
+        if self.failed and not self.summary:
             sys.exit(2)
 
     def check_file(self, filename):
         if self.is_excluded(filename):
+            self.file_excluded = True
             return
         mem_err = "file '%s', assuming Big Data multi-record json and re-trying validation line-by-line" % filename
         try:
@@ -342,6 +374,33 @@ class JsonValidatorTool(CLI):
                         self.check_multirecord_json()
         except IOError as _:
             die("ERROR: %s" % _)
+
+    def record_summary(self):
+        if self.file_excluded:
+            print('{0} => EXCLUDED'.format(self.filename))
+            self.summary_excluded.append(self.filename)
+        elif self.file_failed:
+            print('{0}{1}'.format(self.filename, self.invalid_json_msg))
+            self.summary_failed.append(self.filename)
+        else:
+            self.summary_passed.append(self.filename)
+
+    def print_summary(self):
+        passed = len(self.summary_passed)
+        failed = len(self.summary_failed)
+        excluded = len(self.summary_excluded)
+        total = passed + failed + excluded
+        print('')
+        print('JSON validation summary:')
+        print('  passed:   {0}'.format(passed))
+        print('  failed:   {0}'.format(failed))
+        print('  excluded: {0}'.format(excluded))
+        print('  total:    {0}'.format(total))
+        if self.summary_failed:
+            print('')
+            print('failed:')
+            for filename in self.summary_failed:
+                print('  {0}'.format(filename))
 
 
 if __name__ == '__main__':

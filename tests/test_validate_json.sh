@@ -321,6 +321,124 @@ echo
 
 check_broken_sample_files json
 
+# ============================================================================ #
+#                              Summary Mode Tests
+# ============================================================================ #
+hr2
+echo "# Summary Mode Tests"
+hr2
+
+summary_dir="$data_dir/summary_mode_test"
+rm -fr "$summary_dir"
+mkdir -p "$summary_dir"
+cp "$data_dir/test.json" "$summary_dir/valid1.json"
+cp "$data_dir/test.json" "$summary_dir/valid2.json"
+echo 'this is not json' > "$summary_dir/broken1.json"
+echo 'also not json'    > "$summary_dir/skipme.json"
+
+echo "checking --summary mode reports every file in a directory tree and still fails the run (exit 2)"
+set +e
+summary_output="$(./validate_json.py --summary "$summary_dir" 2>&1)"
+exitcode=$?
+set -e
+echo "$summary_output"
+if [ "$exitcode" != 2 ]; then
+    echo "FAILED: --summary over a directory containing broken json should exit 2, got $exitcode"
+    exit 1
+fi
+for expected in \
+    'JSON validation summary' \
+    'valid1.json => JSON OK' \
+    'valid2.json => JSON OK' \
+    'broken1.json => JSON INVALID' \
+    'skipme.json => JSON INVALID' \
+    ; do
+    if ! grep -q "$expected" <<< "$summary_output"; then
+        echo "FAILED: expected to find '$expected' in --summary directory output"
+        exit 1
+    fi
+done
+echo "successfully validated --summary directory reporting and failing exit code"
+echo
+
+echo "checking --summary mode marks excluded files and passes (exit 0) when no real failures remain"
+set +e
+summary_output="$(./validate_json.py --summary --exclude 'broken1|skipme' "$summary_dir" 2>&1)"
+exitcode=$?
+set -e
+echo "$summary_output"
+if [ "$exitcode" != 0 ]; then
+    echo "FAILED: --summary with the broken files excluded should exit 0, got $exitcode"
+    exit 1
+fi
+for expected in \
+    'broken1.json => EXCLUDED' \
+    'skipme.json => EXCLUDED' \
+    'excluded: 2' \
+    ; do
+    if ! grep -q "$expected" <<< "$summary_output"; then
+        echo "FAILED: expected to find '$expected' in --summary --exclude output"
+        exit 1
+    fi
+done
+echo "successfully validated --summary exclusion reporting and passing exit code"
+echo
+
+rm -fr "$summary_dir"
+
+# ==================================================
+hr2
+echo "checking --summary mode over stdin with valid json passes (exit 0)"
+set +e
+summary_output="$(./validate_json.py --summary - < "$data_dir/test.json" 2>&1)"
+exitcode=$?
+set -e
+echo "$summary_output"
+if [ "$exitcode" != 0 ]; then
+    echo "FAILED: --summary over valid stdin should exit 0, got $exitcode"
+    exit 1
+fi
+if ! grep -q '<STDIN> => JSON OK' <<< "$summary_output"; then
+    echo "FAILED: --summary over stdin did not report '<STDIN> => JSON OK'"
+    exit 1
+fi
+echo "successfully validated --summary over valid stdin"
+echo
+
+echo "checking --summary mode over stdin with invalid json still fails (exit 2)"
+set +e
+summary_output="$(echo 'this is not json' | ./validate_json.py --summary - 2>&1)"
+exitcode=$?
+set -e
+echo "$summary_output"
+if [ "$exitcode" != 2 ]; then
+    echo "FAILED: --summary over invalid stdin should exit 2, got $exitcode"
+    exit 1
+fi
+if ! grep -q '<STDIN> => JSON INVALID' <<< "$summary_output"; then
+    echo "FAILED: --summary over stdin did not report '<STDIN> => JSON INVALID'"
+    exit 1
+fi
+echo "successfully validated --summary over invalid stdin failing exit code"
+echo
+
+echo "checking --summary mode over multirecord stdin passes (exit 0)"
+set +e
+summary_output="$(./validate_json.py --summary -m - < "$data_dir/multirecord.json" 2>&1)"
+exitcode=$?
+set -e
+echo "$summary_output"
+if [ "$exitcode" != 0 ]; then
+    echo "FAILED: --summary over valid multirecord stdin should exit 0, got $exitcode"
+    exit 1
+fi
+if ! grep -q '<STDIN> => JSON OK (multi-record' <<< "$summary_output"; then
+    echo "FAILED: --summary over multirecord stdin did not report a multi-record OK line"
+    exit 1
+fi
+echo "successfully validated --summary over multirecord stdin"
+echo
+
 rm -fr "$broken_dir"
 
 echo "======="

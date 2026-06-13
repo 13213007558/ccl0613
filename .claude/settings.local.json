@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./validate_json.py tests/data/test.json)",
+      "Bash(echo \"EXIT: $?\")"
+    ]
+  }
+}
