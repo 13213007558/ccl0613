@@ -1,4 +1,5 @@
 from typing import Any, AsyncIterable, Dict, List
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import AsyncClient, Headers, QueryParams, Request, Response
@@ -560,3 +561,286 @@ class TestApiResponse:
         )
         assert isinstance(result.data, str)
         assert result.data == csv_api_response
+
+
+class TestShouldRetry:
+    """Unit tests for RequestConfig.should_retry — no real network needed."""
+
+    def _make_config(self, method="GET", retry_enabled=True):
+        return RequestConfig(
+            session=None,
+            path=URL("/test"),
+            http_method=method,
+            headers=Headers(),
+            params=QueryParams(),
+            auth=None,
+            json=None,
+            retry_enabled=retry_enabled,
+        )
+
+    def test_get_503_should_retry(self):
+        config = self._make_config("GET")
+        resp = Response(503, request=Request("GET", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is True
+
+    def test_get_520_should_retry(self):
+        config = self._make_config("GET")
+        resp = Response(520, request=Request("GET", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is True
+
+    def test_head_503_should_retry(self):
+        config = self._make_config("HEAD")
+        resp = Response(503, request=Request("HEAD", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is True
+
+    def test_head_520_should_retry(self):
+        config = self._make_config("HEAD")
+        resp = Response(520, request=Request("HEAD", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is True
+
+    def test_post_not_retried(self):
+        config = self._make_config("POST")
+        resp = Response(503, request=Request("POST", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_delete_not_retried(self):
+        config = self._make_config("DELETE")
+        resp = Response(503, request=Request("DELETE", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_patch_not_retried(self):
+        config = self._make_config("PATCH")
+        resp = Response(503, request=Request("PATCH", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_disabled_not_retried(self):
+        config = self._make_config("GET", retry_enabled=False)
+        resp = Response(503, request=Request("GET", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_head_disabled_not_retried(self):
+        config = self._make_config("HEAD", retry_enabled=False)
+        resp = Response(503, request=Request("HEAD", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_max_retries_exceeded(self):
+        config = self._make_config("GET")
+        resp = Response(503, request=Request("GET", "http://x"))
+        assert config.should_retry(resp, attempt_count=3) is False
+
+    def test_head_max_retries_exceeded(self):
+        config = self._make_config("HEAD")
+        resp = Response(503, request=Request("HEAD", "http://x"))
+        assert config.should_retry(resp, attempt_count=3) is False
+
+    def test_200_not_retried(self):
+        config = self._make_config("GET")
+        resp = Response(200, request=Request("GET", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_400_not_retried(self):
+        config = self._make_config("GET")
+        resp = Response(400, request=Request("GET", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+    def test_404_not_retried(self):
+        config = self._make_config("HEAD")
+        resp = Response(404, request=Request("HEAD", "http://x"))
+        assert config.should_retry(resp, attempt_count=0) is False
+
+
+class TestSendWithRetry:
+    """Unit tests for async send_with_retry — no real network needed."""
+
+    async def test_head_retries_on_503_then_succeeds(self):
+        from postgrest._async.request_builder import send_with_retry
+
+        call_count = 0
+
+        async def fake_request(method, url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count <= 2:
+                return Response(503, request=Request(method, url))
+            return Response(
+                200,
+                headers={"content-range": "0-0/5"},
+                json=[{"id": 1}],
+                request=Request(method, url),
+            )
+
+        mock_session = AsyncMock()
+        mock_session.request = fake_request
+
+        config = RequestConfig(
+            session=mock_session,
+            path=URL("/test"),
+            http_method="HEAD",
+            headers=Headers({"Prefer": "count=exact"}),
+            params=QueryParams({"select": "*"}),
+            auth=None,
+            json=None,
+        )
+
+        resp = await send_with_retry(config)
+        assert resp.status_code == 200
+        assert call_count == 3
+
+    async def test_head_retries_on_520_then_succeeds(self):
+        from postgrest._async.request_builder import send_with_retry
+
+        call_count = 0
+
+        async def fake_request(method, url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count <= 1:
+                return Response(520, request=Request(method, url))
+            return Response(
+                200,
+                headers={"content-range": "0-0/3"},
+                json=[],
+                request=Request(method, url),
+            )
+
+        mock_session = AsyncMock()
+        mock_session.request = fake_request
+
+        config = RequestConfig(
+            session=mock_session,
+            path=URL("/test"),
+            http_method="HEAD",
+            headers=Headers({"Prefer": "count=exact"}),
+            params=QueryParams({"select": "*"}),
+            auth=None,
+            json=None,
+        )
+
+        resp = await send_with_retry(config)
+        assert resp.status_code == 200
+        assert call_count == 2
+
+    async def test_head_exhausts_max_retries(self):
+        from postgrest._async.request_builder import send_with_retry
+        from postgrest.base_request_builder import MAX_RETRIES
+
+        call_count = 0
+
+        async def fake_request(method, url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            return Response(503, request=Request(method, url))
+
+        mock_session = AsyncMock()
+        mock_session.request = fake_request
+
+        config = RequestConfig(
+            session=mock_session,
+            path=URL("/test"),
+            http_method="HEAD",
+            headers=Headers(),
+            params=QueryParams(),
+            auth=None,
+            json=None,
+        )
+
+        resp = await send_with_retry(config)
+        assert resp.status_code == 503
+        # 1 initial + MAX_RETRIES retries
+        assert call_count == 1 + MAX_RETRIES
+
+    async def test_head_no_retry_when_disabled(self):
+        from postgrest._async.request_builder import send_with_retry
+
+        call_count = 0
+
+        async def fake_request(method, url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            return Response(503, request=Request(method, url))
+
+        mock_session = AsyncMock()
+        mock_session.request = fake_request
+
+        config = RequestConfig(
+            session=mock_session,
+            path=URL("/test"),
+            http_method="HEAD",
+            headers=Headers(),
+            params=QueryParams(),
+            auth=None,
+            json=None,
+            retry_enabled=False,
+        )
+
+        resp = await send_with_retry(config)
+        assert resp.status_code == 503
+        assert call_count == 1
+
+    async def test_post_not_retried(self):
+        from postgrest._async.request_builder import send_with_retry
+
+        call_count = 0
+
+        async def fake_request(method, url, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            return Response(503, request=Request(method, url))
+
+        mock_session = AsyncMock()
+        mock_session.request = fake_request
+
+        config = RequestConfig(
+            session=mock_session,
+            path=URL("/test"),
+            http_method="POST",
+            headers=Headers(),
+            params=QueryParams(),
+            auth=None,
+            json={"key": "val"},
+        )
+
+        resp = await send_with_retry(config)
+        assert resp.status_code == 503
+        assert call_count == 1
+
+    async def test_head_retry_sends_retry_count_header(self):
+        from postgrest._async.request_builder import send_with_retry
+
+        call_count = 0
+        captured_headers = []
+
+        async def fake_request(method, url, **kwargs):
+            nonlocal call_count, captured_headers
+            call_count += 1
+            captured_headers.append(kwargs.get("headers", Headers()))
+            if call_count <= 2:
+                return Response(503, request=Request(method, url))
+            return Response(
+                200,
+                json=[],
+                request=Request(method, url),
+            )
+
+        mock_session = AsyncMock()
+        mock_session.request = fake_request
+
+        config = RequestConfig(
+            session=mock_session,
+            path=URL("/test"),
+            http_method="HEAD",
+            headers=Headers(),
+            params=QueryParams(),
+            auth=None,
+            json=None,
+        )
+
+        resp = await send_with_retry(config)
+        assert resp.status_code == 200
+        assert call_count == 3
+        # First call: no X-Retry-Count
+        assert "X-Retry-Count" not in captured_headers[0]
+        # Second call: X-Retry-Count = 1
+        assert captured_headers[1]["X-Retry-Count"] == "1"
+        # Third call: X-Retry-Count = 2
+        assert captured_headers[2]["X-Retry-Count"] == "2"
