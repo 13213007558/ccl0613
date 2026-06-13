@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from rich.progress import SpinnerColumn, TextColumn
 from rich.table import Table
-from typer import Argument, Option, Typer
+from typer import Argument, Option, Typer, echo
 
 from ..core.config import ConfigManager, LibraryConfig, normalize_git_url
 from ..core.display import DisplayManager, IconManager
@@ -419,11 +420,60 @@ def _get_library_info(lib: dict, config: ConfigManager, libraries_path: Path) ->
     return url_or_path, branch, directory, type_display, type_icon, status
 
 
+def _get_library_json_info(lib: dict, config: ConfigManager, libraries_path: Path) -> dict:
+    """Build a machine-readable summary of a library for JSON output.
+
+    Mirrors the availability logic used by the table view but returns clean,
+    unstyled values suitable for scripting (e.g. audit tooling). The ``status``
+    field is one of ``"available"``, ``"not_found"``, or ``"disabled"``.
+    """
+    name = lib.get("name", "")
+    lib_type = lib.get("type", "git")
+    enabled = lib.get("enabled", True)
+
+    if lib_type == "git":
+        lib_config = {
+            "url": lib.get("url", ""),
+            "branch": lib.get("branch", "main"),
+            "directory": lib.get("directory", "library"),
+        }
+        exists = _get_library_path_for_git(lib, libraries_path, name).exists()
+    elif lib_type == "static":
+        lib_config = {"path": lib.get("path", "")}
+        exists = _get_library_path_for_static(lib, config).exists()
+    else:
+        lib_config = {}
+        exists = False
+
+    if not enabled:
+        status = "disabled"
+    elif exists:
+        status = "available"
+    else:
+        status = "not_found"
+
+    return {
+        "name": name,
+        "type": lib_type,
+        "enabled": enabled,
+        "status": status,
+        "config": lib_config,
+    }
+
+
 @app.command()
-def list() -> None:
+def list(
+    json_output: bool = Option(False, "--json", help="Output libraries as JSON for scripting/automation"),
+) -> None:
     """List all configured libraries."""
     config = ConfigManager()
     libraries = config.get_libraries()
+
+    if json_output:
+        libraries_path = config.get_libraries_path()
+        payload = [_get_library_json_info(lib, config, libraries_path) for lib in libraries]
+        echo(json.dumps(payload, indent=2))
+        return
 
     if not libraries:
         display.text("No libraries configured.", style="yellow")
