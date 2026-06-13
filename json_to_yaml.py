@@ -57,7 +57,7 @@ except ImportError as _:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2.0'
+__version__ = '0.3.0'
 
 
 class JsonToYaml(CLI):
@@ -68,6 +68,13 @@ class JsonToYaml(CLI):
         # Python 3.x
         # super().__init__()
         self.re_json_suffix = re.compile(r'.*\.json$', re.I)
+        self.output_dir = None
+        self._input_dir = None
+
+    def add_options(self):
+        self.add_opt('-o', '--output-dir', metavar='<dir>',
+                     help='Output directory to write .yaml files to, preserving the input directory '
+                     + 'structure. If not given, outputs to stdout as before')
 
     @staticmethod
     def json_to_yaml(content, filepath=None):
