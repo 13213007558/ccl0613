@@ -141,6 +141,16 @@ export class DashboardComponent implements OnInit {
   public trafficRadioGroup = new FormGroup({
     trafficRadio: new FormControl('Month')
   });
+  public readonly trafficPeriodSubtitles: Record<string, string> = {
+    Day: 'Monday - Sunday',
+    Month: 'January - December 2023',
+    Year: '2019 - 2023'
+  };
+
+  get trafficSubtitle(): string {
+    const period = this.trafficRadioGroup.get('trafficRadio')?.value ?? 'Month';
+    return this.trafficPeriodSubtitles[period] ?? this.trafficPeriodSubtitles['Month'];
+  }
 
   ngOnInit(): void {
     this.initCharts();
