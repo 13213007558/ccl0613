@@ -21,7 +21,7 @@ from ffsubsync.constants import (
 # set the env magic so that we look for resources in the right place
 if SUBSYNC_RESOURCES_ENV_MAGIC not in os.environ:
     os.environ[SUBSYNC_RESOURCES_ENV_MAGIC] = getattr(sys, "_MEIPASS", "")
-from ffsubsync.ffsubsync import run, add_cli_only_args
+from ffsubsync.ffsubsync import run, add_cli_only_args, add_long_video_args
 from ffsubsync.version import get_version, update_available
 
 logging.basicConfig(level=logging.INFO)
@@ -109,6 +109,11 @@ def make_parser():
         "formatted according to ffmpeg conventions. For example, s:0 "
         "uses the first subtitle track; a:3 would use the fourth audio track.",
     )
+
+    # Long-video / remote-media sync options. Shared with the CLI so the two
+    # stay in lockstep; Gooey auto-renders these (checkboxes for flags, text
+    # fields for numeric options) since they carry no explicit widget=.
+    add_long_video_args(advanced_group)
     return parser
 
 

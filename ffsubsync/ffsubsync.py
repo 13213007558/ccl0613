@@ -794,50 +794,15 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "-v",
-        "--version",
-        action="version",
-        version="{package} {version}".format(
-            package=__package__ or "ffsubsync", version=get_version()
-        ),
-    )
-    parser.add_argument(
-        "--overwrite-input",
-        action="store_true",
-        help=(
-            "If specified, will overwrite the input srt "
-            "instead of writing the output to a new file."
-        ),
-    )
-    parser.add_argument(
-        "--encoding",
-        default=DEFAULT_ENCODING,
-        help="What encoding to use for reading input subtitles "
-        "(default=%s)." % DEFAULT_ENCODING,
-    )
-    parser.add_argument(
-        "--max-subtitle-seconds",
-        type=float,
-        default=DEFAULT_MAX_SUBTITLE_SECONDS,
-        help="Maximum duration for a subtitle to appear on-screen "
-        "(default=%.3f seconds)." % DEFAULT_MAX_SUBTITLE_SECONDS,
-    )
-    parser.add_argument(
-        "--start-seconds",
-        type=int,
-        default=DEFAULT_START_SECONDS,
-        help="Start time for processing "
-        "(default=%d seconds)." % DEFAULT_START_SECONDS,
-    )
-    parser.add_argument(
-        "--max-offset-seconds",
-        type=float,
-        default=DEFAULT_MAX_OFFSET_SECONDS,
-        help="The max allowed offset seconds for any subtitle segment "
-        "(default=%d seconds)." % DEFAULT_MAX_OFFSET_SECONDS,
-    )
+def add_long_video_args(parser: argparse._ActionsContainer) -> None:
+    """Add the options for syncing against long or remote references.
+
+    These are shared verbatim between the CLI (:func:`make_parser`) and the
+    Gooey GUI's advanced settings, so the two stay in lockstep. Only plain
+    argparse keyword arguments are used (no Gooey ``widget=``) so the same
+    definitions auto-render as widgets in the GUI and as ordinary flags on the
+    CLI. ``parser`` may be an ``ArgumentParser`` or an argument group.
+    """
     parser.add_argument(
         "--max-duration-seconds",
         type=float,
@@ -883,13 +848,6 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "(default=4); useful for overlapping downloads of remote references.",
     )
     parser.add_argument(
-        "--apply-offset-seconds",
-        type=float,
-        default=DEFAULT_APPLY_OFFSET_SECONDS,
-        help="Apply a predefined offset in seconds to all subtitle segments "
-        "(default=%d seconds)." % DEFAULT_APPLY_OFFSET_SECONDS,
-    )
-    parser.add_argument(
         "--skip-sync-on-low-quality",
         action="store_true",
         help="If the alignment looks untrustworthy (see the thresholds below), "
@@ -922,6 +880,59 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "every framerate correction ffsubsync can make (so it never rejects a "
         "legitimate one); tighten it only when you know the framerate should not "
         "change." % DEFAULT_MAX_FRAMERATE_DEVIATION,
+    )
+
+
+def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "-v",
+        "--version",
+        action="version",
+        version="{package} {version}".format(
+            package=__package__ or "ffsubsync", version=get_version()
+        ),
+    )
+    parser.add_argument(
+        "--overwrite-input",
+        action="store_true",
+        help=(
+            "If specified, will overwrite the input srt "
+            "instead of writing the output to a new file."
+        ),
+    )
+    parser.add_argument(
+        "--encoding",
+        default=DEFAULT_ENCODING,
+        help="What encoding to use for reading input subtitles "
+        "(default=%s)." % DEFAULT_ENCODING,
+    )
+    parser.add_argument(
+        "--max-subtitle-seconds",
+        type=float,
+        default=DEFAULT_MAX_SUBTITLE_SECONDS,
+        help="Maximum duration for a subtitle to appear on-screen "
+        "(default=%.3f seconds)." % DEFAULT_MAX_SUBTITLE_SECONDS,
+    )
+    parser.add_argument(
+        "--start-seconds",
+        type=int,
+        default=DEFAULT_START_SECONDS,
+        help="Start time for processing "
+        "(default=%d seconds)." % DEFAULT_START_SECONDS,
+    )
+    parser.add_argument(
+        "--max-offset-seconds",
+        type=float,
+        default=DEFAULT_MAX_OFFSET_SECONDS,
+        help="The max allowed offset seconds for any subtitle segment "
+        "(default=%d seconds)." % DEFAULT_MAX_OFFSET_SECONDS,
+    )
+    parser.add_argument(
+        "--apply-offset-seconds",
+        type=float,
+        default=DEFAULT_APPLY_OFFSET_SECONDS,
+        help="Apply a predefined offset in seconds to all subtitle segments "
+        "(default=%d seconds)." % DEFAULT_APPLY_OFFSET_SECONDS,
     )
     parser.add_argument(
         "--frame-rate",
@@ -1031,6 +1042,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Synchronize subtitles with video.")
     add_main_args_for_cli(parser)
     add_cli_only_args(parser)
+    add_long_video_args(parser)
     return parser
 
 
