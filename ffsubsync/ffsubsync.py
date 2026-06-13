@@ -954,6 +954,30 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "(if applicable, default=infer).",
     )
     parser.add_argument(
+        "--non-dialogue-symbols",
+        default="",
+        metavar="CHARS",
+        help="Extra characters (e.g. non-English musical / sound-cue symbols) "
+        "that mark a subtitle line as a non-dialogue cue when the line consists "
+        "ONLY of them (plus whitespace, after markup tags are stripped). Such "
+        "lines are excluded from the timing/alignment signal but are NEVER "
+        "removed from the output. Extends the built-in set; default: none.",
+    )
+    parser.add_argument(
+        "--non-dialogue-pattern",
+        dest="non_dialogue_patterns",
+        action="append",
+        default=None,
+        metavar="REGEX",
+        help="Regular expression, full-matched (re.fullmatch) against a subtitle "
+        "line after markup tags are stripped; a matching line is treated as a "
+        "non-dialogue cue: excluded from the alignment signal but NEVER removed "
+        "from the output. Full-match (not substring) is used so a cue word "
+        "appearing inside real dialogue is preserved. Repeat the flag to add "
+        "several patterns. Useful for non-English speaker labels or sound "
+        "descriptions; default: none.",
+    )
+    parser.add_argument(
         "--vad",
         choices=[
             "subs_then_webrtc",

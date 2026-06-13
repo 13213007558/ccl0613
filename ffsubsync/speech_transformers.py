@@ -9,7 +9,17 @@ import subprocess
 import sys
 import tempfile
 from datetime import timedelta
-from typing import cast, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import (
+    cast,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    NamedTuple,
+    Optional,
+    Tuple,
+    Union,
+)
 
 import ffmpeg
 import numpy as np
@@ -60,6 +70,8 @@ def make_subtitle_speech_pipeline(
     max_subtitle_seconds: int = DEFAULT_MAX_SUBTITLE_SECONDS,
     start_seconds: int = DEFAULT_START_SECONDS,
     scale_factor: float = DEFAULT_SCALE_FACTOR,
+    non_dialogue_symbols: str = "",
+    non_dialogue_patterns: "Optional[Iterable[Union[str, re.Pattern[str]]]]" = None,
     parser=None,
     **kwargs,
 ) -> Union[Pipeline, Callable[[float], Pipeline]]:
@@ -87,6 +99,8 @@ def make_subtitle_speech_pipeline(
                         sample_rate=SAMPLE_RATE,
                         start_seconds=start_seconds,
                         framerate_ratio=framerate_ratio,
+                        non_dialogue_symbols=non_dialogue_symbols,
+                        non_dialogue_patterns=non_dialogue_patterns,
                     ),
                 ),
             ]
@@ -782,22 +796,79 @@ _PAIRED_NESTER: Dict[str, str] = {
 # why '<' is intentionally not a paired nester above.
 _MARKUP_TAG: "re.Pattern[str]" = re.compile(r"<[^>]+>")
 
-# Symbols that, on their own, denote a musical / non-speech cue.
+# Symbols that, on their own, denote a musical / non-speech cue. Users can extend
+# this set for non-English subtitles via --non-dialogue-symbols (see _is_metadata).
 _NON_DIALOGUE_SYMBOLS: frozenset = frozenset("♪♫♬♩🎵🎶")
 
 
+def _compile_non_dialogue_patterns(
+    patterns: "Optional[Iterable[Union[str, re.Pattern[str]]]]",
+) -> "Tuple[re.Pattern[str], ...]":
+    """Compile user-supplied non-dialogue cue patterns once, up front.
+
+    Each pattern is later matched with :func:`re.fullmatch` (see
+    :func:`_is_metadata`), so a pattern only marks a line as a cue when it
+    describes the *entire* line. Already-compiled patterns pass through
+    unchanged; strings are compiled. A bad pattern raises :class:`ValueError`
+    naming the offending source so a CLI typo fails fast rather than silently
+    matching nothing.
+    """
+    if not patterns:
+        return ()
+    compiled: "List[re.Pattern[str]]" = []
+    for pattern in patterns:
+        if isinstance(pattern, re.Pattern):
+            compiled.append(pattern)
+            continue
+        try:
+            compiled.append(re.compile(pattern))
+        except re.error as e:
+            raise ValueError(
+                "invalid non-dialogue pattern %r: %s" % (pattern, e)
+            ) from e
+    return tuple(compiled)
+
+
 # TODO: need way better metadata detector
-def _is_metadata(content: str, is_beginning_or_end: bool) -> bool:
+def _is_metadata(
+    content: str,
+    is_beginning_or_end: bool,
+    extra_symbols: "Iterable[str]" = frozenset(),
+    extra_patterns: "Iterable[Union[str, re.Pattern[str]]]" = (),
+) -> bool:
+    """Return True if *content* is a non-dialogue cue (excluded from the speech
+    signal but NEVER removed from the output -- callers only skip it when
+    building the alignment signal).
+
+    ``extra_symbols`` / ``extra_patterns`` are conservative, user-configurable
+    extensions for non-English subtitles. Both only ever *add* matches; passing
+    neither reproduces the built-in behavior exactly.
+    """
     content = _MARKUP_TAG.sub("", content).strip()
     if len(content) == 0:
         return True
+    # User-defined cue patterns match against the whole markup-stripped line.
+    # fullmatch -- not search -- is the false-positive guard: a line that merely
+    # *contains* a cue-like substring stays dialogue. They apply everywhere (not
+    # just at boundaries) since custom cues recur throughout a file. Tolerates
+    # raw strings as well as compiled patterns; re.compile() returns an already
+    # compiled pattern unchanged, so the hot path stays cheap.
+    for pattern in extra_patterns:
+        if re.compile(pattern).fullmatch(content) is not None:
+            return True
     if (
         content[0] in _PAIRED_NESTER.keys()
         and content[-1] == _PAIRED_NESTER[content[0]]
     ):
         return True
-    # lines consisting only of music notes / sound symbols are cues, not speech
-    if all(ch.isspace() or ch in _NON_DIALOGUE_SYMBOLS for ch in content):
+    # Lines consisting only of music notes / sound symbols are cues, not speech.
+    # extra_symbols lets non-English subs add their own; a line still counts as a
+    # cue only when *every* non-space character is such a symbol, so any real
+    # word keeps the line as dialogue.
+    symbols = _NON_DIALOGUE_SYMBOLS
+    if extra_symbols:
+        symbols = _NON_DIALOGUE_SYMBOLS.union(extra_symbols)
+    if all(ch.isspace() or ch in symbols for ch in content):
         return True
     if is_beginning_or_end:
         if "english" in content.lower():
@@ -809,7 +880,12 @@ def _is_metadata(content: str, is_beginning_or_end: bool) -> bool:
 
 class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
     def __init__(
-        self, sample_rate: int, start_seconds: int = 0, framerate_ratio: float = 1.0
+        self,
+        sample_rate: int,
+        start_seconds: int = 0,
+        framerate_ratio: float = 1.0,
+        non_dialogue_symbols: str = "",
+        non_dialogue_patterns: "Optional[Iterable[Union[str, re.Pattern[str]]]]" = None,
     ) -> None:
         super(SubtitleSpeechTransformer, self).__init__()
         self.sample_rate: int = sample_rate
@@ -817,6 +893,13 @@ class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMi
         self.framerate_ratio: float = framerate_ratio
         self.subtitle_speech_results_: Optional[np.ndarray] = None
         self.max_time_: Optional[int] = None
+        # Conservative, user-configurable extensions to non-dialogue detection.
+        # Compiled once here (fail-fast on a bad pattern); both empty by default
+        # so behavior is unchanged unless the user opts in.
+        self._extra_symbols: frozenset = frozenset(non_dialogue_symbols or "")
+        self._extra_patterns: "Tuple[re.Pattern[str], ...]" = (
+            _compile_non_dialogue_patterns(non_dialogue_patterns)
+        )
 
     def fit(self, subs: List[GenericSubtitle], *_) -> "SubtitleSpeechTransformer":
         max_time = 0
@@ -827,7 +910,12 @@ class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMi
         start_frame = float("inf")
         end_frame = 0
         for i, sub in enumerate(subs):
-            if _is_metadata(sub.content, i == 0 or i + 1 == len(subs)):
+            if _is_metadata(
+                sub.content,
+                i == 0 or i + 1 == len(subs),
+                extra_symbols=self._extra_symbols,
+                extra_patterns=self._extra_patterns,
+            ):
                 continue
             start = int(
                 round(
