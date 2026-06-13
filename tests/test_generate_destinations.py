@@ -9,12 +9,17 @@ import pytest
 
 from cli.core.input import InputManager
 from cli.core.module.generation_destination import (
+    _write_staging_files,
     build_remote_shell_path,
     build_scp_remote_target,
+    make_path_executable,
     prompt_generation_destination,
     resolve_cli_destination,
     resolve_remote_upload_target,
+    write_rendered_files_remote,
 )
+
+EXECUTABLE_MASK = 0o111
 
 
 def test_resolve_cli_destination_uses_remote_defaults() -> None:
@@ -172,3 +177,53 @@ def test_prompt_generation_destination_asks_for_remote_host_and_path(monkeypatch
         ("text", ("Remote server host or IP address",), {"default": None}),
         ("text", ("Remote target directory",), {"default": "~/dockhand"}),
     ]
+
+
+def test_make_path_executable_adds_execute_bits(tmp_path: Path) -> None:
+    """make_path_executable should add execute bits wherever a read bit is present."""
+    target = tmp_path / "run.sh"
+    target.write_text("#!/usr/bin/env bash\n", encoding="utf-8")
+    target.chmod(0o644)
+
+    make_path_executable(target)
+
+    assert (target.stat().st_mode & EXECUTABLE_MASK) == EXECUTABLE_MASK
+
+
+def test_write_staging_files_preserves_listed_executables(tmp_path: Path) -> None:
+    """Staging should make only the declared executable files executable."""
+    _write_staging_files(
+        tmp_path,
+        {"run.sh": "#!/usr/bin/env bash\n", "config.yaml": "key: value\n"},
+        executable_paths={"run.sh"},
+    )
+
+    assert (tmp_path / "run.sh").stat().st_mode & EXECUTABLE_MASK
+    assert not ((tmp_path / "config.yaml").stat().st_mode & EXECUTABLE_MASK)
+
+
+def test_write_rendered_files_remote_preserves_modes_with_scp(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Remote uploads should scp with -p so the executable bit survives the copy."""
+    commands: list[list[str]] = []
+
+    class _Result:
+        def __init__(self, returncode: int, stdout: str = "", stderr: str = "") -> None:
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+
+    def fake_run(args: list[str], check: bool, capture_output: bool, text: bool) -> _Result:
+        del check, capture_output, text
+        commands.append(args)
+        return _Result(returncode=0, stdout="/home/deploy")
+
+    monkeypatch.setattr("cli.core.module.generation_destination.subprocess.run", fake_run)
+
+    write_rendered_files_remote("deploy", "~/app", {"run.sh": "#!/usr/bin/env bash\n"}, {"run.sh"})
+
+    scp_commands = [cmd for cmd in commands if cmd and cmd[0] == "scp"]
+    assert len(scp_commands) == 1
+    scp_cmd = scp_commands[0]
+    assert "-p" in scp_cmd
+    assert "-r" in scp_cmd
+    assert scp_cmd[-1] == "deploy:/home/deploy/app/"

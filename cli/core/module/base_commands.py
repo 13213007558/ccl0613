@@ -22,6 +22,7 @@ from ..validators import get_validator_registry
 from .generation_destination import (
     GenerationDestination,
     format_remote_destination,
+    make_path_executable,
     prompt_generation_destination,
     resolve_cli_destination,
     write_rendered_files_remote,
@@ -358,6 +359,15 @@ def _prefix_path_part(name: str, part: str) -> str:
     return f"{name}_{part}"
 
 
+def _rename_generated_path(normalized_name: str, file_path: str) -> str | None:
+    """Rename one generated path's top-level part with the output name."""
+    parts = Path(file_path).parts
+    if not parts:
+        return None
+    renamed_top_level = _prefix_path_part(normalized_name, parts[0])
+    return Path(renamed_top_level, *parts[1:]).as_posix()
+
+
 def apply_output_name(rendered_files: dict[str, str], name: str | None) -> dict[str, str]:
     """Rename top-level generated paths with a user-provided output name.
 
@@ -371,13 +381,9 @@ def apply_output_name(rendered_files: dict[str, str], name: str | None) -> dict[
     normalized_name = _validate_output_name(name)
     renamed_files: dict[str, str] = {}
     for file_path, content in rendered_files.items():
-        path = Path(file_path)
-        parts = path.parts
-        if not parts:
+        renamed_path = _rename_generated_path(normalized_name, file_path)
+        if renamed_path is None:
             continue
-
-        renamed_top_level = _prefix_path_part(normalized_name, parts[0])
-        renamed_path = Path(renamed_top_level, *parts[1:]).as_posix()
         if renamed_path in renamed_files:
             raise ValueError(f"--name creates duplicate generated path: {renamed_path}")
         renamed_files[renamed_path] = content
@@ -385,8 +391,31 @@ def apply_output_name(rendered_files: dict[str, str], name: str | None) -> dict[
     return renamed_files
 
 
-def write_rendered_files(output_dir: Path, rendered_files: dict[str, str]) -> None:
-    """Write rendered files to the output directory."""
+def apply_output_name_to_paths(executable_paths: set[str], name: str | None) -> set[str]:
+    """Apply the same --name renaming used for rendered files to a set of output paths.
+
+    Keeps executable-bit tracking aligned with the renamed file paths so that
+    entrypoint scripts stay executable even when ``--name`` is supplied.
+    """
+    if name is None:
+        return set(executable_paths)
+
+    normalized_name = _validate_output_name(name)
+    renamed: set[str] = set()
+    for file_path in executable_paths:
+        renamed_path = _rename_generated_path(normalized_name, file_path)
+        if renamed_path is not None:
+            renamed.add(renamed_path)
+    return renamed
+
+
+def write_rendered_files(
+    output_dir: Path,
+    rendered_files: dict[str, str],
+    executable_paths: set[str] | None = None,
+) -> None:
+    """Write rendered files to the output directory, preserving executable bits."""
+    executable_paths = executable_paths or set()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     for file_path, content in rendered_files.items():
@@ -394,6 +423,8 @@ def write_rendered_files(output_dir: Path, rendered_files: dict[str, str]) -> No
         full_path.parent.mkdir(parents=True, exist_ok=True)
         with full_path.open("w", encoding="utf-8") as f:
             f.write(content)
+        if file_path in executable_paths:
+            make_path_executable(full_path)
 
     logger.info(f"Template written to directory: {output_dir}")
 
@@ -501,7 +532,9 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
 
     try:
         rendered_files, _variable_values = _render_template(template, config.id, display, config.interactive)
+        executable_paths = getattr(template, "executable_paths", set())
         rendered_files = apply_output_name(rendered_files, config.name)
+        executable_paths = apply_output_name_to_paths(executable_paths, config.name)
 
         if destination is None:
             if config.dry_run:
@@ -536,14 +569,14 @@ def generate_template(module_instance, config: GenerationConfig) -> None:  # noq
                         display,
                     )
             else:
-                write_rendered_files_remote(remote_host, remote_path, rendered_files)
+                write_rendered_files_remote(remote_host, remote_path, rendered_files, executable_paths)
         else:
             output_dir = destination.local_output_dir or (Path.cwd() / slug)
             if config.dry_run:
                 if not config.quiet:
                     dry_run_stats = execute_dry_run(config.id, output_dir, rendered_files, config.show_files, display)
             else:
-                write_rendered_files(output_dir, rendered_files)
+                write_rendered_files(output_dir, rendered_files, executable_paths)
 
         # Display final status message at the end
         if not config.quiet:

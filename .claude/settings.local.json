@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m pytest)",
+      "Bash(python3 -m ruff check cli/core/template/template.py cli/core/module/generation_destination.py cli/core/module/base_commands.py tests/test_template.py tests/test_base_commands.py tests/test_generate_destinations.py)",
+      "Bash(python3 -m pytest tests/test_template.py tests/test_base_commands.py tests/test_generate_destinations.py -q)"
+    ]
+  }
+}

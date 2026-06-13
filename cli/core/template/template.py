@@ -33,6 +33,17 @@ BLOCK_END = "%>"
 COMMENT_START = "<#"
 COMMENT_END = "#>"
 
+# Any of the owner/group/other execute bits marks a source file as executable.
+EXECUTABLE_MODE_MASK = 0o111
+
+
+def _source_file_is_executable(path: Path) -> bool:
+    """Return True when a source template file carries an executable bit."""
+    try:
+        return bool(path.stat().st_mode & EXECUTABLE_MODE_MASK)
+    except OSError:
+        return False
+
 
 def normalize_template_slug(slug: str, kind: str | None = None) -> str:
     """Normalize a manifest slug for CLI use.
@@ -147,6 +158,7 @@ class TemplateFile:
 
     relative_path: Path
     output_path: Path
+    executable: bool = False
 
 
 @dataclass
@@ -344,6 +356,7 @@ class Template:
                     TemplateFile(
                         relative_path=relative_path,
                         output_path=relative_path,
+                        executable=_source_file_is_executable(absolute_path),
                     )
                 )
 
@@ -607,6 +620,11 @@ class Template:
         if self.__template_files is None:
             self._collect_template_files()
         return self.__template_files
+
+    @property
+    def executable_paths(self) -> set[str]:
+        """Output paths whose source template file is executable."""
+        return {str(template_file.output_path) for template_file in self.template_files if template_file.executable}
 
     @property
     def jinja_env(self) -> Environment:

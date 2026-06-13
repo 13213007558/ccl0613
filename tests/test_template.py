@@ -27,6 +27,29 @@ def _write_template_json(template_dir: Path, manifest: dict, files: dict[str, st
         target.write_text(content, encoding="utf-8")
 
 
+def test_template_marks_executable_source_files(tmp_path: Path) -> None:
+    """executable_paths should include only source files that carry an executable bit."""
+    template_dir = tmp_path / "bash" / "deploy"
+    _write_template_json(
+        template_dir,
+        {
+            "slug": "deploy",
+            "kind": "bash",
+            "metadata": {"name": "Deploy", "description": "Deploy script"},
+            "variables": [],
+        },
+        {
+            "main.sh": "#!/usr/bin/env bash\necho deploy\n",
+            "config.yaml": "key: value\n",
+        },
+    )
+    (template_dir / "files" / "main.sh").chmod(0o755)
+
+    template = Template(template_dir, library_name="default")
+
+    assert template.executable_paths == {"main.sh"}
+
+
 def test_template_json_renders_all_files_and_normalizes_items(tmp_path: Path) -> None:
     """The new manifest shape should normalize variables[].items and render every file in files/."""
     template_dir = tmp_path / "compose" / "demo"

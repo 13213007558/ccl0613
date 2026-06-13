@@ -9,14 +9,19 @@ from cli.core.module.base_commands import (
     ValidationConfig,
     _validate_all_templates,
     apply_output_name,
+    apply_output_name_to_paths,
     generate_template,
     list_templates,
     validate_templates,
+    write_rendered_files,
 )
 
 
 def _noop(*_args, **_kwargs) -> None:
     return None
+
+
+EXECUTABLE_MASK = 0o111
 
 
 def _raise_destination_prompt(slug: str):
@@ -112,9 +117,9 @@ def test_apply_output_name_renames_top_level_paths_only() -> None:
 
 
 def test_generate_template_applies_output_name_before_writing(monkeypatch, tmp_path) -> None:
-    """Generate should write renamed paths when --name is provided."""
+    """Generate should write renamed paths and renamed executable paths when --name is provided."""
     display = _DisplayCapture()
-    template = SimpleNamespace(id="terraform", slug="terraform")
+    template = SimpleNamespace(id="terraform", slug="terraform", executable_paths={"main.tf"})
     module_instance = SimpleNamespace(name="terraform", display=display)
     written: dict[str, object] = {}
 
@@ -125,9 +130,10 @@ def test_generate_template_applies_output_name_before_writing(monkeypatch, tmp_p
     )
     monkeypatch.setattr("cli.core.module.base_commands.check_output_directory", lambda *_args, **_kwargs: [])
 
-    def capture_write(output_dir, rendered_files):
+    def capture_write(output_dir, rendered_files, executable_paths=None):
         written["output_dir"] = output_dir
         written["rendered_files"] = rendered_files
+        written["executable_paths"] = executable_paths
 
     monkeypatch.setattr("cli.core.module.base_commands.write_rendered_files", capture_write)
 
@@ -147,6 +153,50 @@ def test_generate_template_applies_output_name_before_writing(monkeypatch, tmp_p
         "servertest1.tf": "main",
         "servertest1_dns.tf": "dns",
     }
+    assert written["executable_paths"] == {"servertest1.tf"}
+
+
+def test_apply_output_name_to_paths_renames_consistently_with_files() -> None:
+    """Executable path renaming should mirror apply_output_name for top-level and nested paths."""
+    paths = {"main.sh", "run.sh", "scripts/bootstrap.sh"}
+
+    assert apply_output_name_to_paths(paths, "deploy") == {
+        "deploy.sh",
+        "deploy_run.sh",
+        "deploy_scripts/bootstrap.sh",
+    }
+
+
+def test_apply_output_name_to_paths_without_name_returns_copy() -> None:
+    """Without a name override the executable paths are returned unchanged as a new set."""
+    paths = {"main.sh"}
+
+    result = apply_output_name_to_paths(paths, None)
+
+    assert result == paths
+    assert result is not paths
+
+
+def test_write_rendered_files_sets_executable_bit_only_for_listed_paths(tmp_path) -> None:
+    """Local writes should make only the declared entrypoint scripts executable."""
+    write_rendered_files(
+        tmp_path,
+        {"run.sh": "#!/usr/bin/env bash\necho hi\n", "config.yaml": "key: value\n"},
+        executable_paths={"run.sh"},
+    )
+
+    script_mode = (tmp_path / "run.sh").stat().st_mode
+    config_mode = (tmp_path / "config.yaml").stat().st_mode
+
+    assert script_mode & EXECUTABLE_MASK, "entrypoint script should be executable"
+    assert not (config_mode & EXECUTABLE_MASK), "plain config file must not be executable"
+
+
+def test_write_rendered_files_without_executable_paths_keeps_plain_mode(tmp_path) -> None:
+    """Files render as non-executable when no executable paths are supplied."""
+    write_rendered_files(tmp_path, {"config.yaml": "key: value\n"})
+
+    assert not ((tmp_path / "config.yaml").stat().st_mode & EXECUTABLE_MASK)
 
 
 def test_generate_template_dry_run_skips_destination_prompt_and_overwrite_check(

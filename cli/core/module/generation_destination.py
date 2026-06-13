@@ -145,24 +145,38 @@ def resolve_remote_upload_target(remote_host: str, remote_path: str, trailing_sl
     return build_scp_remote_target(remote_host, absolute_path, trailing_slash=trailing_slash)
 
 
-def _write_staging_files(staging_dir: Path, rendered_files: dict[str, str]) -> None:
-    """Write rendered files to a local staging directory."""
+def make_path_executable(path: Path) -> None:
+    """Add execute permission to a file, mirroring ``chmod a+x`` while respecting its read bits."""
+    mode = path.stat().st_mode
+    path.chmod(mode | ((mode & 0o444) >> 2))
+
+
+def _write_staging_files(
+    staging_dir: Path,
+    rendered_files: dict[str, str],
+    executable_paths: set[str] | None = None,
+) -> None:
+    """Write rendered files to a local staging directory, preserving executable bits."""
+    executable_paths = executable_paths or set()
     staging_dir.mkdir(parents=True, exist_ok=True)
     for file_path, content in rendered_files.items():
         full_path = staging_dir / file_path
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(content, encoding="utf-8")
+        if file_path in executable_paths:
+            make_path_executable(full_path)
 
 
 def write_rendered_files_remote(
     remote_host: str,
     remote_path: str,
     rendered_files: dict[str, str],
+    executable_paths: set[str] | None = None,
 ) -> None:
     """Upload rendered files to a remote host over SSH."""
     with tempfile.TemporaryDirectory(prefix="boilerplates-remote-") as staging_root:
         staging_dir = Path(staging_root)
-        _write_staging_files(staging_dir, rendered_files)
+        _write_staging_files(staging_dir, rendered_files, executable_paths)
 
         remote_mkdir_path = build_remote_shell_path(remote_path)
         remote_copy_target = resolve_remote_upload_target(remote_host, remote_path, trailing_slash=True)
@@ -178,7 +192,7 @@ def write_rendered_files_remote(
             raise RuntimeError(f"Failed to prepare remote directory '{remote_path}' on '{remote_host}': {error_output}")
 
         upload_result = subprocess.run(
-            ["scp", "-r", f"{staging_dir}/.", remote_copy_target],
+            ["scp", "-r", "-p", f"{staging_dir}/.", remote_copy_target],
             check=False,
             capture_output=True,
             text=True,
@@ -193,6 +207,7 @@ __all__ = [
     "build_remote_shell_path",
     "build_scp_remote_target",
     "format_remote_destination",
+    "make_path_executable",
     "normalize_output_path",
     "prompt_generation_destination",
     "resolve_cli_destination",
