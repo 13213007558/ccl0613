@@ -17,6 +17,49 @@ import "./components/image-resize";
 
 Alpine.plugin(persist);
 window.Alpine = Alpine;
+
+// Favorites store — persisted to localStorage
+const PAGES = {
+  ecommerce: { name: "eCommerce", url: "index.html" },
+  calendar: { name: "Calendar", url: "calendar.html" },
+  profile: { name: "User Profile", url: "profile.html" },
+  formElements: { name: "Form Elements", url: "form-elements.html" },
+  basicTables: { name: "Basic Tables", url: "basic-tables.html" },
+  blank: { name: "Blank Page", url: "blank.html" },
+  page404: { name: "404 Error", url: "404.html" },
+  lineChart: { name: "Line Chart", url: "line-chart.html" },
+  barChart: { name: "Bar Chart", url: "bar-chart.html" },
+  alerts: { name: "Alerts", url: "alerts.html" },
+  avatars: { name: "Avatars", url: "avatars.html" },
+  badge: { name: "Badges", url: "badge.html" },
+  buttons: { name: "Buttons", url: "buttons.html" },
+  images: { name: "Images", url: "images.html" },
+  videos: { name: "Videos", url: "videos.html" },
+  signin: { name: "Sign In", url: "signin.html" },
+  signup: { name: "Sign Up", url: "signup.html" },
+};
+
+Alpine.store("favorites", {
+  items: JSON.parse(localStorage.getItem("favoritePages") || "[]"),
+
+  get list() {
+    return this.items
+      .map((id) => (PAGES[id] ? { id, ...PAGES[id] } : null))
+      .filter(Boolean);
+  },
+
+  toggle(id) {
+    const i = this.items.indexOf(id);
+    if (i === -1) this.items.push(id);
+    else this.items.splice(i, 1);
+    localStorage.setItem("favoritePages", JSON.stringify(this.items));
+  },
+
+  isFav(id) {
+    return this.items.includes(id);
+  },
+});
+
 Alpine.start();
 
 // Init flatpickr

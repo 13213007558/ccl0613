@@ -243,6 +243,22 @@ layer(base);
   @apply bg-brand-50 group-hover:bg-brand-100 dark:bg-brand-500/15 dark:group-hover:bg-brand-500/20;
 }
 
+@utility star-toggle {
+  @apply ml-auto flex-shrink-0 p-1 rounded transition-colors;
+}
+
+@utility star-toggle-active {
+  @apply text-warning-500;
+}
+
+@utility star-toggle-inactive {
+  @apply text-gray-300 opacity-0 group-hover:opacity-100 hover:text-warning-400 dark:text-gray-600 dark:hover:text-warning-400;
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
 @utility no-scrollbar {
   /* Chrome, Safari and Opera */
   &::-webkit-scrollbar {

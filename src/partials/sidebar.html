@@ -32,6 +32,88 @@
   >
     <!-- Sidebar Menu -->
     <nav x-data="{selected: $persist('Dashboard')}">
+      <!-- ====== Favorites Section Start ====== -->
+      <div
+        x-cloak
+        x-show="$store.favorites.items.length > 0"
+        class="mb-4"
+      >
+        <h3 class="mb-4 text-xs uppercase leading-[20px] text-gray-400">
+          <span
+            class="menu-group-title"
+            :class="sidebarToggle ? 'lg:hidden' : ''"
+          >
+            FAVORITES
+          </span>
+
+          <svg
+            :class="sidebarToggle ? 'lg:block hidden' : 'hidden'"
+            class="mx-auto fill-current menu-group-icon"
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              fill-rule="evenodd"
+              clip-rule="evenodd"
+              d="M5.99915 10.2451C6.96564 10.2451 7.74915 11.0286 7.74915 11.9951V12.0051C7.74915 12.9716 6.96564 13.7551 5.99915 13.7551C5.03265 13.7551 4.24915 12.9716 4.24915 12.0051V11.9951C4.24915 11.0286 5.03265 10.2451 5.99915 10.2451ZM17.9991 10.2451C18.9656 10.2451 19.7491 11.0286 19.7491 11.9951V12.0051C19.7491 12.9716 18.9656 13.7551 17.9991 13.7551C17.0326 13.7551 16.2491 12.9716 16.2491 12.0051V11.9951C16.2491 11.0286 17.0326 10.2451 17.9991 10.2451ZM13.7491 11.9951C13.7491 11.0286 12.9656 10.2451 11.9991 10.2451C11.0326 10.2451 10.2491 11.0286 10.2491 11.9951V12.0051C10.2491 12.9716 11.0326 13.7551 11.9991 13.7551C12.9656 13.7551 13.7491 12.9716 13.7491 12.0051V11.9951Z"
+              fill=""
+            />
+          </svg>
+        </h3>
+
+        <ul class="flex flex-col gap-4 mb-6">
+          <template x-for="fav in $store.favorites.list" :key="fav.id">
+            <li>
+              <a
+                :href="fav.url"
+                class="menu-item group"
+                :class="page === fav.id ? 'menu-item-active' : 'menu-item-inactive'"
+              >
+                <!-- Default Icon (unfavorited) -->
+                <svg
+                  x-show="!$store.favorites.isFav(fav.id)"
+                  class="flex-shrink-0"
+                  :class="page === fav.id ? 'fill-brand-500 dark:fill-brand-400' : 'fill-gray-500 group-hover:fill-gray-700 dark:fill-gray-400 dark:group-hover:fill-gray-300'"
+                  @click.prevent="$store.favorites.toggle(fav.id)"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  style="cursor:pointer"
+                >
+                  <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <!-- Filled Icon (favorited) -->
+                <svg
+                  x-show="$store.favorites.isFav(fav.id)"
+                  class="flex-shrink-0 fill-warning-500"
+                  @click.prevent="$store.favorites.toggle(fav.id)"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  style="cursor:pointer"
+                >
+                  <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill=""/>
+                </svg>
+
+                <span
+                  class="menu-item-text"
+                  :class="sidebarToggle ? 'lg:hidden' : ''"
+                  x-text="fav.name"
+                ></span>
+              </a>
+            </li>
+          </template>
+        </ul>
+      </div>
+      <!-- ====== Favorites Section End ====== -->
+
       <!-- Menu Group -->
       <div>
         <h3 class="mb-4 text-xs uppercase leading-[20px] text-gray-400">
@@ -127,6 +209,10 @@
                     :class="page === 'ecommerce' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     eCommerce
+                    <button @click.prevent="$store.favorites.toggle('ecommerce')" class="star-toggle ml-auto" :class="$store.favorites.isFav('ecommerce') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('ecommerce')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('ecommerce')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
@@ -165,6 +251,11 @@
               >
                 Calendar
               </span>
+
+              <button @click.prevent="$store.favorites.toggle('calendar')" class="star-toggle ml-auto" :class="$store.favorites.isFav('calendar') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                <svg x-show="!$store.favorites.isFav('calendar')" width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg x-show="$store.favorites.isFav('calendar')" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+              </button>
             </a>
           </li>
           <!-- Menu Item Calendar -->
@@ -199,6 +290,11 @@
               >
                 User Profile
               </span>
+
+              <button @click.prevent="$store.favorites.toggle('profile')" class="star-toggle ml-auto" :class="$store.favorites.isFav('profile') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                <svg x-show="!$store.favorites.isFav('profile')" width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg x-show="$store.favorites.isFav('profile')" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+              </button>
             </a>
           </li>
           <!-- Menu Item Profile -->
@@ -269,6 +365,10 @@
                     :class="page === 'formElements' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Form Elements
+                    <button @click.prevent="$store.favorites.toggle('formElements')" class="star-toggle ml-auto" :class="$store.favorites.isFav('formElements') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('formElements')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('formElements')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
@@ -343,6 +443,10 @@
                     :class="page === 'basicTables' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Basic Tables
+                    <button @click.prevent="$store.favorites.toggle('basicTables')" class="star-toggle ml-auto" :class="$store.favorites.isFav('basicTables') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('basicTables')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('basicTables')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
@@ -417,6 +521,10 @@
                     :class="page === 'blank' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Blank Page
+                    <button @click.prevent="$store.favorites.toggle('blank')" class="star-toggle ml-auto" :class="$store.favorites.isFav('blank') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('blank')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('blank')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -426,6 +534,10 @@
                     :class="page === 'page404' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     404 Error
+                    <button @click.prevent="$store.favorites.toggle('page404')" class="star-toggle ml-auto" :class="$store.favorites.isFav('page404') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('page404')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('page404')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
@@ -531,6 +643,10 @@
                     :class="page === 'lineChart' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Line Chart
+                    <button @click.prevent="$store.favorites.toggle('lineChart')" class="star-toggle ml-auto" :class="$store.favorites.isFav('lineChart') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('lineChart')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('lineChart')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -540,6 +656,10 @@
                     :class="page === 'barChart' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Bar Chart
+                    <button @click.prevent="$store.favorites.toggle('barChart')" class="star-toggle ml-auto" :class="$store.favorites.isFav('barChart') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('barChart')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('barChart')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
@@ -614,6 +734,10 @@
                     :class="page === 'alerts' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Alerts
+                    <button @click.prevent="$store.favorites.toggle('alerts')" class="star-toggle ml-auto" :class="$store.favorites.isFav('alerts') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('alerts')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('alerts')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -623,6 +747,10 @@
                     :class="page === 'avatars' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Avatars
+                    <button @click.prevent="$store.favorites.toggle('avatars')" class="star-toggle ml-auto" :class="$store.favorites.isFav('avatars') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('avatars')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('avatars')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -632,6 +760,10 @@
                     :class="page === 'badge' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Badges
+                    <button @click.prevent="$store.favorites.toggle('badge')" class="star-toggle ml-auto" :class="$store.favorites.isFav('badge') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('badge')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('badge')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -641,6 +773,10 @@
                     :class="page === 'buttons' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Buttons
+                    <button @click.prevent="$store.favorites.toggle('buttons')" class="star-toggle ml-auto" :class="$store.favorites.isFav('buttons') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('buttons')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('buttons')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -650,6 +786,10 @@
                     :class="page === 'images' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Images
+                    <button @click.prevent="$store.favorites.toggle('images')" class="star-toggle ml-auto" :class="$store.favorites.isFav('images') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('images')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('images')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -659,6 +799,10 @@
                     :class="page === 'videos' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Videos
+                    <button @click.prevent="$store.favorites.toggle('videos')" class="star-toggle ml-auto" :class="$store.favorites.isFav('videos') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('videos')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('videos')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
@@ -733,6 +877,10 @@
                     :class="page === 'signin' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Sign In
+                    <button @click.prevent="$store.favorites.toggle('signin')" class="star-toggle ml-auto" :class="$store.favorites.isFav('signin') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('signin')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('signin')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
                 <li>
@@ -742,6 +890,10 @@
                     :class="page === 'signup' ? 'menu-dropdown-item-active' : 'menu-dropdown-item-inactive'"
                   >
                     Sign Up
+                    <button @click.prevent="$store.favorites.toggle('signup')" class="star-toggle ml-auto" :class="$store.favorites.isFav('signup') ? 'star-toggle-active' : 'star-toggle-inactive'" :class="sidebarToggle ? 'lg:hidden' : ''">
+                      <svg x-show="!$store.favorites.isFav('signup')" width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      <svg x-show="$store.favorites.isFav('signup')" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z"/></svg>
+                    </button>
                   </a>
                 </li>
               </ul>
