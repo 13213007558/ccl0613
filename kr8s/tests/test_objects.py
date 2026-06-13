@@ -36,6 +36,7 @@ from kr8s.asyncio.objects import (
 )
 from kr8s.asyncio.portforward import PortForward
 from kr8s.objects import APIObject as SyncAPIObject
+from kr8s.objects import Deployment as SyncDeployment
 from kr8s.objects import Pod as SyncPod
 from kr8s.objects import Service as SyncService
 from kr8s.objects import (
@@ -807,6 +808,36 @@ async def test_pod_logs(example_pod_spec):
     log = "\n".join([line async for line in pod.logs(container="pause")])
     assert isinstance(log, str)
     await pod.delete()
+
+
+async def test_deployment_logs(example_deployment_spec):
+    deployment = await Deployment(example_deployment_spec)
+    await deployment.create()
+    while not await deployment.ready():
+        await anyio.sleep(0.1)
+    lines = [line async for line in deployment.logs()]
+    assert len(lines) >= 1
+    # Each line should be prefixed with the pod name
+    assert all(line.startswith("[") for line in lines)
+    await deployment.delete()
+
+
+def test_deployment_logs_sync(example_deployment_spec):
+    deployment = SyncDeployment(example_deployment_spec)
+    deployment.create()
+    while not deployment.ready():
+        time.sleep(0.1)
+    lines = list(deployment.logs())
+    assert len(lines) >= 1
+    assert all(line.startswith("[") for line in lines)
+    deployment.delete()
+
+
+async def test_service_logs(nginx_service):
+    lines = [line async for line in nginx_service.logs()]
+    # nginx may or may not have produced log output at this point
+    if lines:
+        assert all(line.startswith("[") for line in lines)
 
 
 async def test_pod_port_forward_context_manager(nginx_service):

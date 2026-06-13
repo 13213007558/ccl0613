@@ -555,6 +555,105 @@ class APIObject:
             timeout=timeout,
         )
 
+    async def logs(
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        pod=None,
+        container_prefix=None,
+    ) -> AsyncGenerator[str]:
+        """Aggregate logs from all ready Pods behind this workload.
+
+        Accepts the same parameters as ``Pod.logs()``, plus:
+
+        Args:
+            pod: If set, only include logs from pods whose name starts with
+                this prefix.
+            container_prefix: If set, only include logs from containers whose
+                name starts with this prefix (used to select a container when
+                ``container`` is not given explicitly).
+
+        Each yielded line is prefixed with ``[pod-name]`` or
+        ``[pod-name/container-name]`` for disambiguation.
+
+        Raises:
+            NotImplementedError: If this resource type does not support
+                ``ready_pods()``.
+            RuntimeError: If no ready pods are found.
+        """
+        async for line in self.async_logs(
+            container=container,
+            pretty=pretty,
+            previous=previous,
+            since_seconds=since_seconds,
+            since_time=since_time,
+            timestamps=timestamps,
+            tail_lines=tail_lines,
+            limit_bytes=limit_bytes,
+            follow=follow,
+            timeout=timeout,
+            pod=pod,
+            container_prefix=container_prefix,
+        ):
+            yield line
+
+    async def async_logs(
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        pod=None,
+        container_prefix=None,
+    ) -> AsyncGenerator[str]:
+        """Aggregate logs from all ready Pods behind this workload."""
+        if not hasattr(self, "ready_pods"):
+            raise NotImplementedError(f"{self.kind} does not support logs")
+        pods = await self.ready_pods()
+        if not pods:
+            raise RuntimeError("No ready pods found")
+        for p in pods:
+            if pod is not None and not p.name.startswith(pod):
+                continue
+            c = container
+            if c is None and container_prefix is not None:
+                for ct in p.raw.get("spec", {}).get("containers", []):
+                    if ct["name"].startswith(container_prefix):
+                        c = ct["name"]
+                        break
+            prefix = f"[{p.name}]"
+            if c is not None:
+                prefix = f"[{p.name}/{c}]"
+            async for line in p.async_logs(
+                container=c,
+                pretty=pretty,
+                previous=previous,
+                since_seconds=since_seconds,
+                since_time=since_time,
+                timestamps=timestamps,
+                tail_lines=tail_lines,
+                limit_bytes=limit_bytes,
+                follow=follow,
+                timeout=timeout,
+            ):
+                yield f"{prefix} {line}"
+
     async def async_watch(self) -> AsyncGenerator[tuple[str, Self]]:
         """Watch this object in Kubernetes."""
         since = self.metadata.get("resourceVersion")
@@ -1016,6 +1115,37 @@ class APIObjectSyncMixin(APIObject):
     @classmethod
     def list(cls, **kwargs) -> Generator[Self | dict]:  # type: ignore[override]
         yield from as_sync_generator(cls.async_list)(**kwargs)
+
+    def logs(  # type: ignore[override]
+        self,
+        container=None,
+        pretty=None,
+        previous=False,
+        since_seconds=None,
+        since_time=None,
+        timestamps=False,
+        tail_lines=None,
+        limit_bytes=None,
+        follow=False,
+        timeout=3600,
+        *,
+        pod=None,
+        container_prefix=None,
+    ) -> Generator[str]:
+        yield from as_sync_generator(self.async_logs)(
+            container,
+            pretty,
+            previous,
+            since_seconds,
+            since_time,
+            timestamps,
+            tail_lines,
+            limit_bytes,
+            follow,
+            timeout,
+            pod=pod,
+            container_prefix=container_prefix,
+        )
 
 
 ## v1 objects
@@ -1881,6 +2011,38 @@ class DaemonSet(APIObject):
     singular = "daemonset"
     namespaced = True
 
+    async def ready_pods(self) -> list[Pod]:
+        """Return a list of ready Pods for this DaemonSet."""
+        return await self.async_pods(ready=True)
+
+    async def async_ready_pods(self) -> list[Pod]:
+        return await self.async_pods(ready=True)
+
+    async def pods(self) -> list[Pod]:
+        """Return a list of Pods for this DaemonSet."""
+        return await self.async_pods()
+
+    async def async_pods(self, ready: bool = False) -> list[Pod]:
+        """Return a list of Pods for this DaemonSet."""
+        assert self.api
+        pods = [
+            pod
+            async for pod in self.api.async_get(
+                "pods",
+                label_selector=dict_to_selector(
+                    self.spec["selector"]["matchLabels"]
+                ),
+                namespace=self.namespace,
+            )
+        ]
+        if all(isinstance(pod, Pod) for pod in pods):
+            pods = cast(list[Pod], pods)
+        else:
+            raise TypeError(f"Unexpected type {type(pods)} returned from API")
+        if ready:
+            return [pod for pod in pods if await pod.async_ready()]
+        return pods
+
 
 class Deployment(APIObject):
     """A Kubernetes Deployment."""
@@ -1949,6 +2111,38 @@ class ReplicaSet(APIObject):
     namespaced = True
     scalable = True
 
+    async def ready_pods(self) -> list[Pod]:
+        """Return a list of ready Pods for this ReplicaSet."""
+        return await self.async_pods(ready=True)
+
+    async def async_ready_pods(self) -> list[Pod]:
+        return await self.async_pods(ready=True)
+
+    async def pods(self) -> list[Pod]:
+        """Return a list of Pods for this ReplicaSet."""
+        return await self.async_pods()
+
+    async def async_pods(self, ready: bool = False) -> list[Pod]:
+        """Return a list of Pods for this ReplicaSet."""
+        assert self.api
+        pods = [
+            pod
+            async for pod in self.api.async_get(
+                "pods",
+                label_selector=dict_to_selector(
+                    self.spec["selector"]["matchLabels"]
+                ),
+                namespace=self.namespace,
+            )
+        ]
+        if all(isinstance(pod, Pod) for pod in pods):
+            pods = cast(list[Pod], pods)
+        else:
+            raise TypeError(f"Unexpected type {type(pods)} returned from API")
+        if ready:
+            return [pod for pod in pods if await pod.async_ready()]
+        return pods
+
 
 class StatefulSet(APIObject):
     """A Kubernetes StatefulSet."""
@@ -1960,6 +2154,38 @@ class StatefulSet(APIObject):
     singular = "statefulset"
     namespaced = True
     scalable = True
+
+    async def ready_pods(self) -> list[Pod]:
+        """Return a list of ready Pods for this StatefulSet."""
+        return await self.async_pods(ready=True)
+
+    async def async_ready_pods(self) -> list[Pod]:
+        return await self.async_pods(ready=True)
+
+    async def pods(self) -> list[Pod]:
+        """Return a list of Pods for this StatefulSet."""
+        return await self.async_pods()
+
+    async def async_pods(self, ready: bool = False) -> list[Pod]:
+        """Return a list of Pods for this StatefulSet."""
+        assert self.api
+        pods = [
+            pod
+            async for pod in self.api.async_get(
+                "pods",
+                label_selector=dict_to_selector(
+                    self.spec["selector"]["matchLabels"]
+                ),
+                namespace=self.namespace,
+            )
+        ]
+        if all(isinstance(pod, Pod) for pod in pods):
+            pods = cast(list[Pod], pods)
+        else:
+            raise TypeError(f"Unexpected type {type(pods)} returned from API")
+        if ready:
+            return [pod for pod in pods if await pod.async_ready()]
+        return pods
 
 
 ## autoscaling/v1 objects
@@ -2001,6 +2227,41 @@ class Job(APIObject):
     namespaced = True
     scalable = True
     scalable_spec = "parallelism"
+
+    async def ready_pods(self) -> list[Pod]:
+        """Return a list of ready Pods for this Job."""
+        return await self.async_pods(ready=True)
+
+    async def async_ready_pods(self) -> list[Pod]:
+        return await self.async_pods(ready=True)
+
+    async def pods(self) -> list[Pod]:
+        """Return a list of Pods for this Job."""
+        return await self.async_pods()
+
+    async def async_pods(self, ready: bool = False) -> list[Pod]:
+        """Return a list of Pods for this Job."""
+        assert self.api
+        selector = self.raw.get("spec", {}).get("selector")
+        if selector is None:
+            return []
+        pods = [
+            pod
+            async for pod in self.api.async_get(
+                "pods",
+                label_selector=dict_to_selector(selector),
+                namespace=self.namespace,
+            )
+        ]
+        if isinstance(pods, Pod):
+            pods = [pods]
+        elif isinstance(pods, list) and all(isinstance(pod, Pod) for pod in pods):
+            pods = cast(list[Pod], pods)
+        else:
+            raise TypeError(f"Unexpected type {type(pods)} returned from API")
+        if ready:
+            return [pod for pod in pods if await pod.async_ready()]
+        return pods
 
 
 ## networking.k8s.io/v1 objects

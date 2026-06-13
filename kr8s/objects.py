@@ -350,7 +350,12 @@ class ControllerRevision(APIObjectSyncMixin, _ControllerRevision):
 
 
 class DaemonSet(APIObjectSyncMixin, _DaemonSet):
-    __doc__ = _DaemonSet.__doc__
+
+    def pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_pods)())
+
+    def ready_pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_ready_pods)())
 
 
 class Deployment(APIObjectSyncMixin, _Deployment):
@@ -358,16 +363,29 @@ class Deployment(APIObjectSyncMixin, _Deployment):
     def pods(self) -> list[Pod]:  # type: ignore[override]
         return cast(list[Pod], as_sync_func(self.async_pods)())
 
+    def ready_pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_ready_pods)())
+
     def ready(self) -> bool:  # type: ignore[override]
         return as_sync_func(self.async_ready)()
 
 
 class ReplicaSet(APIObjectSyncMixin, _ReplicaSet):
-    __doc__ = _ReplicaSet.__doc__
+
+    def pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_pods)())
+
+    def ready_pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_ready_pods)())
 
 
 class StatefulSet(APIObjectSyncMixin, _StatefulSet):
-    __doc__ = _StatefulSet.__doc__
+
+    def pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_pods)())
+
+    def ready_pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_ready_pods)())
 
 
 class HorizontalPodAutoscaler(APIObjectSyncMixin, _HorizontalPodAutoscaler):
@@ -379,7 +397,12 @@ class CronJob(APIObjectSyncMixin, _CronJob):
 
 
 class Job(APIObjectSyncMixin, _Job):
-    __doc__ = _Job.__doc__
+
+    def pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_pods)())
+
+    def ready_pods(self) -> list[Pod]:  # type: ignore[override]
+        return cast(list[Pod], as_sync_func(self.async_ready_pods)())
 
 
 class Ingress(APIObjectSyncMixin, _Ingress):
