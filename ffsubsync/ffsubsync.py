@@ -39,6 +39,7 @@ from ffsubsync.speech_transformers import (
     ProgressInfo,
     make_subtitle_speech_pipeline,
 )
+from ffsubsync.self_check import check_installation
 from ffsubsync.subtitle_parser import make_subtitle_parser
 from ffsubsync.subtitle_transformers import SubtitleMerger, SubtitleShifter
 from ffsubsync.version import get_version
@@ -1004,6 +1005,16 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         help="Where to look for ffmpeg and ffprobe. Uses the system PATH by default.",
     )
     parser.add_argument(
+        "--check-install",
+        "--self-check",
+        action="store_true",
+        help="Check that ffmpeg/ffprobe, the required Python dependencies, the "
+        "optional VAD backends, and GUI resources are available, print fix "
+        "suggestions for anything missing, and exit. Does not process media or "
+        "download models, so it is safe and fast to run in CI. Honors "
+        "--ffmpeg-path. Exits non-zero only if a required component is missing.",
+    )
+    parser.add_argument(
         "--log-dir-path",
         default=None,
         help=(
@@ -1036,6 +1047,12 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     parser = make_parser()
+    # Peek for --check-install without disturbing the normal run(parser) path
+    # below (which still parses and prints usage on validation errors). The
+    # self-check needs no reference/input, so it runs and exits here.
+    pre_args, _ = parser.parse_known_args()
+    if getattr(pre_args, "check_install", False):
+        return check_installation(ffmpeg_path=pre_args.ffmpeg_path)
     return run(parser)["retval"]
 
 
