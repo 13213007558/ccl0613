@@ -33,6 +33,7 @@ from .stage_helpers import (
     get_rms_c_and_amplify_pair,
 )
 from .limiter import limit
+from .progress import ProgressReporter
 
 
 def __match_levels(
@@ -214,7 +215,9 @@ def main(
     need_default: bool = True,
     need_no_limiter: bool = False,
     need_no_limiter_normalized: bool = False,
+    reporter: ProgressReporter = ProgressReporter(),
 ) -> (np.ndarray, np.ndarray, np.ndarray):
+    reporter.report("matching_levels")
     (
         target_mid,
         target_side,
@@ -230,6 +233,7 @@ def main(
 
     del target, reference
 
+    reporter.report("matching_frequencies")
     result_no_limiter, result_no_limiter_mid = __match_frequencies(
         target_mid,
         target_side,
@@ -249,6 +253,7 @@ def main(
         reference_side_loudest_pieces,
     )
 
+    reporter.report("correcting_levels")
     result_no_limiter = __correct_levels(
         result_no_limiter,
         result_no_limiter_mid,
@@ -260,6 +265,7 @@ def main(
 
     del result_no_limiter_mid
 
+    reporter.report("finalizing")
     result, result_no_limiter, result_no_limiter_normalized = __finalize(
         result_no_limiter,
         final_amplitude_coefficient,

@@ -25,6 +25,7 @@ from .dsp import size, strided_app_2d, batch_rms_2d, fade, clip
 from . import Config, Result
 from .saver import save
 from .utils import time_str
+from .progress import ProgressReporter
 
 
 def create_preview(
@@ -33,9 +34,11 @@ def create_preview(
     config: Config,
     preview_target: Result,
     preview_result: Result,
+    reporter: ProgressReporter = ProgressReporter(),
 ) -> None:
     debug_line()
     info(Code.INFO_MAKING_PREVIEWS)
+    reporter.report("making_previews")
 
     target = clip(target, config.threshold)
 

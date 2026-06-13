@@ -18,6 +18,8 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+from typing import Optional
+
 from .log import Code, info, debug, debug_line, ModuleError
 from . import Config, Result
 from .loader import load
@@ -27,6 +29,7 @@ from .preview_creator import create_preview
 from .utils import get_temp_folder
 from .checker import check, check_equality
 from .dsp import channel_count, size
+from .progress import ProgressCallback, ProgressReporter
 
 
 def process(
@@ -36,12 +39,16 @@ def process(
     config: Config = Config(),
     preview_target: Result = None,
     preview_result: Result = None,
+    on_progress: Optional[ProgressCallback] = None,
 ):
+    reporter = ProgressReporter(on_progress)
+
     debug(
         "Please give us a star to help the project: https://github.com/sergree/matchering"
     )
     debug_line()
     info(Code.INFO_LOADING)
+    reporter.report("loading")
 
     if not results:
         raise RuntimeError(f"The result list is empty")
@@ -83,6 +90,7 @@ def process(
         need_no_limiter_normalized=any(
             not rr.use_limiter and rr.normalize for rr in results
         ),
+        reporter=reporter,
     )
 
     del reference
@@ -91,6 +99,7 @@ def process(
 
     debug_line()
     info(Code.INFO_EXPORTING)
+    reporter.report("exporting")
 
     # Save
     for required_result in results:
@@ -115,7 +124,10 @@ def process(
             for item in [result, result_no_limiter, result_no_limiter_normalized]
             if item is not None
         )
-        create_preview(target, result, config, preview_target, preview_result)
+        create_preview(
+            target, result, config, preview_target, preview_result, reporter=reporter
+        )
 
     debug_line()
     info(Code.INFO_COMPLETED)
+    reporter.report("completed")
