@@ -873,6 +873,156 @@ class DeserializeSpeechTransformer(TransformerMixin):
         return self.deserialized_speech_results_
 
 
+class AudioStreamInfo(NamedTuple):
+    """A single audio track in a media file, as reported by ffprobe.
+
+    ``audio_index`` is the *audio-relative* index (0 for the first audio track,
+    1 for the second, ...), which is what ffmpeg's ``0:a:N`` stream specifier
+    selects -- this is deliberately distinct from ``stream_index``, the absolute
+    index ffprobe assigns across *all* streams (video, audio, subtitles). Mixing
+    the two up is the classic ``-map`` foot-gun, so :attr:`map_specifier` always
+    builds the ``-map`` value from ``audio_index``.
+    """
+
+    audio_index: int
+    stream_index: Optional[int]
+    codec_name: Optional[str]
+    channels: Optional[int]
+    language: Optional[str]
+    title: Optional[str]
+    is_default: bool
+
+    @property
+    def map_specifier(self) -> str:
+        """The ffmpeg ``-map`` value for this track, e.g. ``0:a:2``."""
+        return "0:a:{}".format(self.audio_index)
+
+
+def probe_audio_streams(
+    fname: str,
+    ffmpeg_path: Optional[str] = None,
+    gui_mode: bool = False,
+) -> List[AudioStreamInfo]:
+    """Return the audio tracks in *fname* (in container order) via ffprobe.
+
+    Each entry carries enough metadata to diagnose / pick a reference track
+    (language and title tags, codec, channel count, default disposition) plus
+    the ``0:a:N`` specifier needed to feed ffmpeg ``-map``. Tag keys are matched
+    case-insensitively because containers disagree on casing (``language`` vs
+    ``LANGUAGE``).
+
+    Returns an empty list if the file has no audio streams. Raises ``ValueError``
+    if ffprobe itself fails (the caller explicitly asked about audio, so a silent
+    empty result would be misleading).
+    """
+    try:
+        probe = ffmpeg.probe(
+            fname,
+            cmd=ffmpeg_bin_path("ffprobe", gui_mode, ffmpeg_resources_path=ffmpeg_path),
+        )
+    except Exception as e:
+        raise ValueError(
+            "ffprobe failed to read audio streams from {}: {}".format(fname, e)
+        )
+
+    streams: List[AudioStreamInfo] = []
+    audio_index = 0
+    for stream in probe.get("streams", []):
+        if stream.get("codec_type") != "audio":
+            continue
+        tags = stream.get("tags") or {}
+        tags_lower = {str(k).lower(): v for k, v in tags.items()}
+        disposition = stream.get("disposition") or {}
+        channels = stream.get("channels")
+        streams.append(
+            AudioStreamInfo(
+                audio_index=audio_index,
+                stream_index=stream.get("index"),
+                codec_name=stream.get("codec_name"),
+                channels=int(channels) if channels is not None else None,
+                language=tags_lower.get("language"),
+                title=tags_lower.get("title"),
+                is_default=bool(disposition.get("default")),
+            )
+        )
+        audio_index += 1
+    return streams
+
+
+def format_audio_streams(streams: List[AudioStreamInfo]) -> str:
+    """Render *streams* as an aligned, human-readable table for diagnostics."""
+    if not streams:
+        return "(no audio streams found)"
+    row = "{:<3} {:<8} {:<5} {:<11} {:<3} {:<7} {}"
+    lines = [row.format("#", "map", "lang", "codec", "ch", "default", "title")]
+    for s in streams:
+        lines.append(
+            row.format(
+                s.audio_index,
+                s.map_specifier,
+                s.language or "-",
+                s.codec_name or "-",
+                str(s.channels) if s.channels is not None else "-",
+                "yes" if s.is_default else "",
+                s.title or "",
+            )
+        )
+    return "\n".join(lines)
+
+
+def select_audio_stream(
+    streams: List[AudioStreamInfo],
+    language: Optional[str] = None,
+    title: Optional[str] = None,
+) -> AudioStreamInfo:
+    """Pick the audio track matching *language* and/or *title*.
+
+    ``language`` is matched case-insensitively but *exactly* against the track's
+    language tag (so ``eng`` matches ``eng``/``ENG`` but not ``en``); ``title``
+    is matched as a case-insensitive substring (titles are free-form, e.g.
+    ``"Director Commentary"``). When both are given, a track must satisfy both.
+
+    The first match in container order is returned; if several match, a warning
+    names the chosen one so the user can disambiguate with ``--reference-stream``.
+    Raises ``ValueError`` (listing what *is* available) when nothing matches, so
+    the failure doubles as a diagnostic.
+    """
+    if language is None and title is None:
+        raise ValueError("select_audio_stream requires a language or title to match")
+    lang_q = language.lower() if language is not None else None
+    title_q = title.lower() if title is not None else None
+    matches: List[AudioStreamInfo] = []
+    for s in streams:
+        if lang_q is not None and (
+            s.language is None or s.language.lower() != lang_q
+        ):
+            continue
+        if title_q is not None and (
+            s.title is None or title_q not in s.title.lower()
+        ):
+            continue
+        matches.append(s)
+    if not matches:
+        criteria = []
+        if language is not None:
+            criteria.append("language={!r}".format(language))
+        if title is not None:
+            criteria.append("title~={!r}".format(title))
+        raise ValueError(
+            "no audio stream matched {}.\nAvailable audio streams:\n{}".format(
+                " and ".join(criteria), format_audio_streams(streams)
+            )
+        )
+    if len(matches) > 1:
+        logger.warning(
+            "%d audio streams matched; using %s (pass --reference-stream to "
+            "choose a specific one)",
+            len(matches),
+            matches[0].map_specifier,
+        )
+    return matches[0]
+
+
 def find_pgs_stream(
     fname: str,
     ffmpeg_path: Optional[str] = None,

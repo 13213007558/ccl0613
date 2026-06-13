@@ -38,6 +38,9 @@ from ffsubsync.speech_transformers import (
     PGSSpeechTransformer,
     ProgressInfo,
     make_subtitle_speech_pipeline,
+    probe_audio_streams,
+    select_audio_stream,
+    format_audio_streams,
 )
 from ffsubsync.subtitle_parser import make_subtitle_parser
 from ffsubsync.subtitle_transformers import SubtitleMerger, SubtitleShifter
@@ -300,6 +303,45 @@ def try_sync(
     return sync_was_successful
 
 
+def _resolve_reference_stream(args: argparse.Namespace) -> Optional[str]:
+    """Resolve which reference stream to feed ffmpeg ``-map``.
+
+    An explicit ``--reference-stream`` always wins and is returned normalized
+    (``a:3`` -> ``0:a:3``), so the long-standing usage is byte-for-byte
+    unchanged and never touches ffprobe. Otherwise, if ``--reference-language``
+    or ``--reference-title`` was given, the reference's audio tracks are probed
+    and the first match is resolved to its ``0:a:N`` specifier. Returns ``None``
+    when no track was selected (the default auto-detect behavior).
+    """
+    if args.reference_stream is not None:
+        ref_stream = args.reference_stream
+        if not ref_stream.startswith("0:"):
+            ref_stream = "0:" + ref_stream
+        return ref_stream
+    language = getattr(args, "reference_language", None)
+    title = getattr(args, "reference_title", None)
+    if language is None and title is None:
+        return None
+    streams = probe_audio_streams(
+        args.reference, ffmpeg_path=args.ffmpeg_path, gui_mode=args.gui_mode
+    )
+    if not streams:
+        raise ValueError(
+            "no audio streams found in {} to select a reference track from".format(
+                args.reference
+            )
+        )
+    selected = select_audio_stream(streams, language=language, title=title)
+    logger.info(
+        "selected reference audio track %s (language=%s, title=%s, codec=%s)",
+        selected.map_specifier,
+        selected.language,
+        selected.title,
+        selected.codec_name,
+    )
+    return selected.map_specifier
+
+
 def make_reference_pipe(
     args: argparse.Namespace,
     progress_handler: Optional[Callable[[ProgressInfo], None]] = None,
@@ -347,9 +389,7 @@ def make_reference_pipe(
             logger.warning(
                 "Reference srt encoding specified, but reference was a video file"
             )
-        ref_stream = args.reference_stream
-        if ref_stream is not None and not ref_stream.startswith("0:"):
-            ref_stream = "0:" + ref_stream
+        ref_stream = _resolve_reference_stream(args)
         if getattr(args, "multi_segment_sync", False):
             return Pipeline(
                 [
@@ -477,6 +517,17 @@ def _detect_srtin_from_reference(reference: str) -> List[str]:
 def validate_args(args: argparse.Namespace) -> None:
     if args.vlc_mode:
         logger.setLevel(logging.CRITICAL)
+    if getattr(args, "list_audio_streams", False) and args.reference is None:
+        raise ValueError("`reference` required for --list-audio-streams")
+    reference_language = getattr(args, "reference_language", None)
+    reference_title = getattr(args, "reference_title", None)
+    if args.reference_stream is not None and (
+        reference_language is not None or reference_title is not None
+    ):
+        raise ValueError(
+            "--reference-stream cannot be combined with --reference-language or "
+            "--reference-title; select the reference track one way or the other"
+        )
     if args.reference is None:
         if args.apply_offset_seconds == 0 or not args.srtin:
             raise ValueError(
@@ -502,6 +553,7 @@ def validate_args(args: argparse.Namespace) -> None:
         args.reference is not None
         and not is_remote_url(args.reference)  # can't list a remote dir for sibling srts
         and args.extract_subs_from_stream is None
+        and not getattr(args, "list_audio_streams", False)  # diagnostic-only; no sync
         and not args.gui_mode
         and not args.make_test_case
         and sys.stdin.isatty()  # don't hijack subtitles piped in on stdin
@@ -624,6 +676,13 @@ def _run_impl(
     result: Dict[str, Any],
     progress_handler: Optional[Callable[[ProgressInfo], None]] = None,
 ) -> bool:
+    if getattr(args, "list_audio_streams", False):
+        streams = probe_audio_streams(
+            args.reference, ffmpeg_path=args.ffmpeg_path, gui_mode=args.gui_mode
+        )
+        print(format_audio_streams(streams))
+        result["retval"] = 0
+        return True
     if args.extract_subs_from_stream is not None:
         result["retval"] = extract_subtitles_from_reference(args)
         return True
@@ -774,7 +833,36 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
             "formatted according to ffmpeg conventions. For example, 0:s:0 "
             "uses the first subtitle track; 0:a:3 would use the third audio track. "
             "You can also drop the leading `0:`; i.e. use s:0 or a:3, respectively. "
-            "Example: `ffs ref.mkv -i in.srt -o out.srt --reference-stream s:2`"
+            "Example: `ffs ref.mkv -i in.srt -o out.srt --reference-stream s:2`. "
+            "To pick an audio track by language or title instead (handy when the "
+            "default track is not the main dialogue), see --reference-language / "
+            "--reference-title, or run --list-audio-streams first to inspect them."
+        ),
+    )
+    parser.add_argument(
+        "--reference-language",
+        "--reference-lang",
+        "--ref-lang",
+        default=None,
+        help=(
+            "Use the audio track whose language tag matches this code as the sync "
+            "reference (case-insensitive but exact, e.g. `eng` or `jpn` as reported "
+            "by ffprobe -- `en` will not match `eng`). Resolves to the matching "
+            "ffmpeg audio stream (0:a:N) and maps it for you. Run "
+            "--list-audio-streams to see the available codes. Cannot be combined "
+            "with --reference-stream. Example: `ffs ref.mkv -i in.srt --reference-language eng`."
+        ),
+    )
+    parser.add_argument(
+        "--reference-title",
+        "--ref-title",
+        default=None,
+        help=(
+            "Use the audio track whose title tag contains this text as the sync "
+            "reference (case-insensitive substring, e.g. `commentary`). Resolves to "
+            "the matching ffmpeg audio stream (0:a:N). May be combined with "
+            "--reference-language to narrow the match; cannot be combined with "
+            "--reference-stream. Example: `ffs ref.mkv -i in.srt --reference-title \"Director\"`."
         ),
     )
     parser.add_argument(
@@ -990,6 +1078,16 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="If specified, do not attempt sync; instead, just extract subtitles"
         " from the specified stream using the reference.",
+    )
+    parser.add_argument(
+        "--list-audio-streams",
+        "--list-audio",
+        "--list-streams",
+        action="store_true",
+        help="Do not sync; instead list the reference's audio tracks (index, the "
+        "ffmpeg -map specifier, language, codec, channels, default flag, and title) "
+        "and exit. Useful for picking a --reference-language / --reference-title "
+        "when the default track is not the main dialogue.",
     )
     parser.add_argument(
         "--suppress-output-if-offset-less-than",
