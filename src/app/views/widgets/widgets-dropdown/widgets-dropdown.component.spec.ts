@@ -32,4 +32,18 @@ describe('WidgetsDropdownComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('should configure a menu for each of the four cards', () => {
+    expect(component.menus.length).toBe(4);
+    component.menus.forEach((menu) => {
+      expect(menu.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('should support at least one disabled menu item', () => {
+    const disabledItems = component.menus
+      .flat()
+      .filter((item) => item.disabled === true);
+    expect(disabledItems.length).toBeGreaterThanOrEqual(1);
+  });
 });

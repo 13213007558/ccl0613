@@ -16,15 +16,17 @@
             <svg cIcon name="cilOptions"></svg>
           </button>
           <ul cDropdownMenu>
-            <li><a [routerLink]="[]" cDropdownItem>Action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Another action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Something else here</a></li>
-            <li>
-              <hr cDropdownDivider>
-            </li>
-            <li>
-              <button cDropdownItem>Separated link</button>
-            </li>
+            @for (item of menus[0]; track $index) {
+              @if (item.divider) {
+                <li>
+                  <hr cDropdownDivider>
+                </li>
+              } @else {
+                <li>
+                  <a [routerLink]="[]" cDropdownItem [disabled]="!!item.disabled">{{ item.label }}</a>
+                </li>
+              }
+            }
           </ul>
         </c-dropdown>
       </ng-template>
@@ -50,10 +52,17 @@
             <svg cIcon name="cilOptions"></svg>
           </button>
           <ul cDropdownMenu>
-            <li><a [routerLink]="[]" cDropdownItem>Action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Another action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Something else here</a></li>
-            <li><a [disabled]="true" [routerLink]="[]" cDropdownItem>Disabled</a></li>
+            @for (item of menus[1]; track $index) {
+              @if (item.divider) {
+                <li>
+                  <hr cDropdownDivider>
+                </li>
+              } @else {
+                <li>
+                  <a [routerLink]="[]" cDropdownItem [disabled]="!!item.disabled">{{ item.label }}</a>
+                </li>
+              }
+            }
           </ul>
         </c-dropdown>
       </ng-template>
@@ -79,10 +88,17 @@
             <svg cIcon name="cilOptions"></svg>
           </button>
           <ul cDropdownMenu>
-            <li><a [routerLink]="[]" cDropdownItem>Action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Another action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Something else here</a></li>
-            <li><a [disabled]="true" [routerLink]="[]" cDropdownItem>Disabled</a></li>
+            @for (item of menus[2]; track $index) {
+              @if (item.divider) {
+                <li>
+                  <hr cDropdownDivider>
+                </li>
+              } @else {
+                <li>
+                  <a [routerLink]="[]" cDropdownItem [disabled]="!!item.disabled">{{ item.label }}</a>
+                </li>
+              }
+            }
           </ul>
         </c-dropdown>
       </ng-template>
@@ -108,10 +124,17 @@
             <svg cIcon name="cilOptions"></svg>
           </button>
           <ul cDropdownMenu>
-            <li><a [routerLink]="[]" cDropdownItem>Action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Another action</a></li>
-            <li><a [routerLink]="[]" cDropdownItem>Something else here</a></li>
-            <li><a [disabled]="true" [routerLink]="[]" cDropdownItem>Disabled</a></li>
+            @for (item of menus[3]; track $index) {
+              @if (item.divider) {
+                <li>
+                  <hr cDropdownDivider>
+                </li>
+              } @else {
+                <li>
+                  <a [routerLink]="[]" cDropdownItem [disabled]="!!item.disabled">{{ item.label }}</a>
+                </li>
+              }
+            }
           </ul>
         </c-dropdown>
       </ng-template>

@@ -16,6 +16,12 @@ import {
   WidgetStatAComponent
 } from '@coreui/angular';
 
+export interface IWidgetDropdownMenuItem {
+  label?: string;
+  disabled?: boolean;
+  divider?: boolean;
+}
+
 @Component({
   selector: 'app-widgets-dropdown',
   templateUrl: './widgets-dropdown.component.html',
@@ -26,6 +32,32 @@ export class WidgetsDropdownComponent implements OnInit, AfterContentInit {
 
   data: any[] = [];
   options: any[] = [];
+  menus: IWidgetDropdownMenuItem[][] = [
+    [
+      { label: 'View all users' },
+      { label: 'Export list' },
+      { divider: true },
+      { label: 'Refresh data', disabled: true }
+    ],
+    [
+      { label: 'View report' },
+      { label: 'Download CSV' },
+      { label: 'Share' },
+      { label: 'Archive', disabled: true }
+    ],
+    [
+      { label: 'View funnel' },
+      { label: 'Compare periods' },
+      { divider: true },
+      { label: 'Configure', disabled: true }
+    ],
+    [
+      { label: 'Live view' },
+      { label: 'Export sessions' },
+      { divider: true },
+      { label: 'Reset counter', disabled: true }
+    ]
+  ];
   labels = [
     'January',
     'February',
