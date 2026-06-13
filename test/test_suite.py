@@ -1685,6 +1685,67 @@ class BasicTests(AbstractQTestCase):
 
         self.assertTrue(e[0].startswith(six.b("Could not read query from file")))
 
+    def test_query_from_stdin(self):
+        # -q - reads the query from standard input, while the data still comes from a file.
+        # This is the "dynamically generated SQL piped in without a temp file" use case.
+        tmp_data_file = self.create_file_with_data(sample_data_with_header)
+
+        cmd = 'echo "select name from %s" | %s -d , -q - -H' % (tmp_data_file.name, Q_EXECUTABLE)
+        retcode, o, e = run_command(cmd)
+
+        self.assertEqual(retcode, 0)
+        self.assertEqual(len(e), 0)
+        self.assertEqual(len(o), 3)
+
+        self.assertEqual(o[0], six.b('a'))
+        self.assertEqual(o[1], six.b('b'))
+        self.assertEqual(o[2], six.b('c'))
+
+        self.cleanup(tmp_data_file)
+
+    def test_query_from_stdin_with_query_encoding(self):
+        # The query encoding (-Q) must still be applied when the query is read from stdin via -q -.
+        OUTPUT_ENCODING = 'utf-8'
+
+        tmp_data_file = self.create_file_with_data(sample_data_with_header)
+        tmp_query_file = self.create_file_with_data(six.b("select name,'Hr\xc3\xa1\xc4\x8d' from %s" % tmp_data_file.name))
+
+        cmd = 'cat %s | %s -d , -q - -H -Q utf-8 -E %s' % (tmp_query_file.name, Q_EXECUTABLE, OUTPUT_ENCODING)
+        retcode, o, e = run_command(cmd)
+
+        self.assertEqual(retcode, 0)
+        self.assertEqual(len(e), 0)
+        self.assertEqual(len(o), 3)
+
+        self.assertEqual(o[0].decode(OUTPUT_ENCODING), u'a,Hr\xe1\u010d')
+        self.assertEqual(o[1].decode(OUTPUT_ENCODING), u'b,Hr\xe1\u010d')
+        self.assertEqual(o[2].decode(OUTPUT_ENCODING), u'c,Hr\xe1\u010d')
+
+        self.cleanup(tmp_data_file)
+        self.cleanup(tmp_query_file)
+
+    def test_query_from_stdin_with_empty_query(self):
+        # An empty query coming from stdin via -q - must be rejected just like an empty query file.
+        cmd = 'printf "" | %s -d , -q - -H' % Q_EXECUTABLE
+        retcode, o, e = run_command(cmd)
+
+        self.assertEqual(retcode, 1)
+        self.assertEqual(len(e), 1)
+        self.assertEqual(len(o), 0)
+
+        self.assertTrue(e[0].startswith(six.b("Query cannot be empty")))
+
+    def test_dash_as_data_table_still_works(self):
+        # Regression: without -q -, a bare - must still be interpreted as a stdin data table.
+        cmd = 'seq 1 5 | %s "select count(*) from -"' % Q_EXECUTABLE
+        retcode, o, e = run_command(cmd)
+
+        self.assertEqual(retcode, 0)
+        self.assertEqual(len(e), 0)
+        self.assertEqual(len(o), 1)
+
+        self.assertEqual(o[0], six.b('5'))
+
     def test_nonexistent_file(self):
         cmd = Q_EXECUTABLE + ' "select * from non-existent-file"'
 

@@ -3430,7 +3430,7 @@ def initialize_command_line_parser(p, qrc_filename):
     # -----------------------------------------------
     query_option_group = parser.add_argument_group("Query Related Options")
     query_option_group.add_argument("-q", "--query-filename", default=default_query_filename,
-                                  help="Read query from the provided filename instead of the command line, possibly using the provided query encoding (using -Q).")
+                                  help="Read query from the provided filename instead of the command line, possibly using the provided query encoding (using -Q). Use - as the filename to read the query from standard input.")
     query_option_group.add_argument("-Q", "--query-encoding", default=default_query_encoding,
                                   help="query text encoding. Experimental. Please send your feedback on this")
     # -----------------------------------------------
@@ -3478,13 +3478,19 @@ def parse_options(args, options):
         if len(args) != 0:
             print("Can't provide both a query file and a query on the command line", file=sys.stderr)
             sys.exit(1)
-        try:
-            f = open(options.query_filename, 'rb')
-            query_strs = [f.read()]
-            f.close()
-        except:
-            print("Could not read query from file %s" % options.query_filename, file=sys.stderr)
-            sys.exit(1)
+        if options.query_filename == '-':
+            if six.PY3:
+                query_strs = [sys.stdin.buffer.read()]
+            else:
+                query_strs = [sys.stdin.read()]
+        else:
+            try:
+                f = open(options.query_filename, 'rb')
+                query_strs = [f.read()]
+                f.close()
+            except:
+                print("Could not read query from file %s" % options.query_filename, file=sys.stderr)
+                sys.exit(1)
     else:
         if sys.stdin.encoding is not None:
             query_strs = [x.encode(sys.stdin.encoding) for x in args]
