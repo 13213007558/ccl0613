@@ -10,10 +10,53 @@
     <title>Images | TailAdmin - Tailwind CSS Admin Dashboard Template</title>
   </head>
   <body
-    x-data="{ page: 'images', 'loaded': true, 'darkMode': false, 'stickyMenu': false, 'sidebarToggle': false, 'scrollTop': false }"
+    x-data="{
+      page: 'images',
+      loaded: true,
+      darkMode: false,
+      stickyMenu: false,
+      sidebarToggle: false,
+      scrollTop: false,
+      activeCategory: 'all',
+      lightboxOpen: false,
+      lightboxIndex: 0,
+      lightboxSrc: '',
+      lightboxTouchStartY: 0,
+      galleryImages: [],
+      initGallery() {
+        const imgs = this.$refs.galleryGrid
+          ? [...this.$refs.galleryGrid.querySelectorAll('[data-gallery]')]
+          : [];
+        this.galleryImages = imgs.map((img) => img.src);
+      },
+      openLightbox(i) {
+        this.lightboxIndex = i;
+        this.lightboxSrc = this.galleryImages[i] || '';
+        this.lightboxOpen = true;
+      },
+      closeLightbox() {
+        this.lightboxOpen = false;
+      },
+      prevImage() {
+        if (this.lightboxIndex > 0) {
+          this.lightboxIndex--;
+          this.lightboxSrc = this.galleryImages[this.lightboxIndex];
+        }
+      },
+      nextImage() {
+        if (this.lightboxIndex < this.galleryImages.length - 1) {
+          this.lightboxIndex++;
+          this.lightboxSrc = this.galleryImages[this.lightboxIndex];
+        }
+      },
+      matchesCategory(cat) {
+        return this.activeCategory === 'all' || this.activeCategory === cat;
+      },
+    }"
     x-init="
          darkMode = JSON.parse(localStorage.getItem('darkMode'));
          $watch('darkMode', value => localStorage.setItem('darkMode', JSON.stringify(value)))"
+    x-effect="document.body.style.overflow = lightboxOpen ? 'hidden' : ''"
     :class="{'dark bg-gray-900': darkMode === true}"
   >
     <!-- ===== Preloader Start ===== -->
@@ -47,8 +90,32 @@
             </div>
             <!-- Breadcrumb End -->
 
+            <!-- Filter Tabs -->
+            <div class="mb-5 flex flex-wrap gap-2 sm:mb-6">
+              <template
+                x-for="cat in [
+                  { key: 'all', label: 'All' },
+                  { key: 'single', label: 'Single' },
+                  { key: 'grid', label: 'Grid' },
+                ]"
+                :key="cat.key"
+              >
+                <button
+                  @click="activeCategory = cat.key"
+                  :class="activeCategory === cat.key
+                    ? 'bg-brand-500 text-white shadow-theme-sm'
+                    : 'bg-white text-gray-500 hover:bg-gray-50 dark:bg-white/[0.03] dark:text-gray-400 dark:hover:bg-white/[0.06] border border-gray-200 dark:border-gray-800'"
+                  class="rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                  x-text="cat.label"
+                ></button>
+              </template>
+            </div>
+
             <div class="space-y-5 sm:space-y-6">
+              <!-- Responsive image (always visible) -->
               <div
+                x-show="matchesCategory('single')"
+                x-cloak
                 class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
               >
                 <div class="px-6 py-5">
@@ -65,7 +132,10 @@
                 </div>
               </div>
 
+              <!-- Image in 2 Grid -->
               <div
+                x-show="matchesCategory('grid')"
+                x-cloak
                 class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
               >
                 <div class="px-6 py-5">
@@ -76,13 +146,37 @@
                   </h3>
                 </div>
                 <div
+                  ref="galleryGrid"
                   class="p-4 border-t border-gray-100 dark:border-gray-800 sm:p-6"
                 >
-                  <include src="./partials/grid-image/image-02.html" />
+                  <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <div>
+                      <img
+                        data-gallery
+                        src="./images/grid-image/image-02.png"
+                        alt="image grid"
+                        @click="openLightbox(0)"
+                        class="cursor-pointer rounded-xl border border-gray-200 dark:border-gray-800"
+                      />
+                    </div>
+
+                    <div>
+                      <img
+                        data-gallery
+                        src="./images/grid-image/image-03.png"
+                        alt="image grid"
+                        @click="openLightbox(1)"
+                        class="cursor-pointer rounded-xl border border-gray-200 dark:border-gray-800"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 
+              <!-- Image in 3 Grid -->
               <div
+                x-show="matchesCategory('grid')"
+                x-cloak
                 class="rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]"
               >
                 <div class="px-6 py-5">
@@ -95,7 +189,39 @@
                 <div
                   class="p-4 border-t border-gray-100 dark:border-gray-800 sm:p-6"
                 >
-                  <include src="./partials/grid-image/image-03.html" />
+                  <div
+                    class="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3"
+                  >
+                    <div>
+                      <img
+                        data-gallery
+                        src="./images/grid-image/image-04.png"
+                        alt="image grid"
+                        @click="openLightbox(2)"
+                        class="cursor-pointer rounded-xl border border-gray-200 dark:border-gray-800"
+                      />
+                    </div>
+
+                    <div>
+                      <img
+                        data-gallery
+                        src="./images/grid-image/image-05.png"
+                        alt="image grid"
+                        @click="openLightbox(3)"
+                        class="cursor-pointer rounded-xl border border-gray-200 dark:border-gray-800"
+                      />
+                    </div>
+
+                    <div>
+                      <img
+                        data-gallery
+                        src="./images/grid-image/image-06.png"
+                        alt="image grid"
+                        @click="openLightbox(4)"
+                        class="cursor-pointer rounded-xl border border-gray-200 dark:border-gray-800"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -106,5 +232,116 @@
       <!-- ===== Content Area End ===== -->
     </div>
     <!-- ===== Page Wrapper End ===== -->
+
+    <!-- ===== Lightbox Start ===== -->
+    <div
+      x-cloak
+      x-show="lightboxOpen"
+      x-transition:enter="transition ease-out duration-200"
+      x-transition:enter-start="opacity-0"
+      x-transition:enter-end="opacity-100"
+      x-transition:leave="transition ease-in duration-150"
+      x-transition:leave-start="opacity-100"
+      x-transition:leave-end="opacity-0"
+      @keydown.escape.window="closeLightbox()"
+      @keydown.arrow-left.window="prevImage()"
+      @keydown.arrow-right.window="nextImage()"
+      @touchstart.passive="lightboxTouchStartY = $event.touches[0].clientY"
+      @touchend="
+        const dy = $event.changedTouches[0].clientY - lightboxTouchStartY;
+        if (Math.abs(dy) > 80) closeLightbox();
+      "
+      class="fixed inset-0 z-9999 flex items-center justify-center bg-black/90 p-4"
+      x-init="initGallery()"
+    >
+      <!-- Backdrop -->
+      <div
+        class="absolute inset-0"
+        @click="closeLightbox()"
+      ></div>
+
+      <!-- Close button -->
+      <button
+        @click="closeLightbox()"
+        class="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20"
+        aria-label="Close preview"
+      >
+        <svg
+          class="h-5 w-5"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M6 18L18 6M6 6l12 12"
+          />
+        </svg>
+      </button>
+
+      <!-- Counter -->
+      <div
+        class="absolute left-4 top-4 z-10 rounded-full bg-white/10 px-3 py-1.5 text-sm text-white"
+      >
+        <span x-text="lightboxIndex + 1"></span>
+        /
+        <span x-text="galleryImages.length"></span>
+      </div>
+
+      <!-- Previous button -->
+      <button
+        x-show="lightboxIndex > 0"
+        @click.stop="prevImage()"
+        class="absolute left-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:left-4 sm:h-12 sm:w-12"
+        aria-label="Previous image"
+      >
+        <svg
+          class="h-5 w-5 sm:h-6 sm:w-6"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M15 19l-7-7 7-7"
+          />
+        </svg>
+      </button>
+
+      <!-- Image -->
+      <img
+        :src="lightboxSrc"
+        class="relative z-[1] max-h-[85vh] max-w-full rounded-lg object-contain"
+        @click.stop
+        alt="Preview"
+      />
+
+      <!-- Next button -->
+      <button
+        x-show="lightboxIndex < galleryImages.length - 1"
+        @click.stop="nextImage()"
+        class="absolute right-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white transition-colors hover:bg-white/20 sm:right-4 sm:h-12 sm:w-12"
+        aria-label="Next image"
+      >
+        <svg
+          class="h-5 w-5 sm:h-6 sm:w-6"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M9 5l7 7-7 7"
+          />
+        </svg>
+      </button>
+    </div>
+    <!-- ===== Lightbox End ===== -->
   </body>
 </html>
