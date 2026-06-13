@@ -1,0 +1,33 @@
+{
+  "version": "4",
+  "groupKey": "{}/{}:{}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "ntfy",
+  "groupLabels": {},
+  "commonLabels": {
+    "alertname": "Watchdog",
+    "severity": "none"
+  },
+  "commonAnnotations": {
+    "description": "This is an alert meant to ensure that the entire alerting pipeline is functional."
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "Watchdog",
+        "severity": "none"
+      },
+      "annotations": {
+        "summary": "An alert that should always be firing to certify that Alertmanager is working.",
+        "description": "This is an alert meant to ensure that the entire alerting pipeline is functional. This alert is always firing, therefore it should always be firing in Alertmanager and always fire against a receiver."
+      },
+      "startsAt": "2026-06-13T00:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=vector%281%29",
+      "fingerprint": "ffeeddccbbaa9988"
+    }
+  ]
+}

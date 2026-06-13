@@ -1,0 +1,39 @@
+{
+  "version": "4",
+  "groupKey": "{}/{}:{namespace=\"monitoring-system\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "ntfy",
+  "groupLabels": {
+    "namespace": "monitoring-system"
+  },
+  "commonLabels": {
+    "alertname": "NodeMemoryHighUtilization",
+    "namespace": "monitoring-system",
+    "severity": "warning"
+  },
+  "commonAnnotations": {
+    "description": "Memory on node worker-02 is 91.4% used."
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "NodeMemoryHighUtilization",
+        "instance": "worker-02:9100",
+        "job": "node-exporter",
+        "namespace": "monitoring-system",
+        "severity": "warning"
+      },
+      "annotations": {
+        "summary": "Host memory is almost full.",
+        "description": "Memory on node worker-02 is 91.4% used for more than 15 minutes."
+      },
+      "startsAt": "2026-06-13T09:12:30Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=...",
+      "fingerprint": "0f1e2d3c4b5a6978"
+    }
+  ]
+}

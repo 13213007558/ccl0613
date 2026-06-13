@@ -25,6 +25,7 @@
             git
             glibcLocales
             go
+            go-jsonnet # `jsonnet` for system/monitoring-system webhook-transformer-replay
             gotestsum
             iproute2
             jq

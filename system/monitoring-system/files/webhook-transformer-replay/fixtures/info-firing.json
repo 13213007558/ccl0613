@@ -1,0 +1,37 @@
+{
+  "version": "4",
+  "groupKey": "{}/{}:{namespace=\"kube-system\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "ntfy",
+  "groupLabels": {
+    "namespace": "kube-system"
+  },
+  "commonLabels": {
+    "alertname": "InfoInhibitor",
+    "namespace": "kube-system",
+    "severity": "info"
+  },
+  "commonAnnotations": {
+    "description": "A new node joined the cluster."
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "InfoInhibitor",
+        "namespace": "kube-system",
+        "severity": "info"
+      },
+      "annotations": {
+        "summary": "Informational alert.",
+        "description": "Node worker-03 joined the cluster and is now Ready."
+      },
+      "startsAt": "2026-06-13T08:45:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=...",
+      "fingerprint": "1122334455667788"
+    }
+  ]
+}

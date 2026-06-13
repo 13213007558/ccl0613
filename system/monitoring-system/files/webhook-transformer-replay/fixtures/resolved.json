@@ -1,0 +1,40 @@
+{
+  "version": "4",
+  "groupKey": "{}/{}:{namespace=\"shop\"}",
+  "truncatedAlerts": 0,
+  "status": "resolved",
+  "receiver": "ntfy",
+  "groupLabels": {
+    "namespace": "shop"
+  },
+  "commonLabels": {
+    "alertname": "KubePodCrashLooping",
+    "namespace": "shop",
+    "severity": "critical"
+  },
+  "commonAnnotations": {
+    "description": "Pod shop/checkout-7d9f8c6b5-abcde is restarting 4 times every 10 minutes."
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "KubePodCrashLooping",
+        "namespace": "shop",
+        "pod": "checkout-7d9f8c6b5-abcde",
+        "container": "checkout",
+        "severity": "critical"
+      },
+      "annotations": {
+        "summary": "Pod is crash looping.",
+        "description": "Pod shop/checkout-7d9f8c6b5-abcde (checkout) is restarting 4 times every 10 minutes.",
+        "runbook_url": "https://runbooks.prometheus-operator.dev/runbooks/kubernetes/kubepodcrashlooping"
+      },
+      "startsAt": "2026-06-13T09:00:00Z",
+      "endsAt": "2026-06-13T09:25:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=...",
+      "fingerprint": "a1b2c3d4e5f60718"
+    }
+  ]
+}
