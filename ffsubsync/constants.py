@@ -6,6 +6,11 @@ SUBSYNC_RESOURCES_ENV_MAGIC: str = "ffsubsync_resources_xj48gjdkl340"
 
 SAMPLE_RATE: int = 100
 
+# Key under which serialized-speech caches (.npz) store a JSON blob describing how
+# the cached `speech` array was generated (sample rate, start offset, VAD). Shared
+# by the writer (serialize) and reader (DeserializeSpeechTransformer).
+SERIALIZED_SPEECH_METADATA_KEY: str = "metadata"
+
 FRAMERATE_RATIOS: List[float] = [24.0 / 23.976, 25.0 / 23.976, 25.0 / 24.0]
 
 DEFAULT_FRAME_RATE: int = 48000

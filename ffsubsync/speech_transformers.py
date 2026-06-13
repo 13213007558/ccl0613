@@ -4,12 +4,13 @@ from concurrent.futures import as_completed, ThreadPoolExecutor
 from contextlib import contextmanager
 import logging
 import io
+import json
 import re
 import subprocess
 import sys
 import tempfile
 from datetime import timedelta
-from typing import cast, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import Any, cast, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
 
 import ffmpeg
 import numpy as np
@@ -21,6 +22,7 @@ from ffsubsync.constants import (
     DEFAULT_SCALE_FACTOR,
     DEFAULT_START_SECONDS,
     SAMPLE_RATE,
+    SERIALIZED_SPEECH_METADATA_KEY,
     is_remote_url,
 )
 from ffsubsync.ffmpeg_utils import ffmpeg_bin_path, subprocess_args
@@ -849,24 +851,76 @@ class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMi
 
 
 class DeserializeSpeechTransformer(TransformerMixin):
-    def __init__(self, non_speech_label: float) -> None:
+    def __init__(
+        self,
+        non_speech_label: float,
+        sample_rate: Optional[int] = None,
+        start_seconds: Optional[int] = None,
+        vad: Optional[str] = None,
+    ) -> None:
         super(DeserializeSpeechTransformer, self).__init__()
         self._non_speech_label: float = non_speech_label
+        # Parameters in effect now, used to flag a cache that was built differently.
+        self._sample_rate: Optional[int] = sample_rate
+        self._start_seconds: Optional[int] = start_seconds
+        self._vad: Optional[str] = vad
         self.deserialized_speech_results_: Optional[np.ndarray] = None
 
     def fit(self, fname, *_) -> "DeserializeSpeechTransformer":
-        speech = np.load(fname)
-        if hasattr(speech, "files"):
-            if "speech" in speech.files:
-                speech = speech["speech"]
-            else:
+        data = np.load(fname)
+        metadata: Optional[Dict[str, Any]] = None
+        if hasattr(data, "files"):
+            # ".npz" archive: at minimum it must carry the "speech" array; newer
+            # caches additionally carry a JSON metadata blob.
+            if "speech" not in data.files:
                 raise ValueError(
                     'could not find "speech" array in '
-                    "serialized file; only contains: %s" % speech.files
+                    "serialized file; only contains: %s" % data.files
                 )
+            if SERIALIZED_SPEECH_METADATA_KEY in data.files:
+                metadata = self._parse_metadata(data[SERIALIZED_SPEECH_METADATA_KEY])
+            speech = data["speech"]
+        else:
+            # legacy bare ".npy": just the speech array, no metadata to check.
+            speech = data
+        self._warn_on_metadata_mismatch(metadata, fname)
         speech[speech < 1.0] = self._non_speech_label
         self.deserialized_speech_results_ = speech
         return self
+
+    @staticmethod
+    def _parse_metadata(raw: np.ndarray) -> Optional[Dict[str, Any]]:
+        try:
+            parsed = json.loads(raw.item())
+        except (ValueError, TypeError, AttributeError):
+            return None
+        return parsed if isinstance(parsed, dict) else None
+
+    def _warn_on_metadata_mismatch(
+        self, metadata: Optional[Dict[str, Any]], fname: str
+    ) -> None:
+        if not metadata:
+            return
+        checks = (
+            ("sample_rate", self._sample_rate, "sample rate"),
+            ("start_seconds", self._start_seconds, "start_seconds"),
+            ("vad", self._vad, "VAD"),
+        )
+        for key, expected, label in checks:
+            cached = metadata.get(key)
+            # Only compare when both sides are known; a value of ``None`` means
+            # "not specified" and is not a meaningful mismatch.
+            if expected is None or cached is None:
+                continue
+            if cached != expected:
+                logger.warning(
+                    "cached reference speech in '%s' was generated with %s=%r, but "
+                    "%r is in effect now; the cached values are used as-is",
+                    fname,
+                    label,
+                    cached,
+                    expected,
+                )
 
     def transform(self, *_) -> np.ndarray:
         assert self.deserialized_speech_results_ is not None

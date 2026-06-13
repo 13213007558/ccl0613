@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 import argparse
+import json
 from datetime import datetime
 import logging
 import os
@@ -23,6 +24,7 @@ from ffsubsync.constants import (
     DEFAULT_ENCODING,
     FRAMERATE_RATIOS,
     SAMPLE_RATE,
+    SERIALIZED_SPEECH_METADATA_KEY,
     SUBTITLE_EXTENSIONS,
     DEFAULT_MIN_SCORE,
     DEFAULT_QUALITY_MAX_OFFSET_SECONDS,
@@ -339,7 +341,17 @@ def make_reference_pipe(
         if args.vad is not None:
             logger.warning("Vad specified, but reference was not a movie")
         return Pipeline(
-            [("deserialize", DeserializeSpeechTransformer(args.non_speech_label))]
+            [
+                (
+                    "deserialize",
+                    DeserializeSpeechTransformer(
+                        args.non_speech_label,
+                        sample_rate=SAMPLE_RATE,
+                        start_seconds=args.start_seconds,
+                        vad=args.vad,
+                    ),
+                )
+            ]
         )
     else:
         vad = args.vad or DEFAULT_VAD
@@ -619,6 +631,27 @@ def _npy_savename(args: argparse.Namespace) -> str:
     return os.path.splitext(args.reference)[0] + ".npz"
 
 
+def _build_speech_metadata(args: argparse.Namespace) -> Dict[str, Any]:
+    """Describe how the serialized ``speech`` array was produced.
+
+    Recorded so a cache can later be reused knowingly: the sample rate the array
+    is sampled at, the start offset baked into it, and the VAD strategy used.
+    VAD is ``None`` for references where it does not apply (subtitles, an existing
+    serialized array, or PGS extraction).
+    """
+    ref_format = _ref_format(args.reference)
+    uses_vad = (
+        ref_format not in SUBTITLE_EXTENSIONS
+        and ref_format not in ("npy", "npz")
+        and getattr(args, "pgs_ref_stream", None) is None
+    )
+    return {
+        "sample_rate": SAMPLE_RATE,
+        "start_seconds": args.start_seconds,
+        "vad": (args.vad or DEFAULT_VAD) if uses_vad else None,
+    }
+
+
 def _run_impl(
     args: argparse.Namespace,
     result: Dict[str, Any],
@@ -638,8 +671,11 @@ def _run_impl(
     logger.info("...done")
     if args.make_test_case or args.serialize_speech:
         logger.info("serializing speech...")
+        metadata = json.dumps(_build_speech_metadata(args))
         np.savez_compressed(
-            _npy_savename(args), speech=reference_pipe.transform(args.reference)
+            _npy_savename(args),
+            speech=reference_pipe.transform(args.reference),
+            **{SERIALIZED_SPEECH_METADATA_KEY: metadata},
         )
         logger.info("...done")
         if not args.srtin:
