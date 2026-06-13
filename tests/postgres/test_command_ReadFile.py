@@ -69,7 +69,6 @@ CREATE DATABASE "dwh"
     return dwh_db
 
 
-@pytest.mark.dependency()
 @pytest.fixture
 def names_table(postgres_db) -> Iterator[str]:
     """
@@ -107,8 +106,8 @@ def test_read_file(names_table):
 
     with dbs.cursor_context('dwh') as cur:
         try:
-            result = cur.execute(f'SELECT COUNT(*) FROM "{names_table}";')
-            assert 10, result.fetchone()[0]
+            cur.execute(f'SELECT COUNT(*) FROM "{names_table}";')
+            assert cur.fetchone()[0] == 10
 
         finally:
             cur.execute(f'DELETE FROM "{names_table}";')
@@ -128,8 +127,8 @@ def test_read_file_old_parameters(names_table):
 
     with dbs.cursor_context('dwh') as cur:
         try:
-            result = cur.execute(f'SELECT COUNT(*) FROM "{names_table}";')
-            assert 10, result.fetchone()[0]
+            cur.execute(f'SELECT COUNT(*) FROM "{names_table}";')
+            assert cur.fetchone()[0] == 10
 
         finally:
             cur.execute(f'DELETE FROM "{names_table}";')
