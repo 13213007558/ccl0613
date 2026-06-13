@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import stat
 import secrets
 import string
 from dataclasses import dataclass, field
@@ -147,6 +148,7 @@ class TemplateFile:
 
     relative_path: Path
     output_path: Path
+    is_executable: bool = False
 
 
 @dataclass
@@ -340,10 +342,12 @@ class Template:
             for filename in files:
                 absolute_path = Path(root) / filename
                 relative_path = absolute_path.relative_to(self.files_dir)
+                file_mode = absolute_path.stat().st_mode
                 template_files.append(
                     TemplateFile(
                         relative_path=relative_path,
                         output_path=relative_path,
+                        is_executable=bool(file_mode & stat.S_IXUSR),
                     )
                 )
 
@@ -607,6 +611,11 @@ class Template:
         if self.__template_files is None:
             self._collect_template_files()
         return self.__template_files
+
+    @property
+    def executable_files(self) -> set[str]:
+        """Return output paths of template files that have the executable bit set."""
+        return {str(tf.output_path) for tf in self.template_files if tf.is_executable}
 
     @property
     def jinja_env(self) -> Environment:

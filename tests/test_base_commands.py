@@ -104,17 +104,19 @@ def test_apply_output_name_renames_top_level_paths_only() -> None:
         "dns.tf": "dns",
     }
 
-    assert apply_output_name(rendered_files, "servertest1") == {
+    renamed, executables = apply_output_name(rendered_files, "servertest1")
+    assert renamed == {
         "servertest1_files/test.txt": "nested",
         "servertest1.tf": "main",
         "servertest1_dns.tf": "dns",
     }
+    assert executables == set()
 
 
 def test_generate_template_applies_output_name_before_writing(monkeypatch, tmp_path) -> None:
     """Generate should write renamed paths when --name is provided."""
     display = _DisplayCapture()
-    template = SimpleNamespace(id="terraform", slug="terraform")
+    template = SimpleNamespace(id="terraform", slug="terraform", executable_files=set())
     module_instance = SimpleNamespace(name="terraform", display=display)
     written: dict[str, object] = {}
 
@@ -125,7 +127,7 @@ def test_generate_template_applies_output_name_before_writing(monkeypatch, tmp_p
     )
     monkeypatch.setattr("cli.core.module.base_commands.check_output_directory", lambda *_args, **_kwargs: [])
 
-    def capture_write(output_dir, rendered_files):
+    def capture_write(output_dir, rendered_files, executable_files=None):
         written["output_dir"] = output_dir
         written["rendered_files"] = rendered_files
 
@@ -154,7 +156,7 @@ def test_generate_template_dry_run_skips_destination_prompt_and_overwrite_check(
 ) -> None:
     """Dry runs without explicit destinations should not ask where to write or confirm overwrites."""
     display = _DisplayCapture()
-    template = SimpleNamespace(id="whoami", slug="whoami")
+    template = SimpleNamespace(id="whoami", slug="whoami", executable_files=set())
     module_instance = SimpleNamespace(name="compose", display=display)
 
     monkeypatch.setattr("cli.core.module.base_commands._prepare_template", lambda *_args, **_kwargs: template)

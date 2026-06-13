@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shlex
+import stat
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -145,24 +147,35 @@ def resolve_remote_upload_target(remote_host: str, remote_path: str, trailing_sl
     return build_scp_remote_target(remote_host, absolute_path, trailing_slash=trailing_slash)
 
 
-def _write_staging_files(staging_dir: Path, rendered_files: dict[str, str]) -> None:
+def _write_staging_files(
+    staging_dir: Path,
+    rendered_files: dict[str, str],
+    executable_files: set[str] | None = None,
+) -> None:
     """Write rendered files to a local staging directory."""
+    if executable_files is None:
+        executable_files = set()
+
     staging_dir.mkdir(parents=True, exist_ok=True)
     for file_path, content in rendered_files.items():
         full_path = staging_dir / file_path
         full_path.parent.mkdir(parents=True, exist_ok=True)
         full_path.write_text(content, encoding="utf-8")
+        if file_path in executable_files:
+            current_mode = full_path.stat().st_mode
+            full_path.chmod(current_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
 
 def write_rendered_files_remote(
     remote_host: str,
     remote_path: str,
     rendered_files: dict[str, str],
+    executable_files: set[str] | None = None,
 ) -> None:
     """Upload rendered files to a remote host over SSH."""
     with tempfile.TemporaryDirectory(prefix="boilerplates-remote-") as staging_root:
         staging_dir = Path(staging_root)
-        _write_staging_files(staging_dir, rendered_files)
+        _write_staging_files(staging_dir, rendered_files, executable_files)
 
         remote_mkdir_path = build_remote_shell_path(remote_path)
         remote_copy_target = resolve_remote_upload_target(remote_host, remote_path, trailing_slash=True)
