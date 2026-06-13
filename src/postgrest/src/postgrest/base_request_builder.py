@@ -105,7 +105,7 @@ class RequestConfig(Generic[C]):
 
 
 def _unique_columns(json: List[Dict[str, JSON]]):
-    unique_keys = {key for row in json for key in row.keys()}
+    unique_keys = list(dict.fromkeys(key for row in json for key in row.keys()))
     columns = ",".join([f'"{k}"' for k in unique_keys])
     return columns
 
