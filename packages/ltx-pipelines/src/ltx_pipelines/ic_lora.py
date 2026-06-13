@@ -1,4 +1,5 @@
 import logging
+import sys
 from collections.abc import Iterator
 
 import torch
@@ -10,9 +11,10 @@ from ltx_core.loader.registry import Registry
 from ltx_core.model.transformer.compiling import CompilationConfig
 from ltx_core.model.video_vae import TilingConfig, VideoEncoder, get_video_chunks_number
 from ltx_core.quantization import QuantizationPolicy
-from ltx_core.types import Audio, VideoPixelShape
+from ltx_core.types import Audio, SpatioTemporalScaleFactors, VideoLatentShape, VideoPixelShape
 from ltx_pipelines.iclora_utils import (
     append_ic_lora_reference_video_conditionings,
+    export_mask_debug,
     read_lora_reference_downscale_factor,
 )
 from ltx_pipelines.utils.args import (
@@ -366,6 +368,17 @@ def main() -> None:
             "(height//2, width//2). Useful for faster iteration or when GPU memory is limited."
         ),
     )
+    parser.add_argument(
+        "--debug-export-mask",
+        type=str,
+        default=None,
+        metavar="OUTPUT_DIR",
+        help=(
+            "Export the downsampled latent-space mask as per-frame heatmap PNGs and a "
+            "stats JSON file to OUTPUT_DIR, then exit without running generation. "
+            "Requires --conditioning-attention-mask."
+        ),
+    )
     args = parser.parse_args()
 
     # Load mask video if provided via --conditioning-attention-mask
@@ -380,6 +393,42 @@ def main() -> None:
             width=args.width // 2,
             num_frames=args.num_frames,
         )
+
+    # --debug-export-mask: dump latent-space mask and exit ----------------
+    if args.debug_export_mask is not None:
+        if conditioning_attention_mask is None:
+            logging.error("--debug-export-mask requires --conditioning-attention-mask")
+            sys.exit(1)
+
+        sf = SpatioTemporalScaleFactors.default()
+        stage1_h = args.height // 2
+        stage1_w = args.width // 2
+
+        # Read reference downscale factor from LoRA metadata (same logic as pipeline)
+        ref_factor = 1
+        for lora in (args.lora or []):
+            s = read_lora_reference_downscale_factor(lora.path)
+            if s != 1:
+                ref_factor = s
+
+        f_lat = (args.num_frames - 1) // sf.time + 1
+        h_lat = stage1_h // sf.height // ref_factor
+        w_lat = stage1_w // sf.width // ref_factor
+        latent_shape = VideoLatentShape(
+            batch=1, channels=128, frames=f_lat, height=h_lat, width=w_lat,
+        )
+        logging.info(
+            "[IC-LoRA mask debug] Estimated ref latent shape: F=%d H=%d W=%d "
+            "(pixel %dx%d, %d frames, ref_factor=%d)",
+            f_lat, h_lat, w_lat, stage1_h, stage1_w, args.num_frames, ref_factor,
+        )
+        export_mask_debug(
+            mask=conditioning_attention_mask,
+            target_latent_shape=latent_shape,
+            output_dir=args.debug_export_mask,
+            attention_strength=conditioning_attention_strength,
+        )
+        sys.exit(0)
 
     pipeline = ICLoraPipeline(
         distilled_checkpoint_path=args.distilled_checkpoint_path,

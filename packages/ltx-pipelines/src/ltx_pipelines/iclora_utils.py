@@ -4,7 +4,9 @@ Used by ``ic_lora`` and ``lipdub`` (video reference path only). LipDub audio hel
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 
 import torch
 from einops import rearrange
@@ -64,6 +66,90 @@ def downsample_mask_video_to_latent(
         latent_mask = first_frame
 
     return rearrange(latent_mask, "b 1 f h w -> b (f h w)")
+
+
+def export_mask_debug(
+    mask: torch.Tensor,
+    target_latent_shape: VideoLatentShape,
+    output_dir: str | Path,
+    attention_strength: float | None = None,
+) -> Path:
+    """Export downsampled mask as per-frame heatmaps and a stats JSON file.
+
+    Reuses :func:`downsample_mask_video_to_latent` to compute the exact same
+    per-token weights that the generation pipeline would see, then saves
+    human-readable artifacts for inspection.
+
+    Args:
+        mask: Pixel-space mask of shape ``(B, 1, F, H, W)`` with values in [0, 1].
+        target_latent_shape: Target latent shape determining downsampling resolution.
+        output_dir: Directory to save debug outputs (created if needed).
+        attention_strength: Optional scalar to multiply the downsampled mask by,
+            mirroring what the pipeline does. When *None* the raw downsampled
+            weights are exported.
+
+    Returns:
+        The *output_dir* path.
+    """
+    import matplotlib.pyplot as plt  # lazy import — only needed for debug
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+
+    # --- downsample (same code path as generation) -------------------------
+    latent_weights = downsample_mask_video_to_latent(mask, target_latent_shape)
+    if attention_strength is not None:
+        latent_weights = latent_weights * attention_strength
+
+    f_lat = target_latent_shape.frames
+    h_lat = target_latent_shape.height
+    w_lat = target_latent_shape.width
+    grid = latent_weights.reshape(-1, f_lat, h_lat, w_lat)  # (B, F, H, W)
+
+    # --- per-frame heatmaps ------------------------------------------------
+    frames_dir = output_path / "frames"
+    frames_dir.mkdir(exist_ok=True)
+    for b in range(grid.shape[0]):
+        for f in range(f_lat):
+            fig, ax = plt.subplots(figsize=(6, 5))
+            im = ax.imshow(
+                grid[b, f].float().cpu().numpy(),
+                cmap="viridis",
+                vmin=0,
+                vmax=1,
+            )
+            ax.set_title(f"batch={b}  frame={f}/{f_lat - 1}")
+            ax.set_xlabel(f"w ({w_lat})")
+            ax.set_ylabel(f"h ({h_lat})")
+            fig.colorbar(im, ax=ax, label="token weight")
+            fig.tight_layout()
+            prefix = f"b{b}_" if grid.shape[0] > 1 else ""
+            fig.savefig(frames_dir / f"{prefix}frame_{f:03d}.png", dpi=100)
+            plt.close(fig)
+
+    # --- statistics --------------------------------------------------------
+    g = grid.float()
+    per_frame_mean = g.mean(dim=(2, 3)).tolist()  # (B, F)
+    stats = {
+        "latent_shape": {"frames": f_lat, "height": h_lat, "width": w_lat},
+        "total_tokens": int(f_lat * h_lat * w_lat),
+        "attention_strength": attention_strength,
+        "min": round(g.min().item(), 6),
+        "max": round(g.max().item(), 6),
+        "mean": round(g.mean().item(), 6),
+        "nonzero_fraction": round((g > 0).float().mean().item(), 6),
+        "per_frame_mean": [
+            [round(v, 6) for v in frame_means] for frame_means in per_frame_mean
+        ],
+    }
+    (output_path / "stats.json").write_text(json.dumps(stats, indent=2))
+
+    logging.info(
+        "[IC-LoRA mask debug] Exported %d frame heatmap(s) + stats.json to %s",
+        grid.shape[0] * f_lat,
+        output_path,
+    )
+    return output_path
 
 
 def append_ic_lora_reference_video_conditionings(  # noqa: PLR0913
