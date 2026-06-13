@@ -374,3 +374,85 @@ def test_invalidate_app_calls_prompt_session_app() -> None:
     prefetcher._invalidate_app()
 
     mycli.prompt_session.app.invalidate.assert_called_once_with()
+
+
+def test_run_honors_captured_cancel_after_stop_swaps_event(monkeypatch) -> None:
+    """A worker must keep watching the cancel event it was started with.
+
+    ``stop()`` joins with a timeout and then swaps ``self._cancel`` for a fresh
+    (unset) event, so a worker that is still mid-fetch when the join times out
+    would miss the cancellation if it read ``self._cancel`` live.  It must watch
+    the event captured at spawn time instead, and must not record the
+    interrupted schema as loaded.
+    """
+    mycli = make_mycli()
+    prefetcher = SchemaPrefetcher(mycli)
+    executor = MagicMock()
+    executor.close = MagicMock()
+    monkeypatch.setattr(prefetcher, '_make_executor', lambda: executor)
+    monkeypatch.setattr(prefetcher, '_invalidate_app', MagicMock())
+
+    captured = prefetcher._cancel  # the event this worker is started with
+    entered = threading.Event()
+    release = threading.Event()
+    processed: list[str] = []
+
+    def fake_prefetch(_executor, schema: str) -> None:
+        processed.append(schema)
+        entered.set()
+        # Block on the first schema so the test can interleave a stop().
+        release.wait(5)
+
+    monkeypatch.setattr(prefetcher, '_prefetch_one', fake_prefetch)
+
+    worker = threading.Thread(target=prefetcher._run, args=(['s1', 's2'], captured))
+    worker.start()
+    assert entered.wait(5)  # worker is parked inside _prefetch_one('s1')
+
+    # Simulate stop() on a timed-out join: signal *this* worker's event, then
+    # swap in a fresh unset event exactly like stop() does.
+    captured.set()
+    prefetcher._cancel = threading.Event()  # fresh, NOT set
+    release.set()
+    worker.join(5)
+    assert not worker.is_alive()
+
+    # The worker stopped after the in-flight schema even though the live
+    # ``self._cancel`` is unset, and never advanced to 's2'.
+    assert processed == ['s1']
+    # The interrupted pass left nothing in the loaded bookkeeping.
+    assert prefetcher._loaded == set()
+
+
+def test_stale_loaded_schema_is_refetched_and_existing_metadata_preserved(monkeypatch) -> None:
+    """A schema marked loaded but missing from the completer must be re-fetched.
+
+    Mirrors the post-refresh / post-DB-switch state: ``_loaded`` is preserved
+    across refreshes, so it can name a schema whose metadata is no longer in
+    the (rebuilt) completer.  That schema must not be skipped forever, while
+    metadata that survived the refresh must be left untouched.
+    """
+    mycli = make_mycli(prefetch_mode='listed', prefetch_list=['kept', 'gone'])
+    # 'kept' survived the refresh (copied via copy_other_schemas_from); 'gone'
+    # lives only in the stale bookkeeping, its metadata having been dropped.
+    mycli.completer.dbmetadata['tables']['kept'] = {'kept_table': ['*', 'c1']}
+    tables = {'gone': [('gone_table', 'gid')]}
+    monkeypatch.setattr(schema_prefetcher_module, 'SQLExecute', _fake_executor_factory(tables))
+
+    prefetcher = SchemaPrefetcher(mycli)
+    prefetcher._loaded.update({'kept', 'gone'})  # stale: 'gone' not in completer
+
+    prefetcher.start_configured()
+    if prefetcher._thread is not None:
+        prefetcher._thread.join(timeout=5)
+
+    meta = mycli.completer.dbmetadata['tables']
+    # 'gone' is re-fetched despite being in _loaded, because its metadata was
+    # missing from the completer.
+    assert 'gone' in meta
+    assert set(meta['gone'].keys()) == {'gone_table'}
+    # 'kept' is preserved untouched (skipped because it is already present).
+    assert meta['kept'] == {'kept_table': ['*', 'c1']}
+    # Bookkeeping reconciled: stale 'gone' dropped then re-added after a real
+    # fetch; 'kept' stays because it is in the completer.
+    assert prefetcher._loaded == {'kept', 'gone'}

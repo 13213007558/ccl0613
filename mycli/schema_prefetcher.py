@@ -105,16 +105,28 @@ class SchemaPrefetcher:
         self.stop()
         queue: list[str] | None = None if schemas is None else list(schemas)
         self._cancel = threading.Event()
+        # Hand the worker the specific cancel event it should watch.  ``stop()``
+        # swaps ``self._cancel`` for a fresh event when it returns (its join has
+        # a timeout, so a slow worker may still be alive afterwards); reading
+        # ``self._cancel`` live inside the worker would make that lingering
+        # worker observe the *new* unset event and miss the cancellation.
+        # Capturing the event here keeps cancellation reliable across the swap.
+        cancel = self._cancel
         self._thread = threading.Thread(
             target=self._run,
-            args=(queue,),
+            args=(queue, cancel),
             name='schema_prefetcher',
             daemon=True,
         )
         self._thread.start()
         self._invalidate_app()
 
-    def _run(self, schemas: list[str] | None) -> None:
+    def _run(self, schemas: list[str] | None, cancel: threading.Event | None = None) -> None:
+        # ``cancel`` is the event captured when this worker was spawned.  Fall
+        # back to the live attribute only for direct callers (e.g. tests) that
+        # don't pass one explicitly.
+        if cancel is None:
+            cancel = self._cancel
         executor: SQLExecute | None = None
         try:
             executor = self._make_executor()
@@ -131,15 +143,31 @@ class SchemaPrefetcher:
                     return
             current = self._current_schema()
             existing = set(self.mycli.completer.dbmetadata.get('tables', {}).keys())
+            # Reconcile the loaded-schema bookkeeping with what the completer
+            # actually holds.  ``_loaded`` is intentionally preserved across
+            # completion refreshes and database switches, but a schema's
+            # metadata can vanish from the completer in the meantime (a switch
+            # rebuilds the completer and only copies schemas it still knows
+            # about).  Dropping such stale entries keeps a schema whose metadata
+            # is gone eligible for prefetching again instead of being skipped
+            # forever.
+            self._loaded &= existing
             queue = [s for s in schemas if s and s != current and s not in self._loaded and s not in existing]
             for schema in queue:
-                if self._cancel.is_set():
+                if cancel.is_set():
                     return
                 try:
                     self._prefetch_one(executor, schema)
-                    self._loaded.add(schema)
                 except Exception as e:
                     _logger.error('prefetch failed for schema %r: %r', schema, e)
+                    continue
+                if cancel.is_set():
+                    # A stop()/refresh landed while this schema was loading.
+                    # Leave it out of ``_loaded`` so the next pass re-validates
+                    # it against the live completer metadata instead of trusting
+                    # a load that raced with a reset.
+                    return
+                self._loaded.add(schema)
         finally:
             try:
                 executor.close()

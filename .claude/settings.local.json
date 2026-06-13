@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -m pytest test/pytests/test_schema_prefetcher.py -q)"
+    ]
+  }
+}
