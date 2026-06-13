@@ -21,6 +21,7 @@ import os
 import sys
 import time
 
+import bson
 from pymongo.read_preferences import ReadPreference
 from pymongo.write_concern import WriteConcern
 
@@ -359,6 +360,104 @@ class TestRollbacks(unittest.TestCase):
         )
 
         self.opman.join()
+
+
+class _FakeCollection(object):
+    """Minimal stand-in for a pymongo Collection used during rollback.
+
+    Only supports the ``find({"_id": {"$in": [...]}})`` query that
+    ``OplogThread.rollback`` issues against the source.
+    """
+
+    def __init__(self, docs):
+        self._docs = docs
+
+    def find(self, query, projection=None):
+        ids = query["_id"]["$in"]
+        return [dict(doc) for doc in self._docs if doc["_id"] in ids]
+
+
+class _FakeDatabase(object):
+    def __init__(self, collections):
+        self._collections = collections
+
+    def __getitem__(self, name):
+        return self._collections[name]
+
+
+class _FakeClient(object):
+    def __init__(self, databases):
+        self._databases = databases
+
+    def __getitem__(self, name):
+        return self._databases[name]
+
+
+class _FakeOplog(object):
+    def __init__(self, entry):
+        self._entry = entry
+
+    def find_one(self, *args, **kwargs):
+        return self._entry
+
+
+class TestRollbackNonObjectIdIds(unittest.TestCase):
+    """Regression test for rollbacks of documents whose ``_id`` is not an
+    ObjectId (e.g. strings and integers).
+
+    ``OplogThread.rollback`` used to force every ``_id`` through
+    ``bson.objectid.ObjectId(...)``. That raised ``bson.errors.InvalidId`` for
+    non-hex string ``_id``s and ``TypeError`` for integer ``_id``s, crashing
+    the entire rollback. This reproduces the scenario without a live MongoDB by
+    driving ``rollback()`` directly with a simulator DocManager and a fake
+    source client.
+    """
+
+    @staticmethod
+    def _build_opman(doc_manager, source_docs, cutoff_ts):
+        # Build an OplogThread without __init__, which would connect to a
+        # live MongoDB. Only the attributes rollback() reads are set.
+        opman = OplogThread.__new__(OplogThread)
+        opman.doc_managers = (doc_manager,)
+        opman.mongos_client = None
+        opman.primary_client = _FakeClient(
+            {"test": _FakeDatabase({"mc": _FakeCollection(source_docs)})}
+        )
+        opman.namespace_config = NamespaceConfig(namespace_set=["test.mc"])
+        opman.oplog = _FakeOplog({"ts": cutoff_ts, "op": "i", "ns": "test.mc"})
+        return opman
+
+    def test_rollback_with_string_and_integer_ids(self):
+        namespace = "test.mc"
+        doc_manager = DocManager()
+
+        # Documents currently in the target system: two string _ids and two
+        # integer _ids. The "keep-*" docs still exist in the source after the
+        # rollback; the others were rolled back and must be removed.
+        target_docs = [
+            {"_id": "keep-str", "i": 1},
+            {"_id": 7, "i": 2},
+            {"_id": "gone-str", "i": 3},
+            {"_id": 99, "i": 4},
+        ]
+        for ts, doc in enumerate(target_docs, start=1):
+            doc_manager.upsert(dict(doc), namespace, ts)
+
+        # Documents that still exist in the source MongoDB after the rollback.
+        source_docs = [{"_id": "keep-str", "i": 1}, {"_id": 7, "i": 2}]
+
+        cutoff_ts = bson.Timestamp(100, 1)
+        opman = self._build_opman(doc_manager, source_docs, cutoff_ts)
+
+        # Must not raise: pre-fix this crashed with InvalidId / TypeError.
+        result = opman.rollback()
+
+        self.assertEqual(result, cutoff_ts)
+
+        remaining_ids = set(doc["_id"] for doc in doc_manager._search())
+        # Docs still present in the source are kept; rolled-back docs that no
+        # longer exist in the source are removed from the target system.
+        self.assertEqual(remaining_ids, {"keep-str", 7})
 
 
 if __name__ == "__main__":

@@ -84,6 +84,26 @@ class ReplicationLagLogger(threading.Thread):
             time.sleep(self.interval)
 
 
+def _convert_id_for_rollback(_id):
+    """Return the value to query the source with for a rolled-back document.
+
+    Documents handled during a rollback come from the target system. Some
+    backends (e.g. Elasticsearch, Solr) can only store string ``_id`` values
+    and therefore serialize an ObjectId to its hex string. Such strings are
+    converted back into ObjectIds so the source MongoDB can be queried by
+    ``_id``. Documents whose ``_id`` is a genuine string, integer, or any
+    other non-ObjectId type are returned unchanged rather than being forced
+    into an ObjectId (which previously raised InvalidId/TypeError and crashed
+    the rollback).
+    """
+    if isinstance(_id, bson.objectid.ObjectId):
+        return _id
+    try:
+        return bson.objectid.ObjectId(_id)
+    except (bson.errors.InvalidId, TypeError):
+        return _id
+
+
 class OplogThread(threading.Thread):
     """Thread that tails an oplog.
 
@@ -950,21 +970,25 @@ class OplogThread(threading.Thread):
                     original_namespace = namespace
 
                 database, coll = original_namespace.split(".", 1)
-                obj_id = bson.objectid.ObjectId
-                bson_obj_id_list = [obj_id(doc["_id"]) for doc in doc_list]
+                # _ids may be ObjectIds, strings, integers, etc. Convert the
+                # ObjectIds that some backends store as hex strings back into
+                # ObjectIds, but leave other id types untouched.
+                id_query_list = [
+                    _convert_id_for_rollback(doc["_id"]) for doc in doc_list
+                ]
 
                 # Use connection to whole cluster if in sharded environment.
                 client = self.mongos_client or self.primary_client
                 to_update = util.retry_until_ok(
                     client[database][coll].find,
-                    {"_id": {"$in": bson_obj_id_list}},
+                    {"_id": {"$in": id_query_list}},
                     projection=self.namespace_config.projection(original_namespace),
                 )
                 # Doc list are docs in target system, to_update are
                 # Docs in mongo
                 doc_hash = {}  # Hash by _id
                 for doc in doc_list:
-                    doc_hash[bson.objectid.ObjectId(doc["_id"])] = doc
+                    doc_hash[_convert_id_for_rollback(doc["_id"])] = doc
 
                 to_index = []
 
