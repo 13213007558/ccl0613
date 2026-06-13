@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import shutil
 import subprocess
+from collections import Counter
+from enum import Enum
 from pathlib import Path
 
 from rich.progress import SpinnerColumn, TextColumn
@@ -19,6 +21,17 @@ logger = logging.getLogger(__name__)
 display = DisplayManager()
 
 app = Typer(help="Manage library repositories")
+
+
+class RepoAction(str, Enum):
+    """Action that `repo update` would take for a single library."""
+
+    CLONE = "clone"
+    PULL = "pull"
+    REPLACE = "replace"
+    SKIP = "skip"
+    STATIC = "static"
+    ERROR = "error"
 
 
 def _run_git_command(args: list[str], cwd: Path | None = None) -> tuple[bool, str, str]:
@@ -236,6 +249,44 @@ def _clone_full_repo(name: str, url: str, target_path: Path, branch: str | None)
     return False, f"Clone failed: {error_msg}"
 
 
+def _plan_repo_action(
+    name: str,
+    url: str,
+    target_path: Path,
+    branch: str | None = None,
+    sparse_dir: str | None = None,
+) -> tuple[RepoAction, str]:
+    """Determine, read-only, what `_clone_or_pull_repo` would do for a library.
+
+    Mirrors the decision tree of ``_clone_or_pull_repo`` without performing any git
+    write operations. The only git call made is the read-only ``git remote get-url``
+    via ``_get_repo_remote_url``.
+
+    The "managed checkout diverged from origin" replace case cannot be detected
+    without fetching from the remote, so a matching checkout is reported as ``PULL``
+    with a reason noting that it may still fall back to a re-clone if local history
+    has diverged.
+
+    Returns:
+        Tuple of (action, reason)
+    """
+    if target_path.exists() and (target_path / ".git").exists():
+        remote_url = _get_repo_remote_url(target_path)
+        if not remote_url:
+            return RepoAction.REPLACE, "existing checkout has no readable origin remote"
+
+        if normalize_git_url(remote_url) != normalize_git_url(url):
+            return RepoAction.REPLACE, f"configured remote changed from {remote_url} to {url}"
+
+        return (
+            RepoAction.PULL,
+            "managed checkout matches configured remote; fast-forward pull "
+            "(re-clones if history diverged from origin)",
+        )
+
+    return RepoAction.CLONE, "no managed checkout found"
+
+
 def _process_library_update(lib: dict, libraries_path: Path, progress, verbose: bool) -> tuple[str, str, bool]:
     """Process a single library update and return result."""
     name = lib.get("name")
@@ -288,10 +339,87 @@ def _display_update_summary(results: list[tuple[str, str, bool]]) -> None:
         display.text("Failed to update libraries", style="red")
 
 
+_ACTION_STYLES: dict[RepoAction, str] = {
+    RepoAction.CLONE: "green",
+    RepoAction.PULL: "cyan",
+    RepoAction.REPLACE: "bold yellow",
+    RepoAction.SKIP: "dim",
+    RepoAction.STATIC: "dim",
+    RepoAction.ERROR: "red",
+}
+
+
+def _plan_library_update(lib: dict, libraries_path: Path) -> tuple[str, RepoAction, str]:
+    """Determine, read-only, the action `repo update` would take for one library.
+
+    Mirrors ``_process_library_update`` but performs no git write operations.
+    """
+    name = lib.get("name")
+    lib_type = lib.get("type", "git")
+    enabled = lib.get("enabled", True)
+
+    if not enabled:
+        return (name, RepoAction.SKIP, "library is disabled")
+
+    if lib_type == "static":
+        return (name, RepoAction.STATIC, "static library; no git sync needed")
+
+    url = lib.get("url")
+    if not url:
+        return (name, RepoAction.ERROR, "git library has no url configured")
+
+    branch = lib.get("branch")
+    directory = lib.get("directory", "library")
+    target_path = libraries_path / name
+    action, reason = _plan_repo_action(name, url, target_path, branch, directory)
+    return (name, action, reason)
+
+
+def _display_plan(results: list[tuple[str, RepoAction, str]]) -> None:
+    """Render the dry-run plan: per-library action/reason plus a summary."""
+    settings = display.settings
+    table = Table(
+        title="Library Update Plan (dry run)",
+        show_header=True,
+        header_style=settings.STYLE_TABLE_HEADER,
+    )
+    table.add_column("Library", style="cyan", no_wrap=True)
+    table.add_column("Action")
+    table.add_column("Reason")
+
+    for name, action, reason in results:
+        style = _ACTION_STYLES.get(action, "")
+        action_cell = f"[{style}]{action.value}[/{style}]" if style else action.value
+        table.add_row(name, action_cell, reason)
+
+    display.print_table(table)
+
+    counts = Counter(action for _, action, _ in results)
+    summary = ", ".join(f"{counts[action]} {action.value}" for action in RepoAction if counts.get(action))
+    display.text("")
+    display.text(f"Planned actions: {summary}" if summary else "No libraries to update")
+
+    replace_count = counts.get(RepoAction.REPLACE, 0)
+    if replace_count:
+        display.warning(
+            f"{replace_count} managed checkout(s) would be replaced (re-cloned). Dry run — no changes made."
+        )
+    else:
+        display.text("No managed checkouts would be replaced.", style="green")
+
+    display.text("Dry run complete — no git write operations were performed.", style="dim")
+
+
 @app.command()
 def update(
     library_name: str | None = Argument(None, help="Name of specific library to update (updates all if not specified)"),
     verbose: bool = Option(False, "--verbose", "-v", help="Show detailed output"),
+    plan: bool = Option(
+        False,
+        "--plan",
+        "--dry-run",
+        help="Preview clone/pull/replace/skip actions and reasons without running git",
+    ),
 ) -> None:
     """Update library repositories by cloning or pulling from git.
 
@@ -314,6 +442,12 @@ def update(
             return
 
     libraries_path = config.get_libraries_path()
+
+    if plan:
+        plan_results = [_plan_library_update(lib, libraries_path) for lib in libraries]
+        _display_plan(plan_results)
+        return
+
     results = []
 
     with display.progress(SpinnerColumn(), TextColumn("[progress.description]{task.description}")) as progress:
@@ -509,7 +643,7 @@ def add(
 
         if library_type == "git" and sync and enabled:
             display.text(f"\nSyncing library '{name}'...")
-            update(library_name=name, verbose=True)
+            update(library_name=name, verbose=True, plan=False)
         elif library_type == "static":
             display.info(f"Static library points to: {path}")
     except ConfigError as e:
