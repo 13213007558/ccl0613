@@ -369,6 +369,7 @@ def make_reference_pipe(
                             ref_stream=ref_stream,
                             vlc_mode=args.vlc_mode,
                             gui_mode=args.gui_mode,
+                            progress_handler=progress_handler,
                         ),
                     ),
                 ]
@@ -692,9 +693,11 @@ def run(
     ``progress_handler``, if given, is called repeatedly during reference speech
     extraction with a :class:`~ffsubsync.speech_transformers.ProgressInfo`
     describing how much of the reference audio has been processed. This lets a
-    host application (e.g. a web UI) display sync progress. The handler is only
-    invoked for the video-reference path; exceptions it raises are logged and
-    swallowed so a buggy handler cannot abort syncing.
+    host application (e.g. a web UI) display sync progress. It is invoked for
+    both the plain video-reference path and ``--multi-segment-sync``; in the
+    latter the per-segment progress of the parallel workers is aggregated into a
+    single, monotonically increasing overall value. Exceptions it raises are
+    logged and swallowed so a buggy handler cannot abort syncing.
     """
     sync_was_successful = False
     result = {

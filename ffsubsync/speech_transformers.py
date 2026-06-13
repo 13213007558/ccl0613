@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from datetime import timedelta
 from typing import cast, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
 
@@ -41,6 +42,10 @@ class ProgressInfo(NamedTuple):
     ``processed_seconds`` is the amount of reference audio decoded so far and
     ``total_seconds`` is the reference's total duration (``None`` when ffprobe
     could not determine it). Use :attr:`fraction` for a 0.0-1.0 ratio.
+
+    For multi-segment sync these describe progress through the sampled segments
+    (the sampling budget, ``segment_count * segment_duration``) rather than the
+    whole reference, so the fraction still spans 0.0-1.0 as sampling completes.
     """
 
     processed_seconds: float
@@ -654,6 +659,7 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
         ref_stream: Optional[str] = None,
         vlc_mode: bool = False,
         gui_mode: bool = False,
+        progress_handler: Optional[Callable[["ProgressInfo"], None]] = None,
     ) -> None:
         super(MultiSegmentVideoSpeechTransformer, self).__init__()
         # sampling is audio-only, so drop any "subs_then_" prefix (embedded-subtitle
@@ -670,6 +676,9 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
         self.ref_stream: Optional[str] = ref_stream
         self.vlc_mode: bool = vlc_mode
         self.gui_mode: bool = gui_mode
+        self.progress_handler: Optional[
+            Callable[["ProgressInfo"], None]
+        ] = progress_handler
         self.video_speech_results_: Optional[np.ndarray] = None
 
     def _segment_starts(self, total_duration: float) -> List[int]:
@@ -706,9 +715,66 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
             vlc_mode=self.vlc_mode,
             gui_mode=self.gui_mode,
             max_duration_seconds=self.segment_duration,
+            # forward this segment's own decode progress so the aggregate can move
+            # smoothly between segment completions (only wired when a host handler
+            # is present, to avoid the per-buffer overhead otherwise)
+            progress_handler=(
+                self._make_segment_progress_handler(start)
+                if self.progress_handler is not None
+                else None
+            ),
         )
         segment.fit(fname)
         return start, segment.transform()
+
+    def _make_segment_progress_handler(
+        self, start: int
+    ) -> Callable[["ProgressInfo"], None]:
+        """A per-segment handler that folds one segment's progress into the total."""
+
+        def _handler(info: "ProgressInfo") -> None:
+            fraction = info.fraction
+            if fraction is None:
+                return
+            self._record_segment_progress(start, fraction)
+
+        return _handler
+
+    def _record_segment_progress(self, start: int, fraction: float) -> None:
+        """Record one segment's completion fraction and emit overall progress.
+
+        Each sampled segment is weighted equally, so the overall fraction is the
+        mean of the per-segment fractions. Per-segment values only ever ratchet
+        upward and the whole read-update-emit runs under a lock, so the host sees
+        a single, strictly non-decreasing stream of progress even though segments
+        are decoded on several worker threads at once. A handler that raises is
+        logged and ignored -- a buggy callback must not abort sampling.
+        """
+        if self.progress_handler is None:
+            return
+        with self._progress_lock:
+            previous = self._segment_progress.get(start, 0.0)
+            capped = min(1.0, max(0.0, fraction))
+            if capped <= previous:
+                return
+            self._segment_progress[start] = capped
+            total_fraction = sum(self._segment_progress.values()) / len(
+                self._segment_progress
+            )
+            processed = max(
+                self._last_emitted_processed,
+                total_fraction * self._progress_total_seconds,
+            )
+            self._last_emitted_processed = processed
+            try:
+                self.progress_handler(
+                    ProgressInfo(
+                        processed_seconds=processed,
+                        total_seconds=self._progress_total_seconds,
+                    )
+                )
+            except Exception as e:
+                logger.warning("progress_handler raised: %s", e)
 
     def fit(self, fname: str, *_) -> "MultiSegmentVideoSpeechTransformer":
         try:
@@ -732,6 +798,12 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
             self.segment_duration,
             [int(s) for s in starts],
         )
+        # progress accounting: weight every segment equally and report against the
+        # sampling budget, so the fraction reaches ~1.0 once all segments are done
+        self._progress_lock = threading.Lock()
+        self._segment_progress: Dict[int, float] = {start: 0.0 for start in starts}
+        self._progress_total_seconds = float(len(starts) * self.segment_duration)
+        self._last_emitted_processed = 0.0
         sparse = np.zeros(int(total_duration * self.sample_rate) + 2, dtype=float)
         workers = max(1, min(self.parallel_workers, len(starts)))
         with ThreadPoolExecutor(max_workers=workers) as executor:
@@ -747,11 +819,17 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
                     # a single flaky segment shouldn't sink the whole sync; the
                     # remaining segments still localize the offset
                     logger.warning("failed to extract segment at %ds: %s", start, e)
+                    # still advance overall progress so a failed segment cannot
+                    # stall the host's bar below 100%
+                    self._record_segment_progress(start, 1.0)
                     continue
                 begin = int(start * self.sample_rate)
                 end = min(begin + len(seg_speech), len(sparse))
                 if end > begin:
                     sparse[begin:end] = seg_speech[: end - begin]
+                # mark this segment fully done; covers any tail the inner handler
+                # did not report and keeps the aggregate strictly monotonic
+                self._record_segment_progress(start, 1.0)
         if not np.any(sparse > 0):
             raise ValueError(
                 "Unable to detect speech in any sampled segment. "

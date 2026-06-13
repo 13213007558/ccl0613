@@ -6,7 +6,10 @@ import ffsubsync.speech_transformers as st
 from ffsubsync.aligners import FFTAligner
 from ffsubsync.constants import FRAMERATE_RATIOS, SAMPLE_RATE
 from ffsubsync.ffsubsync import make_parser, make_reference_pipe
-from ffsubsync.speech_transformers import MultiSegmentVideoSpeechTransformer
+from ffsubsync.speech_transformers import (
+    MultiSegmentVideoSpeechTransformer,
+    ProgressInfo,
+)
 
 SR = SAMPLE_RATE
 
@@ -198,3 +201,120 @@ def test_make_reference_pipe_uses_plain_transformer_without_flag():
     args = make_parser().parse_args(["movie.mkv", "--vad", "webrtc"])
     transformer = make_reference_pipe(args).named_steps["speech_extract"]
     assert not isinstance(transformer, MultiSegmentVideoSpeechTransformer)
+
+
+def test_make_reference_pipe_threads_progress_handler_multi_segment():
+    args = make_parser().parse_args(
+        ["movie.mkv", "--vad", "webrtc", "--multi-segment-sync"]
+    )
+
+    def handler(_info):
+        pass
+
+    pipe = make_reference_pipe(args, progress_handler=handler)
+    transformer = pipe.named_steps["speech_extract"]
+    assert isinstance(transformer, MultiSegmentVideoSpeechTransformer)
+    assert transformer.progress_handler is handler
+
+
+def test_make_reference_pipe_multi_segment_default_progress_handler_is_none():
+    args = make_parser().parse_args(
+        ["movie.mkv", "--vad", "webrtc", "--multi-segment-sync"]
+    )
+    transformer = make_reference_pipe(args).named_steps["speech_extract"]
+    assert transformer.progress_handler is None
+
+
+# ---- aggregated, monotonic progress across parallel segments -------------
+
+
+def test_multi_segment_progress_is_monotonic_and_reaches_full(monkeypatch):
+    _stub_probe(monkeypatch, 120.0)
+    seen = []
+    t = _transformer(segment_count=3, segment_duration=10, progress_handler=seen.append)
+
+    def fake(fname, start):
+        # drive this segment's own progress from its worker thread, as the real
+        # inner VideoSpeechTransformer would, before the segment is finalized
+        handler = t._make_segment_progress_handler(start)
+        handler(ProgressInfo(processed_seconds=3.0, total_seconds=10.0))
+        handler(ProgressInfo(processed_seconds=7.0, total_seconds=10.0))
+        return start, np.ones(10 * SR)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", fake)
+    t.fit("ref.mkv")
+
+    assert seen, "expected the host handler to be called"
+    processed = [p.processed_seconds for p in seen]
+    assert processed == sorted(processed)  # never goes backwards
+    # the overall total is the sampling budget (3 segments * 10s), not the whole
+    # reference, so the fraction can actually reach 1.0 when sampling finishes
+    assert all(p.total_seconds == 30.0 for p in seen)
+    assert seen[-1].processed_seconds == pytest.approx(30.0)
+    assert seen[-1].fraction == pytest.approx(1.0)
+
+
+def test_multi_segment_progress_ignores_backward_inner_reports(monkeypatch):
+    _stub_probe(monkeypatch, 120.0)
+    seen = []
+    # a single segment so the aggregate equals that one segment's fraction
+    t = _transformer(segment_count=1, segment_duration=10, progress_handler=seen.append)
+
+    def fake(fname, start):
+        handler = t._make_segment_progress_handler(start)
+        handler(ProgressInfo(processed_seconds=6.0, total_seconds=10.0))  # 0.6
+        handler(ProgressInfo(processed_seconds=4.0, total_seconds=10.0))  # regress
+        return start, np.ones(10 * SR)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", fake)
+    t.fit("ref.mkv")
+
+    fractions = [p.fraction for p in seen]
+    assert fractions == sorted(fractions)
+    # the 0.4 report must not have produced anything below the prior 0.6
+    assert min(fractions) >= pytest.approx(0.6)
+    assert max(fractions) == pytest.approx(1.0)  # finalized to full on completion
+
+
+def test_multi_segment_progress_advances_despite_segment_failure(monkeypatch):
+    _stub_probe(monkeypatch, 120.0)
+    seen = []
+    t = _transformer(segment_count=3, segment_duration=10, progress_handler=seen.append)
+    failing = t._segment_starts(120.0)[0]
+
+    def flaky(fname, start):
+        if start == failing:
+            raise RuntimeError("ffmpeg blew up")
+        t._make_segment_progress_handler(start)(
+            ProgressInfo(processed_seconds=10.0, total_seconds=10.0)
+        )
+        return start, np.ones(10 * SR)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", flaky)
+    t.fit("ref.mkv")  # tolerated, must not raise
+
+    assert seen
+    processed = [p.processed_seconds for p in seen]
+    assert processed == sorted(processed)
+    # a failed segment is still accounted for, so the bar still reaches 100%
+    assert seen[-1].fraction == pytest.approx(1.0)
+
+
+def test_multi_segment_progress_handler_exception_does_not_break_fit(monkeypatch):
+    _stub_probe(monkeypatch, 120.0)
+
+    def boom(_info):
+        raise RuntimeError("boom")
+
+    t = _transformer(segment_count=2, segment_duration=10, progress_handler=boom)
+
+    def fake(fname, start):
+        # this fires the throwing host handler; the exception must be swallowed
+        t._make_segment_progress_handler(start)(
+            ProgressInfo(processed_seconds=5.0, total_seconds=10.0)
+        )
+        return start, np.ones(10 * SR)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", fake)
+    t.fit("ref.mkv")  # completes despite the handler raising on every call
+    assert np.any(t.transform() > 0)
