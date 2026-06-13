@@ -101,6 +101,19 @@ vault_tests(){
 
     run_usage ./check_vault_health.py --sealed --unsealed
 
+    # Replication mode tests — only for Vault 0.8+ which exposes these fields
+    if [ "$version" = ".*" ] || printf '%s\n' "$version" "0.8" | sort -V | head -n1 | grep -q '^0\.8$'; then
+        run ./check_vault_health.py --expected-dr-mode disabled
+
+        run_fail 2 ./check_vault_health.py --expected-dr-mode primary
+
+        run ./check_vault_health.py --expected-performance-mode disabled
+
+        run_fail 2 ./check_vault_health.py --expected-performance-mode primary
+
+        run_usage ./check_vault_health.py --expected-dr-mode invalid
+    fi
+
     run_conn_refused ./check_vault_health.py
 
     run_fail 2 ./check_vault_high_availability.py
