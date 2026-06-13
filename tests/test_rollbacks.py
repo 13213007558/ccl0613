@@ -310,6 +310,94 @@ class TestRollbacks(unittest.TestCase):
 
         self.opman.join()
 
+    def test_rollback_non_objectid_ids(self):
+        """Test rollback when documents use string and integer _id values.
+
+        Regression test: OplogThread.rollback() used to wrap every _id in
+        bson.objectid.ObjectId(), which raises InvalidId for string / int
+        primary keys.
+        """
+
+        self.opman.start()
+
+        # Insert documents with non-ObjectId _id values
+        self.main_conn["test"]["mc"].insert_one({"_id": "string_id_1", "i": 0})
+        self.main_conn["test"]["mc"].insert_one({"_id": 42, "i": 1})
+        self.assertEqual(self.primary_conn["test"]["mc"].count(), 2)
+
+        # Wait for replication to secondary
+        secondary = self.secondary_conn
+        assert_soon(
+            lambda: secondary["test"]["mc"].count() == 2,
+            "initial writes didn't replicate to secondary",
+        )
+
+        # Wait for replication to doc manager
+        doc_manager = self.opman.doc_managers[0]
+        assert_soon(
+            lambda: len(doc_manager._search()) == 2,
+            "initial writes didn't replicate to doc manager",
+        )
+
+        # Kill the primary
+        self.repl_set.primary.stop(destroy=False)
+
+        # Wait for the secondary to be promoted
+        assert_soon(lambda: secondary["admin"].command("isMaster")["ismaster"])
+
+        # Insert a document on the new primary — this will be rolled back
+        retry_until_ok(
+            self.main_conn["test"]["mc"].insert_one,
+            {"_id": "string_id_2", "i": 2},
+        )
+        self.assertEqual(secondary["test"]["mc"].count(), 3)
+
+        # Wait for it to replicate to doc manager
+        assert_soon(
+            lambda: len(doc_manager._search()) == 3,
+            "third write didn't replicate to doc manager",
+        )
+
+        # Kill the new primary to force a rollback when the old primary
+        # comes back
+        self.repl_set.secondary.stop(destroy=False)
+
+        # Start both servers back up
+        self.repl_set.primary.start()
+        primary_admin = self.primary_conn["admin"]
+        assert_soon(
+            lambda: primary_admin.command("isMaster")["ismaster"],
+            "restarted primary never resumed primary status",
+        )
+        self.repl_set.secondary.start()
+        assert_soon(
+            lambda: retry_until_ok(secondary.admin.command, "replSetGetStatus")[
+                "myState"
+            ]
+            == 2,
+            "restarted secondary never resumed secondary status",
+        )
+        assert_soon(
+            lambda: retry_until_ok(self.main_conn.test.mc.find().count) > 0,
+            "documents not found after primary/secondary restarted",
+        )
+
+        # Only the original two documents should remain in MongoDB
+        self.assertEqual(self.main_conn["test"]["mc"].count(), 2)
+        ids = {doc["_id"] for doc in self.main_conn["test"]["mc"].find()}
+        self.assertEqual(ids, {"string_id_1", 42})
+
+        # Doc manager should also have only the original two documents
+        assert_soon(
+            lambda: len(doc_manager._search()) == 2,
+            "documents never rolled back in doc manager",
+        )
+        dm_ids = {doc["_id"] for doc in doc_manager._search()}
+        self.assertEqual(dm_ids, {"string_id_1", 42})
+
+        # cleanup
+        self.opman.join()
+
     def test_stressed_rollback(self):
         """Stress test for a rollback with many documents."""
         self.opman.start()

@@ -15,7 +15,6 @@
 """Tails the oplog of a shard and returns entries
 """
 
-import bson
 import logging
 
 try:
@@ -950,21 +949,20 @@ class OplogThread(threading.Thread):
                     original_namespace = namespace
 
                 database, coll = original_namespace.split(".", 1)
-                obj_id = bson.objectid.ObjectId
-                bson_obj_id_list = [obj_id(doc["_id"]) for doc in doc_list]
+                id_list = [doc["_id"] for doc in doc_list]
 
                 # Use connection to whole cluster if in sharded environment.
                 client = self.mongos_client or self.primary_client
                 to_update = util.retry_until_ok(
                     client[database][coll].find,
-                    {"_id": {"$in": bson_obj_id_list}},
+                    {"_id": {"$in": id_list}},
                     projection=self.namespace_config.projection(original_namespace),
                 )
                 # Doc list are docs in target system, to_update are
                 # Docs in mongo
                 doc_hash = {}  # Hash by _id
                 for doc in doc_list:
-                    doc_hash[bson.objectid.ObjectId(doc["_id"])] = doc
+                    doc_hash[doc["_id"]] = doc
 
                 to_index = []
 
