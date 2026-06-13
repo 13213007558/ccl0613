@@ -230,18 +230,22 @@ class Pipeline(Node):
 
         return self
 
-    def remove(self, node: Node) -> None:
+    def remove(self, node: Node, bridge_dependencies: bool = True) -> None:
         """
         Removes a `node` from the pipeline and its dependencies.
-        All `upstreams` of `node` will be connected to all `downstreams` of `node`.
 
         Args:
             node: The node to remove
+            bridge_dependencies: When true, all `upstreams` of `node` are connected to all `downstreams`
+                of `node` so that the transitive ordering is preserved. Set to false when another node
+                already takes the exact position of `node` (e.g. during `replace`), otherwise spurious
+                upstream -> downstream shortcut edges that bypass the replacement node are created.
         """
 
-        for upstream in node.upstreams:
-            for downstream in node.downstreams:
-                self.add_dependency(upstream, downstream)
+        if bridge_dependencies:
+            for upstream in node.upstreams:
+                for downstream in node.downstreams:
+                    self.add_dependency(upstream, downstream)
 
         for upstream in copy.copy(node.upstreams):
             self.remove_dependency(upstream, node)
@@ -260,18 +264,31 @@ class Pipeline(Node):
     def replace(self, node: Node, new_node) -> Node:
         """
         Replaces `node` with `new_node` while keeping dependencies intact
+
+        `new_node` takes the exact position of `node`: it inherits all of `node`'s upstreams and
+        downstreams and nothing else. In particular no shortcut edges between `node`'s upstreams and
+        downstreams are created (which would bypass `new_node`).
+
         Args:
             node: The node to replace
             new_node: The new node
         """
-        for upstream in copy.copy(node.upstreams):
+        upstreams = copy.copy(node.upstreams)
+        downstreams = copy.copy(node.downstreams)
+
+        # remove the old node without bridging its upstreams to its downstreams (`new_node` takes its
+        # place). This also frees up the id in case `new_node` reuses it (e.g. ParallelTask sub pipelines).
+        self.remove(node, bridge_dependencies=False)
+        self.add(new_node)
+
+        # re-attach the inherited dependencies. Adding the real downstreams via `add_dependency` also
+        # drops any `new_node -> final_node` edge that `add` may have created above, so the final node
+        # is not short-circuited when `node` sat in the middle of the pipeline.
+        for upstream in upstreams:
             self.add_dependency(upstream, new_node)
 
-        for downstream in copy.copy(node.downstreams):
+        for downstream in downstreams:
             self.add_dependency(new_node, downstream)
-
-        self.remove(node)
-        self.add(new_node)
 
     def add_dependency(self, upstream: Union[Node, str], downstream: Union[Node, str]):
         if isinstance(upstream, str):
