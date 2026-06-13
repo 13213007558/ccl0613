@@ -3,6 +3,7 @@
 from .dependency_matrix import DependencyMatrixBuilder, MatrixOptions, ValidationCase
 from .kind_validators import (
     AnsibleValidator,
+    BashSyntaxValidator,
     HelmValidator,
     KubernetesValidator,
     PackerValidator,
@@ -18,6 +19,7 @@ from .validation_runner import (
 
 __all__ = [
     "AnsibleValidator",
+    "BashSyntaxValidator",
     "DependencyMatrixBuilder",
     "HelmValidator",
     "KindValidationFailure",

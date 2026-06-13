@@ -260,3 +260,68 @@ class AnsibleValidator(RenderedFilesValidator):
     @staticmethod
     def _is_dependency_resolution_failure(message: str) -> bool:
         return ("the role" in message and "was not found" in message) or "couldn't resolve module/action" in message
+
+
+class BashSyntaxValidator(RenderedFilesValidator):
+    """Check Bash script syntax without executing the scripts.
+
+    Runs ``bash -n`` against rendered ``.sh`` files and files whose shebang
+    invokes bash. ``bash -n`` parses each script and reports syntax errors but
+    never runs any command, so it is safe to apply to untrusted rendered output.
+    """
+
+    validator_name = "bash -n"
+    unavailable_message = "Required command is unavailable: bash"
+
+    def is_available(self) -> bool:
+        if self._available is None:
+            self._available = self.command_available("bash")
+        return self._available
+
+    def validate_directory(self, workdir: Path) -> KindValidationResult:
+        result = KindValidationResult(validator=self.validator_name)
+        scripts = self._find_shell_scripts(workdir)
+        if not scripts:
+            result.skipped = True
+            result.warnings.append("No Bash scripts found")
+            return result
+
+        for script in scripts:
+            relative = str(script.relative_to(workdir))
+            process = self.run_command(["bash", "-n", relative], workdir)
+            failure = self.failure_from_process(process, relative)
+            if failure is not None:
+                result.failures.append(failure)
+        return result
+
+    @staticmethod
+    def _find_shell_scripts(workdir: Path) -> list[Path]:
+        scripts: list[Path] = []
+        for path in sorted(workdir.rglob("*")):
+            if not path.is_file():
+                continue
+            if path.suffix == ".sh" or BashSyntaxValidator._has_bash_shebang(path):
+                scripts.append(path)
+        return scripts
+
+    @staticmethod
+    def _has_bash_shebang(path: Path) -> bool:
+        try:
+            with path.open("r", encoding="utf-8", errors="ignore") as handle:
+                first_line = handle.readline()
+        except OSError:
+            return False
+
+        if not first_line.startswith("#!"):
+            return False
+
+        tokens = first_line[2:].split()
+        if not tokens:
+            return False
+
+        interpreter = Path(tokens[0]).name
+        if interpreter == "bash":
+            return True
+        if interpreter == "env":
+            return any(Path(token).name == "bash" for token in tokens[1:])
+        return False
