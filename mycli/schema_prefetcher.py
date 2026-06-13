@@ -55,14 +55,18 @@ class SchemaPrefetcher:
         self.mycli = mycli
         self._thread: threading.Thread | None = None
         self._cancel = threading.Event()
-        self._loaded: set[str] = set()
 
     def is_prefetching(self) -> bool:
         return bool(self._thread and self._thread.is_alive())
 
     def clear_loaded(self) -> None:
-        """Forget which schemas have been prefetched (used on reset)."""
-        self._loaded.clear()
+        """No-op.
+
+        Loaded-state tracking was removed: the completer's own
+        ``dbmetadata`` is now the single source of truth for which
+        schemas have been fetched.  This method is kept for
+        backward-compatibility with callers that invoked it before.
+        """
 
     def stop(self, timeout: float = 2.0) -> None:
         """Signal the background thread to stop and wait briefly for it."""
@@ -104,7 +108,6 @@ class SchemaPrefetcher:
         """
         self.stop()
         queue: list[str] | None = None if schemas is None else list(schemas)
-        self._cancel = threading.Event()
         self._thread = threading.Thread(
             target=self._run,
             args=(queue,),
@@ -130,14 +133,19 @@ class SchemaPrefetcher:
                     _logger.error('failed to list databases for prefetch: %r', e)
                     return
             current = self._current_schema()
-            existing = set(self.mycli.completer.dbmetadata.get('tables', {}).keys())
-            queue = [s for s in schemas if s and s != current and s not in self._loaded and s not in existing]
-            for schema in queue:
+            for schema in schemas:
                 if self._cancel.is_set():
                     return
+                if not schema or schema == current:
+                    continue
+                # Re-check on every iteration: the completer may have been
+                # replaced by a concurrent refresh, and we must not rely on
+                # a snapshot taken at the start of the run.
+                existing = set(self.mycli.completer.dbmetadata.get('tables', {}).keys())
+                if schema in existing:
+                    continue
                 try:
                     self._prefetch_one(executor, schema)
-                    self._loaded.add(schema)
                 except Exception as e:
                     _logger.error('prefetch failed for schema %r: %r', schema, e)
         finally:

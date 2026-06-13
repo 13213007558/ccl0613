@@ -221,7 +221,7 @@ def test_is_prefetching_and_clear_loaded() -> None:
 
     assert prefetcher.is_prefetching() is False
 
-    prefetcher._loaded.update({'alpha', 'beta'})
+    # clear_loaded is a no-op kept for backward compatibility.
     prefetcher.clear_loaded()
 
     class FakeThread:
@@ -230,7 +230,6 @@ def test_is_prefetching_and_clear_loaded() -> None:
 
     prefetcher._thread = FakeThread()
     assert prefetcher.is_prefetching() is True
-    assert prefetcher._loaded == set()
 
 
 def test_stop_joins_alive_thread_and_resets_state() -> None:
@@ -305,7 +304,6 @@ def test_run_returns_when_cancelled_before_prefetch(monkeypatch) -> None:
     prefetcher._run(['schema1'])
 
     prefetch.assert_not_called()
-    assert prefetcher._loaded == set()
     executor.close.assert_called_once_with()
     invalidate.assert_called_once_with()
 
@@ -330,7 +328,6 @@ def test_run_logs_prefetch_error_and_continues(monkeypatch) -> None:
     prefetcher._run(['bad', 'good'])
 
     assert calls == ['bad', 'good']
-    assert prefetcher._loaded == {'good'}
     executor.close.assert_called_once_with()
     invalidate.assert_called_once_with()
 
@@ -374,3 +371,232 @@ def test_invalidate_app_calls_prompt_session_app() -> None:
     prefetcher._invalidate_app()
 
     mycli.prompt_session.app.invalidate.assert_called_once_with()
+
+
+# ---------------------------------------------------------------------------
+# Regression tests for cancel / loaded-state bug
+# ---------------------------------------------------------------------------
+
+
+def test_rapid_stop_restart_skips_completed_refetches_interrupted(monkeypatch):
+    """After a quick stop+restart, schemas whose data already lives in the
+    completer are skipped, but any schema that was *interrupted* mid-load
+    on the previous run is re-fetched (not permanently forgotten).
+    """
+    mycli = make_mycli(prefetch_mode='listed', prefetch_list=['a', 'b'])
+
+    # --- First run: 'a' completes, 'b' never starts (we cancel). --------
+    tables1 = {'a': [('t1', 'c1')], 'b': [('t2', 'c2')]}
+    monkeypatch.setattr(
+        schema_prefetcher_module, 'SQLExecute', _fake_executor_factory(tables1),
+    )
+
+    prefetcher = SchemaPrefetcher(mycli)
+    prefetcher._start(['a', 'b'])
+    if prefetcher._thread is not None:
+        prefetcher._thread.join(timeout=5)
+    # 'a' was fetched; its data is now in the completer.
+    assert 'a' in mycli.completer.dbmetadata['tables']
+
+    # Simulate a fast stop before 'b' could be processed (it may or may
+    # not have been fetched depending on thread scheduling — force-remove
+    # 'b' to guarantee the interrupted state).
+    prefetcher.stop()
+    mycli.completer.dbmetadata['tables'].pop('b', None)
+
+    # --- Second run ------------------------------------------------------
+    calls: list[str] = []
+
+    def make2(*_args, **_kwargs):
+        executor = MagicMock()
+        executor.databases.return_value = []
+
+        def _track(schema=None):
+            calls.append(schema)
+            return iter(tables1.get(schema, []))
+
+        executor.table_columns.side_effect = _track
+        executor.foreign_keys.side_effect = lambda schema=None: iter([])
+        executor.enum_values.side_effect = lambda schema=None: iter([])
+        executor.functions.side_effect = lambda schema=None: iter([])
+        executor.procedures.side_effect = lambda schema=None: iter([])
+        executor.close = MagicMock()
+        return executor
+
+    monkeypatch.setattr(schema_prefetcher_module, 'SQLExecute', make2)
+
+    prefetcher._start(['a', 'b'])
+    if prefetcher._thread is not None:
+        prefetcher._thread.join(timeout=5)
+
+    # 'a' is already in the completer → must NOT be re-fetched.
+    # 'b' was interrupted → MUST be fetched now.
+    assert 'a' not in calls
+    assert 'b' in calls
+    assert 'b' in mycli.completer.dbmetadata['tables']
+
+
+def test_metadata_preserved_after_completer_replacement(monkeypatch):
+    """Simulates a completion refresh that replaces the completer object.
+    Metadata carried over by ``copy_other_schemas_from`` must prevent a
+    redundant re-fetch, while schemas that were never loaded must still
+    be fetched.
+    """
+    mycli = make_mycli(prefetch_mode='listed', prefetch_list=['old_schema', 'new_schema'])
+
+    # Pretend 'old_schema' was prefetched in a previous session and its
+    # data survived a completer replacement via copy_other_schemas_from.
+    mycli.completer.dbmetadata['tables']['old_schema'] = {'preserved_tbl': ['*', 'col1']}
+
+    calls: list[str] = []
+
+    def make(*_args, **_kwargs):
+        executor = MagicMock()
+        executor.databases.return_value = []
+
+        def _track(schema=None):
+            calls.append(schema)
+            return iter([])
+
+        executor.table_columns.side_effect = _track
+        executor.foreign_keys.side_effect = lambda schema=None: iter([])
+        executor.enum_values.side_effect = lambda schema=None: iter([])
+        executor.functions.side_effect = lambda schema=None: iter([])
+        executor.procedures.side_effect = lambda schema=None: iter([])
+        executor.close = MagicMock()
+        return executor
+
+    monkeypatch.setattr(schema_prefetcher_module, 'SQLExecute', make)
+
+    prefetcher = SchemaPrefetcher(mycli)
+    prefetcher.start_configured()
+    if prefetcher._thread is not None:
+        prefetcher._thread.join(timeout=5)
+
+    # 'old_schema' has preserved metadata → must NOT be re-fetched.
+    assert 'old_schema' not in calls
+    # 'new_schema' was never loaded → MUST be fetched.
+    assert 'new_schema' in calls
+    # Preserved data is untouched.
+    assert mycli.completer.dbmetadata['tables']['old_schema'] == {'preserved_tbl': ['*', 'col1']}
+
+
+def test_interrupted_schema_refetched_after_stop(monkeypatch):
+    """When _run is cancelled after one schema completes but before a
+    second starts, the first schema's data ends up in the completer and
+    the second does not.  On the next run (without cancel), only the
+    missing schema is fetched — the completed one is correctly skipped
+    based on the completer's actual state.
+    """
+    mycli = make_mycli()
+    prefetcher = SchemaPrefetcher(mycli)
+
+    processed: list[str] = []
+
+    def fake_prefetch(_executor, schema: str) -> None:
+        processed.append(schema)
+        if schema == 'done':
+            mycli.completer.dbmetadata['tables']['done'] = {'t': ['*']}
+            # After 'done' completes, simulate a cancel that will fire
+            # before the next schema is processed.
+            prefetcher._cancel.set()
+
+    executor = MagicMock()
+    executor.close = MagicMock()
+    invalidate = MagicMock()
+    monkeypatch.setattr(prefetcher, '_make_executor', lambda: executor)
+    monkeypatch.setattr(prefetcher, '_prefetch_one', fake_prefetch)
+    monkeypatch.setattr(prefetcher, '_invalidate_app', invalidate)
+
+    prefetcher._run(['done', 'interrupted'])
+
+    # Only 'done' was processed; cancel fired before 'interrupted'.
+    assert processed == ['done']
+    assert 'done' in mycli.completer.dbmetadata['tables']
+
+    # Now run again WITHOUT cancel — 'interrupted' must be attempted.
+    prefetcher._cancel.clear()
+    processed2: list[str] = []
+
+    def fake_prefetch2(_executor, schema: str) -> None:
+        processed2.append(schema)
+
+    executor2 = MagicMock()
+    executor2.close = MagicMock()
+    monkeypatch.setattr(prefetcher, '_make_executor', lambda: executor2)
+    monkeypatch.setattr(prefetcher, '_prefetch_one', fake_prefetch2)
+
+    prefetcher._run(['done', 'interrupted'])
+
+    # 'done' is in the completer → skipped.  'interrupted' is not → fetched.
+    assert processed2 == ['interrupted']
+
+
+def test_stop_then_start_with_partial_batch_completion(monkeypatch):
+    """A prefetch batch where only some schemas finish before stop() must
+    not prevent the remaining schemas from being fetched on the next start.
+
+    This is the exact scenario from the bug report: a fast refresh or
+    database switch kills the prefetch thread, and the leftover schemas
+    were being silently dropped.
+    """
+    mycli = make_mycli(
+        prefetch_mode='listed',
+        prefetch_list=['alpha', 'beta', 'gamma'],
+    )
+
+    # First run: only 'alpha' completes (we cancel after).
+    tables = {
+        'alpha': [('a_tbl', 'id')],
+        'beta': [('b_tbl', 'id')],
+        'gamma': [('g_tbl', 'id')],
+    }
+    monkeypatch.setattr(
+        schema_prefetcher_module, 'SQLExecute', _fake_executor_factory(tables),
+    )
+
+    prefetcher = SchemaPrefetcher(mycli)
+    prefetcher._start(['alpha', 'beta', 'gamma'])
+    if prefetcher._thread is not None:
+        prefetcher._thread.join(timeout=5)
+    prefetcher.stop()
+
+    # Force the state to "only alpha completed": remove beta/gamma if they
+    # happened to complete (depends on thread scheduling).
+    mycli.completer.dbmetadata['tables'].pop('beta', None)
+    mycli.completer.dbmetadata['tables'].pop('gamma', None)
+    assert 'alpha' in mycli.completer.dbmetadata['tables']
+
+    # Second run: all three schemas requested again.
+    calls: list[str] = []
+
+    def make2(*_args, **_kwargs):
+        executor = MagicMock()
+        executor.databases.return_value = []
+
+        def _track(schema=None):
+            calls.append(schema)
+            return iter(tables.get(schema, []))
+
+        executor.table_columns.side_effect = _track
+        executor.foreign_keys.side_effect = lambda schema=None: iter([])
+        executor.enum_values.side_effect = lambda schema=None: iter([])
+        executor.functions.side_effect = lambda schema=None: iter([])
+        executor.procedures.side_effect = lambda schema=None: iter([])
+        executor.close = MagicMock()
+        return executor
+
+    monkeypatch.setattr(schema_prefetcher_module, 'SQLExecute', make2)
+
+    prefetcher._start(['alpha', 'beta', 'gamma'])
+    if prefetcher._thread is not None:
+        prefetcher._thread.join(timeout=5)
+
+    # alpha: already in completer → skipped.
+    # beta, gamma: not in completer → fetched.
+    assert 'alpha' not in calls
+    assert 'beta' in calls
+    assert 'gamma' in calls
+    assert 'beta' in mycli.completer.dbmetadata['tables']
+    assert 'gamma' in mycli.completer.dbmetadata['tables']
+
