@@ -44,33 +44,58 @@ def create_preview(
         f"with the analysis step of {config.preview_analysis_step / config.internal_sample_rate} seconds"
     )
 
-    target_pieces = strided_app_2d(
-        target, config.preview_size, config.preview_analysis_step
-    )
-    result_pieces = strided_app_2d(
-        result, config.preview_size, config.preview_analysis_step
-    )
+    if config.preview_start is not None:
+        # User-specified start time: extract the exact segment directly
+        preview_size_samples = int(config.preview_size)
+        start_sample = int(config.preview_start)
+        end_sample = start_sample + preview_size_samples
 
-    result_loudest_piece_idx = np.argmax(batch_rms_2d(result_pieces))
+        if end_sample > size(result):
+            raise ValueError(
+                f"preview_start ({config.preview_start / config.internal_sample_rate:.2f}s) "
+                f"plus preview_size ({config.preview_size / config.internal_sample_rate:.2f}s) "
+                f"exceeds audio length ({size(result) / config.internal_sample_rate:.2f}s)"
+            )
 
-    target_piece = target_pieces[result_loudest_piece_idx].copy()
-    result_piece = result_pieces[result_loudest_piece_idx].copy()
+        target_piece = target[start_sample:end_sample].copy()
+        result_piece = result[start_sample:end_sample].copy()
 
-    del target, target_pieces, result_pieces
+        del target
 
-    debug_sample_begin = config.preview_analysis_step * int(result_loudest_piece_idx)
-    debug_sample_end = debug_sample_begin + size(result_piece)
-    debug(
-        f"The best part to preview: "
-        f"{time_str(debug_sample_begin, config.internal_sample_rate)} "
-        f"- {time_str(debug_sample_end, config.internal_sample_rate)}"
-    )
+        debug(
+            f"User-specified preview start: "
+            f"{time_str(start_sample, config.internal_sample_rate)} "
+            f"- {time_str(end_sample, config.internal_sample_rate)}"
+        )
+    else:
+        # Default behavior: find the loudest piece via sliding-window analysis
+        target_pieces = strided_app_2d(
+            target, config.preview_size, config.preview_analysis_step
+        )
+        result_pieces = strided_app_2d(
+            result, config.preview_size, config.preview_analysis_step
+        )
+
+        result_loudest_piece_idx = np.argmax(batch_rms_2d(result_pieces))
+
+        target_piece = target_pieces[result_loudest_piece_idx].copy()
+        result_piece = result_pieces[result_loudest_piece_idx].copy()
+
+        del target, target_pieces, result_pieces
+
+        debug_sample_begin = config.preview_analysis_step * int(result_loudest_piece_idx)
+        debug_sample_end = debug_sample_begin + size(result_piece)
+        debug(
+            f"The best part to preview: "
+            f"{time_str(debug_sample_begin, config.internal_sample_rate)} "
+            f"- {time_str(debug_sample_end, config.internal_sample_rate)}"
+        )
 
     if size(result) != size(result_piece):
-        fade_size = min(
+        fade_size = int(min(
             config.preview_fade_size,
             size(result_piece) // config.preview_fade_coefficient,
-        )
+        ))
         target_piece, result_piece = fade(target_piece, fade_size), fade(
             result_piece, fade_size
         )

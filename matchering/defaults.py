@@ -79,6 +79,7 @@ class Config:
         preview_analysis_step: float = 5,
         preview_fade_size: float = 1,
         preview_fade_coefficient: float = 8,
+        preview_start: float = None,
         temp_folder: str = None,
         limiter: LimiterConfig = LimiterConfig(),
     ):
@@ -147,6 +148,13 @@ class Config:
         self.preview_analysis_step = preview_analysis_step * internal_sample_rate
         self.preview_fade_size = preview_fade_size * internal_sample_rate
         self.preview_fade_coefficient = preview_fade_coefficient
+
+        assert preview_start is None or preview_start >= 0
+        self.preview_start = (
+            preview_start * internal_sample_rate
+            if preview_start is not None
+            else None
+        )
 
         assert temp_folder is None or isinstance(temp_folder, str)
         self.temp_folder = temp_folder
