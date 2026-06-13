@@ -22,6 +22,7 @@
             docker
             docker-compose
             dyff
+            geckodriver
             git
             glibcLocales
             go
@@ -51,7 +52,9 @@
               mkdocs-material
               netaddr
               pexpect
+              pyyaml
               rich
+              selenium
             ]))
           ];
         };

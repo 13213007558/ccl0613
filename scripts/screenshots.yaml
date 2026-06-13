@@ -1,0 +1,27 @@
+# Services to screenshot during post-deployment inspection.
+#
+# Each entry needs at minimum a unique `name` (used as the PNG
+# filename) and a `url`.  The list below mirrors the original
+# hardcoded targets — replace the domain with your own.
+#
+# Run with:
+#   scripts/take-screenshots                          # uses this file
+#   scripts/take-screenshots --config my-services.yaml
+#
+# See `scripts/take-screenshots --help` for all options.
+
+services:
+  - name: home
+    url: https://home.example.com
+
+  - name: gitea
+    url: https://git.example.com/ops/homelab
+
+  - name: argocd
+    url: https://argocd.example.com/applications/root
+
+  - name: matrix
+    url: https://chat.example.com/#/room/#random:matrix.example.com
+
+  - name: grafana
+    url: https://grafana.example.com

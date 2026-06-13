@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/guo/cc_pro/L1/workspace/zy12758/runs/qwen/.home/.claude/plans/**)",
+      "Bash(mkdir -p /Users/guo/cc_pro/L1/workspace/zy12758/runs/qwen/.home/.claude/plans/)"
+    ]
+  }
+}

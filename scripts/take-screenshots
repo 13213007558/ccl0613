@@ -1,56 +1,258 @@
 #!/usr/bin/env python
 
-# WIP
-# - [x] take screenshot
-# - [ ] self contained
-# - [ ] login automatically credentials from Kubernetes Secrets (is this really needed?)
+"""
+Post-deployment screenshot巡检工具。
 
-# TODO put this in ../flake.nix or use Docker
-# pip install selenium
-# sudo pacman -S geckodriver
+从 YAML 配置文件读取服务列表，用 headless Firefox 逐页截图，
+最后打印结果汇总。任何页面失败不会中断后续页面，脚本以非零
+退出码报告存在失败项。
 
+用法:
+    scripts/take-screenshots
+    scripts/take-screenshots --config my-services.yaml --output-dir /tmp/shots
+    scripts/take-screenshots --profile ~/.mozilla/firefox/abc.default --timeout 60
+"""
+
+import argparse
+import os
+import sys
 import time
+
+import yaml
+from rich.console import Console
+from rich.table import Table
 from selenium import webdriver
-
-apps = [
-    {
-        'name': 'home',
-        'url': 'https://home.khuedoan.com'
-    },
-    {
-        'name': 'gitea',
-        'url': 'https://git.khuedoan.com/ops/homelab'
-    },
-    {
-        'name': 'argocd',
-        'url': 'https://argocd.khuedoan.com/applications/root'
-    },
-    {
-        'name': 'matrix',
-        'url': 'https://chat.khuedoan.com/#/room/#random:matrix.khuedoan.com'
-    },
-    {
-        'name': 'grafana',
-        'url': 'https://grafana.khuedoan.com/d/efa86fd1d0c121a26444b636a3f509a8/kubernetes-compute-resources-cluster'  # wtf is this ID
-    },
-]
-
-options = webdriver.firefox.options.Options()
-options.headless = True
-
-driver = webdriver.Firefox(
-    options=options,
-    firefox_profile=webdriver.FirefoxProfile(  # TODO deprecated
-        profile_directory="/home/khuedoan/.mozilla/firefox/h05irklw.default-release"  # TODO do not hard code
-    )
+from selenium.common.exceptions import (
+    TimeoutException,
+    WebDriverException,
 )
-driver.set_window_size(1920, 1080)
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+from selenium.webdriver.support.ui import WebDriverWait
 
-for app in apps:
-    print(f"Opening {app['url']}")
-    driver.get(app['url'])
-    time.sleep(3)  # TODO wait for full page load instead of sleep
-    driver.save_screenshot(f"{app['name']}.png")
-    print(f"Screenshot saved to {app['name']}.png")
+# ---------------------------------------------------------------------------
+# Defaults
+# ---------------------------------------------------------------------------
 
-driver.close()
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_CONFIG = os.path.join(SCRIPT_DIR, "screenshots.yaml")
+DEFAULT_OUTPUT_DIR = "./screenshots"
+DEFAULT_TIMEOUT = 30          # seconds per page load
+DEFAULT_VIEWPORT = "1920x1080"
+RENDER_BUFFER_SECONDS = 2     # extra wait for JS-heavy SPAs after DOM ready
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Batch-screenshot post-deployment inspection tool.",
+    )
+    parser.add_argument(
+        "--config",
+        default=DEFAULT_CONFIG,
+        help=f"Path to services YAML (default: {DEFAULT_CONFIG})",
+    )
+    parser.add_argument(
+        "-o", "--output-dir",
+        default=DEFAULT_OUTPUT_DIR,
+        help=f"Directory for screenshot PNGs (default: {DEFAULT_OUTPUT_DIR})",
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=DEFAULT_TIMEOUT,
+        help=f"Max seconds to wait for each page to load (default: {DEFAULT_TIMEOUT})",
+    )
+    parser.add_argument(
+        "--profile",
+        default=None,
+        metavar="DIR",
+        help="Path to a Firefox profile directory (reuses its cookies/sessions). "
+             "Omit for a fresh, unauthenticated profile.",
+    )
+    parser.add_argument(
+        "--viewport",
+        default=DEFAULT_VIEWPORT,
+        help=f"Browser window size as WxH (default: {DEFAULT_VIEWPORT})",
+    )
+    return parser.parse_args(argv)
+
+
+def load_services(config_path):
+    """Return a list of {name, url} dicts from a YAML file."""
+    with open(config_path, "r", encoding="utf-8") as fh:
+        data = yaml.safe_load(fh)
+
+    if not data or "services" not in data:
+        raise SystemExit(f"Config '{config_path}' must contain a top-level 'services' list.")
+
+    services = data["services"]
+    if not isinstance(services, list) or not services:
+        raise SystemExit(f"'services' in '{config_path}' must be a non-empty list.")
+
+    for i, svc in enumerate(services):
+        if "name" not in svc or "url" not in svc:
+            raise SystemExit(
+                f"Service entry #{i + 1} in '{config_path}' is missing 'name' or 'url'."
+            )
+
+    return services
+
+
+def parse_viewport(viewport_str):
+    """Parse 'WxH' string into (width, height) ints."""
+    try:
+        width, height = viewport_str.lower().split("x")
+        return int(width), int(height)
+    except (ValueError, AttributeError):
+        raise SystemExit(
+            f"Invalid viewport '{viewport_str}'. Expected format: WxH (e.g. 1920x1080)"
+        )
+
+
+def build_driver(profile_dir, viewport_width, viewport_height):
+    """Create and return a configured headless Firefox WebDriver."""
+    options = webdriver.FirefoxOptions()
+    options.add_argument("--headless")
+
+    if profile_dir:
+        if not os.path.isdir(profile_dir):
+            raise SystemExit(f"Firefox profile directory not found: {profile_dir}")
+        # FirefoxOptions.profile is the modern replacement for the deprecated
+        # `firefox_profile=` constructor argument.
+        options.profile = webdriver.FirefoxProfile(profile_directory=profile_dir)
+
+    driver = webdriver.Firefox(options=options)
+    driver.set_window_size(viewport_width, viewport_height)
+    return driver
+
+
+def take_screenshot(driver, url, name, output_dir, timeout):
+    """
+    Navigate to *url*, wait for the page body to appear, then save a PNG.
+
+    Returns (success: bool, error_message: str | None).
+    """
+    screenshot_path = os.path.join(output_dir, f"{name}.png")
+    try:
+        driver.get(url)
+
+        # Wait for <body> to be present — better than a blind sleep.
+        WebDriverWait(driver, timeout).until(
+            EC.presence_of_element_located((By.TAG_NAME, "body"))
+        )
+
+        # Give JS-heavy SPAs a moment to finish client-side rendering.
+        time.sleep(RENDER_BUFFER_SECONDS)
+
+        driver.save_screenshot(screenshot_path)
+        return True, None
+
+    except TimeoutException:
+        return False, f"TimeoutException — page did not load within {timeout}s"
+    except WebDriverException as exc:
+        # Selenium wraps most transport/protocol errors in WebDriverException.
+        msg = str(exc).splitlines()[0] if str(exc) else type(exc).__name__
+        return False, f"{type(exc).__name__}: {msg}"
+    except Exception as exc:  # pragma: no cover — defensive catch-all
+        return False, f"{type(exc).__name__}: {exc}"
+
+
+def print_summary(results, console):
+    """
+    Print a rich table and a trailing failure list.
+
+    *results* is a list of (name, url, success, error_or_none).
+    Returns the number of failures.
+    """
+    table = Table(title="Screenshot Inspection Summary", show_lines=False)
+    table.add_column("Service", style="cyan", no_wrap=True)
+    table.add_column("URL", style="blue")
+    table.add_column("Status", justify="center")
+    table.add_column("Detail", style="dim")
+
+    failures = []
+    for name, url, success, error in results:
+        if success:
+            table.add_row(name, url, "[green]OK[/green]", "")
+        else:
+            table.add_row(name, url, "[red]FAILED[/red]", error or "")
+            failures.append((name, error))
+
+    console.print()
+    console.print(table)
+    console.print()
+
+    total = len(results)
+    failed = len(failures)
+    if failed:
+        console.print(f"[red]Failed: {failed}/{total}[/red]")
+        for name, error in failures:
+            console.print(f"  [cyan]{name}[/cyan]: {error}")
+        console.print()
+    else:
+        console.print(f"[green]All {total} screenshots succeeded.[/green]")
+        console.print()
+
+    return failed
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+def main(argv=None):
+    args = parse_args(argv)
+    console = Console()
+
+    # -- Load config -------------------------------------------------------
+    services = load_services(args.config)
+    console.print(f"[dim]Loaded {len(services)} service(s) from {args.config}[/dim]")
+
+    # -- Prepare output directory ------------------------------------------
+    os.makedirs(args.output_dir, exist_ok=True)
+
+    # -- Parse viewport ----------------------------------------------------
+    width, height = parse_viewport(args.viewport)
+
+    # -- Build driver ------------------------------------------------------
+    try:
+        driver = build_driver(args.profile, width, height)
+    except SystemExit:
+        raise
+    except Exception as exc:
+        raise SystemExit(f"Failed to start Firefox: {exc}")
+
+    # -- Iterate services --------------------------------------------------
+    results = []
+    try:
+        for svc in services:
+            name = svc["name"]
+            url = svc["url"]
+            console.print(f"Opening [cyan]{name}[/cyan]  [dim]{url}[/dim]  ...", end=" ")
+
+            success, error = take_screenshot(driver, url, name, args.output_dir, args.timeout)
+            results.append((name, url, success, error))
+
+            if success:
+                console.print("[green]OK[/green]")
+            else:
+                console.print(f"[red]FAILED[/red]  [dim]{error}[/dim]")
+    finally:
+        # Always tear down the browser, even on KeyboardInterrupt.
+        try:
+            driver.quit()
+        except Exception:
+            pass
+
+    # -- Summary -----------------------------------------------------------
+    failed_count = print_summary(results, console)
+
+    sys.exit(1 if failed_count else 0)
+
+
+if __name__ == "__main__":
+    main()
