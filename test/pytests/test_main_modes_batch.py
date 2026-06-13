@@ -738,3 +738,150 @@ def test_batch_file_open_error(monkeypatch) -> None:
     assert result.exit_code != 0
     assert 'Failed to open --batch file' in result.output
     assert MockMyCli.ran_queries == []
+
+
+# ---------------------------------------------------------------------------
+# Regression: resume must tolerate cosmetic differences (comments, blank
+# lines, whitespace, casing) between the batch file and the checkpoint.
+# ---------------------------------------------------------------------------
+
+
+def test_resume_tolerates_comments_in_batch_file(monkeypatch, tmp_path: Path) -> None:
+    """Batch file has ``--`` and ``/* */`` comments that the checkpoint lacks."""
+    batch_path = write_batch_file(
+        tmp_path,
+        '-- first statement\nselect 1;\n/* second */ select 2;\nselect 3;\n',
+    )
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 0
+    assert dispatch_calls == [('select 3;', 2)]
+
+
+def test_resume_tolerates_blank_lines_in_batch_file(monkeypatch, tmp_path: Path) -> None:
+    """Batch file has extra blank lines that the checkpoint lacks."""
+    batch_path = write_batch_file(
+        tmp_path,
+        'select 1;\n\n\nselect 2;\n\nselect 3;\n',
+    )
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 0
+    assert dispatch_calls == [('select 3;', 2)]
+
+
+def test_resume_tolerates_whitespace_differences(monkeypatch, tmp_path: Path) -> None:
+    """Batch file uses different indentation / spacing than the checkpoint."""
+    batch_path = write_batch_file(
+        tmp_path,
+        'select  1;\nselect\n  2;\nselect 3;\n',
+    )
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 0
+    assert dispatch_calls == [('select 3;', 2)]
+
+
+def test_resume_tolerates_case_differences(monkeypatch, tmp_path: Path) -> None:
+    """Batch file uses different keyword casing than the checkpoint."""
+    batch_path = write_batch_file(
+        tmp_path,
+        'SELECT 1;\nSelect 2;\nselect 3;\n',
+    )
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 0
+    assert dispatch_calls == [('select 3;', 2)]
+
+
+def test_resume_tolerates_hash_comments_in_batch_file(monkeypatch, tmp_path: Path) -> None:
+    """Batch file has MySQL-style ``#`` comments that the checkpoint lacks."""
+    batch_path = write_batch_file(
+        tmp_path,
+        '# first\nselect 1;\n# second\nselect 2;\nselect 3;\n',
+    )
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 0
+    assert dispatch_calls == [('select 3;', 2)]
+
+
+def test_resume_still_fails_on_semantic_mismatch(monkeypatch, tmp_path: Path) -> None:
+    """Genuinely different statements must still trigger a mismatch error."""
+    batch_path = write_batch_file(tmp_path, 'select 1;\nselect 2;\n')
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 9;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 1
+    assert dispatch_calls == []

@@ -12,7 +12,7 @@ from prompt_toolkit.shortcuts import ProgressBar
 from prompt_toolkit.shortcuts.progress_bar import formatters as progress_bar_formatters
 import pymysql
 
-from mycli.packages.batch_utils import statements_from_filehandle
+from mycli.packages.batch_utils import normalize_sql_for_comparison, statements_from_filehandle
 from mycli.packages.interactive_utils import confirm_destructive_query
 from mycli.packages.sql_utils import is_destructive
 
@@ -55,7 +55,7 @@ def replay_checkpoint_file(
                     raise CheckpointReplayError('Checkpoint script longer than batch script.') from None
                 except ValueError as e:
                     raise CheckpointReplayError(f'Error reading --batch file: {batch_path}: {e}') from None
-                if checkpoint_statement != batch_statement:
+                if normalize_sql_for_comparison(checkpoint_statement) != normalize_sql_for_comparison(batch_statement):
                     raise CheckpointReplayError(f'Statement mismatch: {checkpoint_statement}.')
                 completed_count += 1
     except ValueError as e:

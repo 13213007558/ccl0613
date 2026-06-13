@@ -5,7 +5,7 @@ from io import StringIO
 import pytest
 
 import mycli.packages.batch_utils
-from mycli.packages.batch_utils import statements_from_filehandle
+from mycli.packages.batch_utils import normalize_sql_for_comparison, statements_from_filehandle
 
 
 def collect_statements(sql: str) -> list[tuple[str, int]]:
@@ -99,3 +99,57 @@ def test_statements_from_filehandle_continues_when_tokenizer_returns_no_tokens(m
         ('select 1;', 0),
         ('select 2;', 1),
     ]
+
+
+# ---------------------------------------------------------------------------
+# normalize_sql_for_comparison
+# ---------------------------------------------------------------------------
+
+
+def test_normalize_sql_strips_line_comments() -> None:
+    assert normalize_sql_for_comparison('-- leading comment\nselect 1;') == 'select 1'
+    assert normalize_sql_for_comparison('select 1; -- trailing comment') == 'select 1'
+
+
+def test_normalize_sql_strips_block_comments() -> None:
+    assert normalize_sql_for_comparison('/* block */ select 1;') == 'select 1'
+    assert normalize_sql_for_comparison('select /* inline */ 1;') == 'select 1'
+
+
+def test_normalize_sql_strips_hash_comments() -> None:
+    assert normalize_sql_for_comparison('# mysql comment\nselect 1;') == 'select 1'
+
+
+def test_normalize_sql_collapses_whitespace() -> None:
+    assert normalize_sql_for_comparison('select  1;') == 'select 1'
+    assert normalize_sql_for_comparison('select\n  1;') == 'select 1'
+    assert normalize_sql_for_comparison('  select 1  ;') == 'select 1'
+
+
+def test_normalize_sql_lowercases() -> None:
+    assert normalize_sql_for_comparison('SELECT 1;') == 'select 1'
+    assert normalize_sql_for_comparison('Select 1;') == 'select 1'
+
+
+def test_normalize_sql_strips_trailing_semicolon() -> None:
+    assert normalize_sql_for_comparison('select 1;') == 'select 1'
+    assert normalize_sql_for_comparison('select 1') == 'select 1'
+
+
+def test_normalize_sql_equivalent_statements_match() -> None:
+    stmt_a = '-- comment\nSELECT  1;\n'
+    stmt_b = 'select 1;'
+    assert normalize_sql_for_comparison(stmt_a) == normalize_sql_for_comparison(stmt_b)
+
+
+def test_normalize_sql_different_statements_differ() -> None:
+    assert normalize_sql_for_comparison('select 1;') != normalize_sql_for_comparison('select 2;')
+
+
+def test_normalize_sql_handles_empty_and_whitespace_only() -> None:
+    assert normalize_sql_for_comparison('') == ''
+    assert normalize_sql_for_comparison('   \n  ') == ''
+
+
+def test_normalize_sql_preserves_string_literals() -> None:
+    assert normalize_sql_for_comparison("select 'hello  world';") == "select 'hello  world'"
