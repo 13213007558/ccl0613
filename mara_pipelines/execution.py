@@ -319,6 +319,9 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
             os.kill(statistics_process.pid, signal.SIGKILL)
             statistics_process.join()
 
+        # emit any output that is still buffered in the redirected streams
+        logger.flush_output()
+
         # run finished
         event_queue.put(pipeline_events.RunFinished(node_path=pipeline.path(), end_time=datetime.datetime.now(tz.utc),
                                                     succeeded=not failed_pipelines,
@@ -468,6 +471,9 @@ class TaskProcess:
         except Exception as e:
             logger.log(message=traceback.format_exc(), format=logger.Format.VERBATIM, is_error=True)
             succeeded = False
+
+        # emit any output that is still buffered in the redirected streams before signalling completion
+        logger.flush_output()
 
         self._status_queue.put(succeeded)
 
