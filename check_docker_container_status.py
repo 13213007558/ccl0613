@@ -23,6 +23,9 @@ Raises warning if Paused or Restarting
 
 Raises Critical if Exited / Dead / OOMKilled or has a non-zero exit code or Error detected
 
+Optionally warns if the container has been running for less than a minimum uptime
+(--min-uptime), which is useful for detecting containers that have just restarted.
+
 Outputs start time, plus finished time if exited / dead
 
 Verbose mode outputs the human time since started / finished in brackets
@@ -61,7 +64,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3'
+__version__ = '0.4'
 
 
 class CheckDockerContainerStatus(DockerNagiosPlugin):
@@ -78,11 +81,18 @@ class CheckDockerContainerStatus(DockerNagiosPlugin):
     def add_options(self):
         super(CheckDockerContainerStatus, self).add_options()
         self.add_opt('-C', '--container', help='Docker container name or id')
+        self.add_opt('-m', '--min-uptime', default=0, type='int',
+                     help='Minimum uptime in seconds. If the container has been running '
+                          'for less than this duration, a WARNING is raised. Useful for '
+                          'detecting recently restarted containers.')
 
     def process_options(self):
         super(CheckDockerContainerStatus, self).process_options()
         self.container = self.get_opt('container')
         validate_chars(self.container, 'docker container', r'A-Za-z0-9/:\._-')
+        self.min_uptime = self.get_opt('min-uptime')
+        if self.min_uptime is None:
+            self.min_uptime = 0
 
     def check(self, client):
         # containers = client.containers.list()
@@ -128,9 +138,18 @@ class CheckDockerContainerStatus(DockerNagiosPlugin):
             self.msg += ", OOMKilled = '{}'".format(oom)
             self.critical()
         self.msg += ", started at '{}'".format(started)
+        uptime_secs = None
+        if started and started != '0001-01-01T00:00:00Z':
+            parsed_start = datetime.strptime(started.split('.')[0], '%Y-%m-%dT%H:%M:%S')
+            uptime_secs = (datetime.now() - parsed_start).total_seconds()
         if self.verbose:
-            human_time = self.calculate_human_age(started)
-            self.msg += ' ({} ago)'.format(human_time)
+            if uptime_secs is not None:
+                human_time = sec2human(uptime_secs)
+                self.msg += ' ({} ago)'.format(human_time)
+        if self.min_uptime and uptime_secs is not None and uptime_secs < self.min_uptime:
+            human_uptime = sec2human(uptime_secs)
+            self.msg += ", uptime = {} (< {}s minimum)".format(human_uptime, self.min_uptime)
+            self.warning()
         if finished != '0001-01-01T00:00:00Z':
             self.msg += ", finished at '{}'".format(finished)
             if self.verbose:
