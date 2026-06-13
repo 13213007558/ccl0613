@@ -1,3 +1,6 @@
+<!--skip to main content (keyboard a11y)-->
+<a class="skip-link" href="#main-content" (click)="skipToMainContent($event)">Skip to main content</a>
+
 <!--sidebar-->
 <c-sidebar
   #sidebar1="cSidebar"
@@ -34,7 +37,7 @@
     sidebarId="sidebar1"
   />
   <!--app-body-->
-  <div class="body flex-grow-1">
+  <div id="main-content" role="main" tabindex="-1" class="body flex-grow-1">
     <c-container breakpoint="lg" class="h-auto px-4">
       <router-outlet />
     </c-container>

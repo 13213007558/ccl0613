@@ -32,3 +32,25 @@
 //  --scrollbar-thumb-transition: height ease-out 150ms, width ease-out 150ms;
 //  --scrollbar-track-transition: height ease-out 150ms, width ease-out 150ms;
 //}
+
+// Skip to main content link — visually hidden until focused (keyboard a11y)
+.skip-link {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 2000;
+  padding: 0.5rem 1rem;
+  color: #fff;
+  text-decoration: none;
+  background-color: var(--cui-primary, #321fdb);
+  border-bottom-right-radius: 0.25rem;
+  transform: translateY(-100%);
+  transition: transform 0.15s ease-in-out;
+
+  &:focus,
+  &:focus-visible {
+    transform: translateY(0);
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+}
