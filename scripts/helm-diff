@@ -32,7 +32,9 @@ def render_helm_chart(chart_path, namespace, release_name, rendered_path):
 
 
 def changed_charts(source_path, target_path, subpath):
-    changed_charts = []
+    added = []
+    deleted = []
+    modified = []
 
     # Convert to set for deduplication
     all_charts = set(
@@ -40,14 +42,52 @@ def changed_charts(source_path, target_path, subpath):
         + glob(f"*", root_dir=f"{target_path}/{subpath}")
     )
 
-    for chart in all_charts:
+    # Sort so the summary and the detailed diff are emitted in a stable order,
+    # which keeps CI comments diff-friendly between runs.
+    for chart in sorted(all_charts):
         source_chart_path = path.join(source_path, subpath, chart)
         target_chart_path = path.join(target_path, subpath, chart)
 
-        if run(['diff', source_chart_path, target_chart_path], capture_output=True).returncode != 0:
-            changed_charts.append(chart)
+        source_exists = path.exists(source_chart_path)
+        target_exists = path.exists(target_chart_path)
 
-    return changed_charts
+        if source_exists and not target_exists:
+            added.append(chart)
+        elif target_exists and not source_exists:
+            deleted.append(chart)
+        elif run(['diff', source_chart_path, target_chart_path], capture_output=True).returncode != 0:
+            modified.append(chart)
+
+    return added, deleted, modified
+
+
+def print_summary(subpath, added, deleted, modified):
+    # A compact, Markdown summary meant to sit at the top of a CI comment so
+    # reviewers can see which charts changed per stack before the long dyff output.
+    total = len(added) + len(deleted) + len(modified)
+
+    print(f"## Helm diff summary: `{subpath}`")
+    print()
+
+    if total == 0:
+        print("No chart changes.")
+        print()
+        return
+
+    print(
+        f"{total} chart(s) changed — "
+        f"{len(added)} added, {len(deleted)} deleted, {len(modified)} modified."
+    )
+    print()
+    print("| Status | Chart |")
+    print("| --- | --- |")
+    for chart in added:
+        print(f"| added | `{chart}` |")
+    for chart in deleted:
+        print(f"| deleted | `{chart}` |")
+    for chart in modified:
+        print(f"| modified | `{chart}` |")
+    print()
 
 
 def main():
@@ -65,7 +105,11 @@ def main():
     clone_repository(args.repository, args.source, source_path)
     clone_repository(args.repository, args.target, target_path)
 
-    for chart in changed_charts(source_path, target_path, args.subpath):
+    added, deleted, modified = changed_charts(source_path, target_path, args.subpath)
+
+    print_summary(args.subpath, added, deleted, modified)
+
+    for chart in added + deleted + modified:
         with NamedTemporaryFile(suffix='.yaml', mode='w+', delete=False) as f_source, NamedTemporaryFile(suffix='.yaml', mode='w+', delete=False) as f_target:
             render_helm_chart(f"{source_path}/{args.subpath}/{chart}", chart, chart, f_source.name)
             render_helm_chart(f"{target_path}/{args.subpath}/{chart}", chart, chart, f_target.name)
