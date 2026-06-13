@@ -1,0 +1,407 @@
+#!/usr/bin/env python
+
+"""
+Diagnose the homelab test environment.
+
+Checks tools, Nix, KUBECONFIG, and (optionally) runs `make -C test`,
+then prints a human-readable report or machine-readable JSON.
+
+Usage:
+    ./scripts/diagnose              # full check including test run
+    ./scripts/diagnose --skip-tests # environment-only check
+    ./scripts/diagnose --json       # JSON output
+    ./scripts/diagnose --filter Smoke  # pass filter to make -C test
+"""
+
+import argparse
+import json as json_mod
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# helpers
+# ---------------------------------------------------------------------------
+
+def _run(cmd, **kwargs):
+    """Run a command and return (returncode, stdout, stderr)."""
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=kwargs.pop("timeout", 120),
+            **kwargs,
+        )
+        return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+    except FileNotFoundError:
+        return -1, "", f"command not found: {cmd[0]}"
+    except subprocess.TimeoutExpired:
+        return -2, "", "timed out"
+
+
+def _parse_version(text):
+    """Extract the first semver-ish string from arbitrary tool output."""
+    m = re.search(r"(\d+\.\d+[\.\d]*)", text)
+    return m.group(1) if m else None
+
+
+# ---------------------------------------------------------------------------
+# check groups
+# ---------------------------------------------------------------------------
+
+# Tools expected in the Nix dev shell (mirrors flake.nix + test/tools_test.go).
+REQUIRED_TOOLS = [
+    ("ansible",    "--version"),
+    ("docker",     "--version"),
+    ("git",        "--version"),
+    ("go",         "version"),
+    ("gotestsum",  "--version"),
+    ("helm",       "version"),
+    ("kubectl",    "version", "--client"),
+    ("kustomize",  "version"),
+    ("nix",        "--version"),
+    ("pre-commit", "--version"),
+    ("tofu",       "--version"),
+]
+
+
+def check_tools():
+    """Return a list of tool-check results."""
+    results = []
+    for entry in REQUIRED_TOOLS:
+        binary, *args = entry
+        path = shutil.which(binary)
+        if path is None:
+            results.append({
+                "tool": binary,
+                "available": False,
+                "version": None,
+                "path": None,
+                "detail": "not found in PATH",
+            })
+            continue
+
+        rc, out, err = _run([binary] + args)
+        combined = f"{out}\n{err}"
+        version = _parse_version(combined) if rc == 0 else None
+        results.append({
+            "tool": binary,
+            "available": rc == 0,
+            "version": version,
+            "path": path,
+            "detail": None if rc == 0 else (err or "non-zero exit"),
+        })
+    return results
+
+
+def check_nix(project_root: Path):
+    """Check Nix / flake setup."""
+    flake = project_root / "flake.nix"
+    checks = []
+
+    # flake.nix present?
+    checks.append({
+        "check": "flake.nix exists",
+        "ok": flake.is_file(),
+        "detail": str(flake) if flake.is_file() else "missing",
+    })
+
+    # nix available?
+    rc, out, _ = _run(["nix", "--version"])
+    checks.append({
+        "check": "nix installed",
+        "ok": rc == 0,
+        "detail": out.splitlines()[0] if rc == 0 else "nix not found",
+    })
+
+    # flake evaluates?
+    rc, out, err = _run(
+        ["nix", "develop", "--experimental-features", "nix-command flakes",
+         "--command", "true"],
+        cwd=str(project_root),
+        timeout=300,
+    )
+    checks.append({
+        "check": "nix develop --command true",
+        "ok": rc == 0,
+        "detail": None if rc == 0 else (err or out or "non-zero exit"),
+    })
+
+    return checks
+
+
+def check_kubeconfig():
+    """Check KUBECONFIG and cluster reachability."""
+    checks = []
+    kc = os.environ.get("KUBECONFIG", "")
+
+    checks.append({
+        "check": "KUBECONFIG set",
+        "ok": bool(kc),
+        "detail": kc if kc else "environment variable is empty or unset",
+    })
+
+    if kc:
+        kc_path = Path(kc)
+        exists = kc_path.is_file()
+        checks.append({
+            "check": "KUBECONFIG file exists",
+            "ok": exists,
+            "detail": str(kc_path) if exists else f"{kc_path} not found",
+        })
+
+    # kubectl cluster-info
+    rc, out, err = _run(["kubectl", "cluster-info"], timeout=30)
+    ok = rc == 0
+    checks.append({
+        "check": "kubectl cluster-info",
+        "ok": ok,
+        "detail": out.splitlines()[0] if ok else (err or "failed"),
+    })
+
+    # node status
+    rc, out, err = _run(
+        ["kubectl", "get", "nodes", "-o",
+         "jsonpath={range .items[*]}{.metadata.name}{'\\t'}{range .status.conditions[?(@.type==\"Ready\")]}{.status}{end}{'\\n'}{end}"],
+        timeout=30,
+    )
+    if rc == 0 and out:
+        nodes = []
+        for line in out.strip().splitlines():
+            parts = line.split("\t")
+            name = parts[0] if parts else line
+            ready = parts[1] if len(parts) > 1 else "?"
+            nodes.append({"name": name, "ready": ready == "True"})
+        all_ready = all(n["ready"] for n in nodes)
+        checks.append({
+            "check": "all nodes Ready",
+            "ok": all_ready and len(nodes) > 0,
+            "detail": nodes,
+        })
+    else:
+        checks.append({
+            "check": "all nodes Ready",
+            "ok": False,
+            "detail": err or "could not list nodes",
+        })
+
+    return checks
+
+
+def check_tests(project_root: Path, test_filter: str):
+    """Run `make -C test` and capture the result."""
+    cmd = ["make", "-C", "test"]
+    if test_filter and test_filter != ".":
+        cmd.append(f"filter={test_filter}")
+
+    start = time.monotonic()
+    rc, out, err = _run(cmd, cwd=str(project_root), timeout=1800)
+    elapsed = round(time.monotonic() - start, 1)
+
+    # Try to extract pass/fail counts from gotestsum output.
+    passed = len(re.findall(r"^--- PASS:", out, re.MULTILINE))
+    failed = len(re.findall(r"^--- FAIL:", out, re.MULTILINE))
+    skipped = len(re.findall(r"^--- SKIP:", out, re.MULTILINE))
+
+    return {
+        "command": " ".join(cmd),
+        "exit_code": rc,
+        "ok": rc == 0,
+        "elapsed_seconds": elapsed,
+        "summary": {
+            "passed": passed,
+            "failed": failed,
+            "skipped": skipped,
+        },
+        "stdout_tail": "\n".join(out.splitlines()[-40:]) if out else "",
+        "stderr_tail": "\n".join(err.splitlines()[-20:]) if err else "",
+    }
+
+
+# ---------------------------------------------------------------------------
+# reporting
+# ---------------------------------------------------------------------------
+
+def _section_ok(items, key="ok"):
+    """A section is OK if every item's `key` is truthy."""
+    return all(item.get(key) for item in items)
+
+
+def build_report(project_root: Path, skip_tests: bool, test_filter: str):
+    """Run all checks and return a report dict."""
+    report = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "project_root": str(project_root),
+        "python": sys.version.split()[0],
+        "sections": {},
+    }
+
+    # --- tools ---
+    tools = check_tools()
+    report["sections"]["tools"] = {
+        "ok": _section_ok(tools, "available"),
+        "items": tools,
+    }
+
+    # --- nix ---
+    nix = check_nix(project_root)
+    report["sections"]["nix"] = {
+        "ok": _section_ok(nix),
+        "items": nix,
+    }
+
+    # --- kubeconfig ---
+    kube = check_kubeconfig()
+    report["sections"]["kubeconfig"] = {
+        "ok": _section_ok(kube),
+        "items": kube,
+    }
+
+    # --- tests ---
+    if skip_tests:
+        report["sections"]["tests"] = {
+            "ok": None,
+            "items": [],
+            "skipped": True,
+        }
+    else:
+        result = check_tests(project_root, test_filter)
+        report["sections"]["tests"] = {
+            "ok": result["ok"],
+            "items": [result],
+            "skipped": False,
+        }
+
+    # --- overall ---
+    outcomes = [s["ok"] for s in report["sections"].values() if s["ok"] is not None]
+    report["ok"] = all(outcomes)
+
+    return report
+
+
+# ---------------------------------------------------------------------------
+# rich printer
+# ---------------------------------------------------------------------------
+
+_ICONS = {True: "[green]\u2714[/]", False: "[red]\u2718[/]", None: "[yellow]\u2014[/]"}
+
+
+def print_report(report):
+    """Pretty-print the report using rich."""
+    try:
+        from rich.console import Console
+        from rich.table import Table
+        from rich.panel import Panel
+    except ImportError:
+        # Fall back to plain JSON if rich is unavailable.
+        print(json_mod.dumps(report, indent=2, default=str))
+        return
+
+    console = Console()
+    overall_icon = _ICONS[report["ok"]]
+    console.print()
+    console.print(Panel(
+        f"[bold]{overall_icon}  Homelab Diagnostics[/bold]\n"
+        f"  {report['timestamp']}  |  {report['project_root']}",
+        style="bold",
+    ))
+
+    # --- tools ---
+    sec = report["sections"]["tools"]
+    console.print(f"\n{_ICONS[sec['ok']]}  [bold]Tools[/bold]")
+    table = Table(show_header=True, header_style="bold", box=None, padding=(0, 2))
+    table.add_column("Tool")
+    table.add_column("Available")
+    table.add_column("Version")
+    table.add_column("Detail")
+    for t in sec["items"]:
+        avail = "[green]yes[/]" if t["available"] else "[red]no[/]"
+        ver = t["version"] or ""
+        detail = t.get("detail") or ""
+        if isinstance(detail, str) and len(detail) > 60:
+            detail = detail[:57] + "..."
+        table.add_row(t["tool"], avail, ver, detail)
+    console.print(table)
+
+    # --- nix ---
+    sec = report["sections"]["nix"]
+    console.print(f"\n{_ICONS[sec['ok']]}  [bold]Nix[/bold]")
+    for item in sec["items"]:
+        detail = item.get("detail") or ""
+        if isinstance(detail, str) and len(detail) > 80:
+            detail = detail[:77] + "..."
+        console.print(f"  {_ICONS[item['ok']]}  {item['check']}  [dim]{detail}[/]")
+
+    # --- kubeconfig ---
+    sec = report["sections"]["kubeconfig"]
+    console.print(f"\n{_ICONS[sec['ok']]}  [bold]KUBECONFIG[/bold]")
+    for item in sec["items"]:
+        detail = item.get("detail")
+        if isinstance(detail, list):
+            # node list
+            parts = []
+            for n in detail:
+                status = "[green]Ready[/]" if n["ready"] else "[red]NotReady[/]"
+                parts.append(f"{n['name']}={status}")
+            detail_str = ", ".join(parts)
+        else:
+            detail_str = str(detail) if detail else ""
+            if len(detail_str) > 80:
+                detail_str = detail_str[:77] + "..."
+        console.print(f"  {_ICONS[item['ok']]}  {item['check']}  [dim]{detail_str}[/]")
+
+    # --- tests ---
+    sec = report["sections"]["tests"]
+    if sec.get("skipped"):
+        console.print(f"\n{_ICONS[None]}  [bold]Tests[/bold]  [dim](skipped)[/]")
+    else:
+        console.print(f"\n{_ICONS[sec['ok']]}  [bold]Tests[/bold]")
+        for item in sec["items"]:
+            s = item["summary"]
+            color = "green" if item["ok"] else "red"
+            console.print(
+                f"  command: [dim]{item['command']}[/]\n"
+                f"  exit_code: {item['exit_code']}  elapsed: {item['elapsed_seconds']}s\n"
+                f"  [{color}]passed: {s['passed']}  failed: {s['failed']}  skipped: {s['skipped']}[/]"
+            )
+            if not item["ok"] and item.get("stderr_tail"):
+                console.print(Panel(
+                    item["stderr_tail"] or item["stdout_tail"],
+                    title="stderr (tail)",
+                    style="red",
+                ))
+
+    console.print()
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+
+def main():
+    parser = argparse.ArgumentParser(description="Diagnose homelab test environment")
+    parser.add_argument("--json", action="store_true", help="output JSON instead of human-readable report")
+    parser.add_argument("--skip-tests", action="store_true", help="skip running make -C test")
+    parser.add_argument("--filter", default=".", help="test filter passed to make -C test (default: .)")
+    args = parser.parse_args()
+
+    project_root = Path(__file__).resolve().parent.parent
+
+    report = build_report(project_root, skip_tests=args.skip_tests, test_filter=args.filter)
+
+    if args.json:
+        print(json_mod.dumps(report, indent=2, default=str))
+    else:
+        print_report(report)
+
+    sys.exit(0 if report["ok"] else 1)
+
+
+if __name__ == "__main__":
+    main()

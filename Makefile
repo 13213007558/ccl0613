@@ -38,6 +38,9 @@ restore:
 test:
 	make -C test
 
+diagnose:
+	./scripts/diagnose
+
 clean:
 	docker compose --project-directory ./metal/roles/pxe_server/files down
 
