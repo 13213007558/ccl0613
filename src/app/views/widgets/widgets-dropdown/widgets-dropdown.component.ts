@@ -1,7 +1,7 @@
 import { AfterContentInit, AfterViewInit, ChangeDetectorRef, Component, inject, OnInit, viewChild } from '@angular/core';
 import { getStyle } from '@coreui/utils';
 import { ChartjsComponent } from '@coreui/angular-chartjs';
-import { RouterLink } from '@angular/router';
+
 import { IconDirective } from '@coreui/icons-angular';
 import {
   ButtonDirective,
@@ -16,13 +16,47 @@ import {
   WidgetStatAComponent
 } from '@coreui/angular';
 
+export interface DropdownMenuItem {
+  label: string;
+  disabled?: boolean;
+  divider?: boolean;
+}
+
 @Component({
   selector: 'app-widgets-dropdown',
   templateUrl: './widgets-dropdown.component.html',
-  imports: [RowComponent, ColComponent, WidgetStatAComponent, TemplateIdDirective, IconDirective, DropdownComponent, ButtonDirective, DropdownToggleDirective, DropdownMenuDirective, DropdownItemDirective, RouterLink, DropdownDividerDirective, ChartjsComponent]
+  imports: [RowComponent, ColComponent, WidgetStatAComponent, TemplateIdDirective, IconDirective, DropdownComponent, ButtonDirective, DropdownToggleDirective, DropdownMenuDirective, DropdownItemDirective, DropdownDividerDirective, ChartjsComponent]
 })
 export class WidgetsDropdownComponent implements OnInit, AfterContentInit {
   private changeDetectorRef = inject(ChangeDetectorRef);
+
+  widgetMenus: DropdownMenuItem[][] = [
+    [
+      { label: 'View Users' },
+      { label: 'Export CSV' },
+      { label: 'User Settings' },
+      { label: 'Delete All', divider: true },
+      { label: 'Manage Roles', disabled: true }
+    ],
+    [
+      { label: 'View Income' },
+      { label: 'Download Report' },
+      { label: 'Revenue Details' },
+      { label: 'Archived Data', disabled: true }
+    ],
+    [
+      { label: 'View Conversions' },
+      { label: 'A/B Test Results' },
+      { label: 'Funnel Analysis' },
+      { label: 'Legacy Reports', disabled: true }
+    ],
+    [
+      { label: 'View Sessions' },
+      { label: 'Active Users' },
+      { label: 'Session Logs', divider: true },
+      { label: 'Real-time Monitor', disabled: true }
+    ]
+  ];
 
   data: any[] = [];
   options: any[] = [];
