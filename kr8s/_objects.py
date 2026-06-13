@@ -15,6 +15,7 @@ from typing import (
     Literal,
     cast,
 )
+from urllib.parse import parse_qsl, urlsplit
 
 import anyio
 import httpx
@@ -1720,51 +1721,73 @@ class Service(APIObject):
     namespaced = True
 
     async def proxy_http_request(
-        self, method: str, path: str, port: int | None = None, **kwargs: Any
+        self, method: str, path: str, port: int | str | None = None, **kwargs: Any
     ) -> httpx.Response:
         """Issue a HTTP request with specific HTTP method to proxy of a Service.
 
         Args:
             method: HTTP method to use.
-            path: Path to proxy.
-            port: Port to proxy to. If not specified, the first port in the
-                Service's spec will be used.
+            path: Path to proxy. May include a leading slash and/or a query
+                string (e.g. ``"/healthz?verbose=true"``); the query string is
+                merged with any ``params`` keyword argument.
+            port: Port to proxy to, given as a port number or a named port. If
+                not specified, the first port in the Service's spec is used.
             **kwargs: Additional keyword arguments to pass to the API call.
         """
         return await self.async_proxy_http_request(method, path, port, **kwargs)
 
+    @staticmethod
+    def _build_proxy_url(
+        endpoint: str, name: str, port: int | str, path: str
+    ) -> tuple[str, dict[str, str]]:
+        """Assemble the API server proxy URL and query params for a Service.
+
+        A leading slash on ``path`` is accepted and any query string is split
+        out into a params mapping. ``port`` may be a port number or a named
+        port.
+        """
+        split = urlsplit(path)
+        proxy_path = split.path.lstrip("/")
+        url = f"{endpoint}/{name}:{port}/proxy/{proxy_path}"
+        params = dict(parse_qsl(split.query, keep_blank_values=True))
+        return url, params
+
     async def async_proxy_http_request(
-        self, method: str, path: str, port: int | None = None, **kwargs: Any
+        self, method: str, path: str, port: int | str | None = None, **kwargs: Any
     ) -> httpx.Response:
         if port is None:
             port = self.raw["spec"]["ports"][0]["port"]
+        url, params = self._build_proxy_url(self.endpoint, self.name, port, path)
+        merged_params = {**params, **(kwargs.pop("params", None) or {})}
+        if merged_params:
+            kwargs["params"] = merged_params
         assert self.api
         async with self.api.call_api(
             method,
             version=self.version,
-            url=f"{self.endpoint}/{self.name}:{port}/proxy/{path}",
+            url=url,
             namespace=self.namespace,
             **kwargs,
         ) as response:
             return response
 
     async def proxy_http_get(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> httpx.Response:
         return await self.async_proxy_http_request("GET", path, port, **kwargs)
 
     async def proxy_http_post(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> None:
         await self.async_proxy_http_request("POST", path, port, **kwargs)
 
     async def proxy_http_put(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> httpx.Response:
         return await self.async_proxy_http_request("PUT", path, port, **kwargs)
 
     async def proxy_http_delete(
-        self, path: str, port: int | None = None, **kwargs
+        self, path: str, port: int | str | None = None, **kwargs
     ) -> httpx.Response:
         return await self.async_proxy_http_request("DELETE", path, port, **kwargs)
 

@@ -7,7 +7,7 @@ import pathlib
 import platform
 import tempfile
 import time
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 
 import anyio
 import httpx
@@ -797,6 +797,101 @@ async def test_service_proxy():
     assert service.name == "kubernetes"
     data = await service.proxy_http_get("/version", raise_for_status=False)
     assert isinstance(data, httpx.Response)
+
+
+@pytest.mark.parametrize(
+    "port,path,expected_url,expected_params",
+    [
+        # Plain relative path, no query.
+        (80, "version", "services/web:80/proxy/version", {}),
+        # Leading slash is accepted (no double slash before the path).
+        (80, "/version", "services/web:80/proxy/version", {}),
+        # Nested path with a leading slash.
+        (80, "/api/v1/data", "services/web:80/proxy/api/v1/data", {}),
+        # Root path.
+        (8080, "/", "services/web:8080/proxy/", {}),
+        # Named port instead of a port number.
+        ("http", "/healthz", "services/web:http/proxy/healthz", {}),
+        # Integer port and a query string split out into params.
+        (
+            80,
+            "/search?q=kr8s&limit=5",
+            "services/web:80/proxy/search",
+            {"q": "kr8s", "limit": "5"},
+        ),
+        # Blank-valued query parameter is preserved.
+        (80, "/x?flag", "services/web:80/proxy/x", {"flag": ""}),
+    ],
+)
+def test_service_proxy_build_url(port, path, expected_url, expected_params):
+    url, params = Service._build_proxy_url("services", "web", port, path)
+    assert url == expected_url
+    assert params == expected_params
+
+
+async def test_service_proxy_request_url_and_params():
+    service = Service(
+        {
+            "metadata": {"name": "web", "namespace": "default"},
+            "spec": {"ports": [{"name": "http", "port": 80}, {"port": 443}]},
+        }
+    )
+
+    class FakeApi:
+        namespace = "default"
+
+        def __init__(self):
+            self.captured = {}
+
+        @asynccontextmanager
+        async def call_api(self, method, **kwargs):
+            self.captured["method"] = method
+            self.captured.update(kwargs)
+            yield httpx.Response(200)
+
+    fake = FakeApi()
+    service.api = fake
+
+    # No explicit port -> first port in the spec, leading slash on the path,
+    # and an inline query merged with the ``params`` keyword argument.
+    response = await service.async_proxy_http_request(
+        "GET", "/data?inline=1", params={"explicit": "2"}
+    )
+    assert isinstance(response, httpx.Response)
+    assert fake.captured["method"] == "GET"
+    assert fake.captured["url"] == "services/web:80/proxy/data"
+    assert fake.captured["params"] == {"inline": "1", "explicit": "2"}
+    assert fake.captured["namespace"] == "default"
+    assert fake.captured["version"] == "v1"
+
+
+async def test_service_proxy_request_named_port_no_params():
+    service = Service(
+        {
+            "metadata": {"name": "web", "namespace": "default"},
+            "spec": {"ports": [{"name": "http", "port": 80}]},
+        }
+    )
+
+    class FakeApi:
+        namespace = "default"
+
+        def __init__(self):
+            self.captured = {}
+
+        @asynccontextmanager
+        async def call_api(self, method, **kwargs):
+            self.captured["method"] = method
+            self.captured.update(kwargs)
+            yield httpx.Response(200)
+
+    fake = FakeApi()
+    service.api = fake
+
+    await service.async_proxy_http_request("GET", "/healthz", port="http")
+    assert fake.captured["url"] == "services/web:http/proxy/healthz"
+    # No query and no params kwarg -> params is not forwarded to the API call.
+    assert "params" not in fake.captured
 
 
 async def test_pod_logs(example_pod_spec):
