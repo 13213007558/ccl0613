@@ -205,6 +205,52 @@ run ./check_git_checkout_up_to_date.py -d "$GIT_TMP2"
 
 
 
+# ============================================================================ #
+echo "Testing --ignore pattern support for build artifacts:"
+
+# The repo is clean at this point (all changes committed above)
+run ./check_git_uncommitted_changes.py -d "$GIT_TMP"
+
+# -- Create build artifacts that ops would want to ignore --
+touch "$GIT_TMP/foo.pyc"
+mkdir -p "$GIT_TMP/dist"
+touch "$GIT_TMP/dist/output.tar.gz"
+mkdir -p "$GIT_TMP/.cache"
+touch "$GIT_TMP/.cache/data"
+
+echo "without --ignore these build artifacts trigger CRITICAL:"
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP"
+
+echo "single --ignore '*.pyc' only suppresses .pyc, dist/ and .cache/ still trigger:"
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP" -i '*.pyc'
+
+echo "multiple --ignore patterns suppress all build artifacts → OK:"
+run ./check_git_uncommitted_changes.py -d "$GIT_TMP" -i '*.pyc' -i 'dist/*' -i '.cache/*'
+
+echo "multiple --ignore with -v still returns OK and shows ignored files:"
+run_grep "ignored" ./check_git_uncommitted_changes.py -d "$GIT_TMP" -i '*.pyc' -i 'dist/*' -i '.cache/*' -v
+
+echo "perfdata includes ignored_files counter:"
+run_grep "ignored_files=3" ./check_git_uncommitted_changes.py -d "$GIT_TMP" -i '*.pyc' -i 'dist/*' -i '.cache/*'
+
+echo "real code change still triggers CRITICAL even with --ignore patterns set:"
+echo "real change" >> "$GIT_TMP/$gitfile"
+run_fail 2 ./check_git_uncommitted_changes.py -d "$GIT_TMP" -i '*.pyc' -i 'dist/*' -i '.cache/*'
+
+echo "perfdata shows both real change and ignored files:"
+run_grep "changed_files=1.*ignored_files=3" ./check_git_uncommitted_changes.py -d "$GIT_TMP" -i '*.pyc' -i 'dist/*' -i '.cache/*'
+
+# revert the real change so cleanup is tidy
+pushd "$GIT_TMP"
+git checkout -- "$gitfile"
+popd
+hr
+
+# -- Cleanup build artifacts --
+rm -f "$GIT_TMP/foo.pyc"
+rm -rf "$GIT_TMP/dist" "$GIT_TMP/.cache"
+
+
 rm -fr "$GIT_TMP" "$GIT_TMP2"
 trap '' EXIT
 
