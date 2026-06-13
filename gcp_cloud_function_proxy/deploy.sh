@@ -40,6 +40,19 @@ if [ -n "${vpc_connector:-}" ]; then
     opts+=(--vpc-connector "$vpc_connector" --egress-settings all)
 fi
 
+# Comma-separated whitelist of target hostnames the proxy is allowed to reach.
+# Example: ALLOWED_HOSTS="ifconfig.co,api.example.com"
+# If unset or empty, the function rejects ALL requests.
+if [ -z "${ALLOWED_HOSTS:-}" ]; then
+    echo "WARNING: ALLOWED_HOSTS is not set – the function will reject all requests." >&2
+    echo "         Set ALLOWED_HOSTS env var or pass --set-env-vars ALLOWED_HOSTS=... to gcloud." >&2
+fi
+
+env_vars=""
+if [ -n "${ALLOWED_HOSTS:-}" ]; then
+    env_vars="ALLOWED_HOSTS=${ALLOWED_HOSTS}"
+fi
+
 set -x
 gcloud functions deploy "$name" --trigger-http \
                                 --security-level=secure-always \
@@ -48,6 +61,7 @@ gcloud functions deploy "$name" --trigger-http \
                                 --memory 128MB \
                                 --region "$region" \
                                 --timeout 60 \
+                                ${env_vars:+--set-env-vars "$env_vars"} \
                                 "${opts[@]}" \
                                 --quiet  # don't prompt to --allow-unauthenticated
                                 #--max-instances 1

@@ -17,6 +17,10 @@ SHELL = /usr/bin/env bash
 default: deploy
 	@:
 
+.PHONY: test
+test:
+	@python -m pytest tests/ -v
+
 .PHONY: deploy
 deploy:
 	@./deploy.sh
