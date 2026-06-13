@@ -72,6 +72,7 @@
                     </div>
                     <div class="order-3 xl:order-2">
                       <h4
+                        x-text="$store.profile.info.firstName + ' ' + $store.profile.info.lastName"
                         class="mb-2 text-lg font-semibold text-center text-gray-800 dark:text-white/90 xl:text-left"
                       >
                         Musharof Chowdhury
@@ -79,13 +80,19 @@
                       <div
                         class="flex flex-col items-center gap-1 text-center xl:flex-row xl:gap-3 xl:text-left"
                       >
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
+                        <p
+                          x-text="$store.profile.info.bio"
+                          class="text-sm text-gray-500 dark:text-gray-400"
+                        >
                           Team Manager
                         </p>
                         <div
                           class="hidden h-3.5 w-px bg-gray-300 dark:bg-gray-700 xl:block"
                         ></div>
-                        <p class="text-sm text-gray-500 dark:text-gray-400">
+                        <p
+                          x-text="$store.profile.address.cityState"
+                          class="text-sm text-gray-500 dark:text-gray-400"
+                        >
                           Arizona, United States
                         </p>
                       </div>
@@ -168,7 +175,7 @@
                   </div>
 
                   <button
-                    @click="isProfileInfoModal = true"
+                    @click="$store.profile.openInfo(); isProfileInfoModal = true"
                     class="flex w-full items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.03] dark:hover:text-gray-200 lg:inline-flex lg:w-auto"
                   >
                     <svg
@@ -198,11 +205,20 @@
                   class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between"
                 >
                   <div>
-                    <h4
-                      class="text-lg font-semibold text-gray-800 dark:text-white/90 lg:mb-6"
-                    >
-                      Personal Information
-                    </h4>
+                    <div class="mb-4 flex flex-wrap items-center gap-3 lg:mb-6">
+                      <h4
+                        class="text-lg font-semibold text-gray-800 dark:text-white/90"
+                      >
+                        Personal Information
+                      </h4>
+                      <span
+                        x-show="$store.profile.hasInfoDraft"
+                        style="display: none"
+                        class="inline-flex items-center whitespace-nowrap rounded-full bg-warning-50 px-2.5 py-0.5 text-xs font-medium text-warning-600 dark:bg-warning-500/15 dark:text-warning-500"
+                      >
+                        Unsaved draft
+                      </span>
+                    </div>
 
                     <div
                       class="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-7 2xl:gap-x-32"
@@ -214,6 +230,7 @@
                           First Name
                         </p>
                         <p
+                          x-text="$store.profile.info.firstName"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           Musharof
@@ -227,6 +244,7 @@
                           Last Name
                         </p>
                         <p
+                          x-text="$store.profile.info.lastName"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           Chowdhury
@@ -240,6 +258,7 @@
                           Email address
                         </p>
                         <p
+                          x-text="$store.profile.info.email"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           randomuser@pimjo.com
@@ -253,6 +272,7 @@
                           Phone
                         </p>
                         <p
+                          x-text="$store.profile.info.phone"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           +09 363 398 46
@@ -266,6 +286,7 @@
                           Bio
                         </p>
                         <p
+                          x-text="$store.profile.info.bio"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           Team Manager
@@ -275,7 +296,7 @@
                   </div>
 
                   <button
-                    @click="isProfileInfoModal = true"
+                    @click="$store.profile.openInfo(); isProfileInfoModal = true"
                     class="flex w-full items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.03] dark:hover:text-gray-200 lg:inline-flex lg:w-auto"
                   >
                     <svg
@@ -304,11 +325,20 @@
                   class="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between"
                 >
                   <div>
-                    <h4
-                      class="text-lg font-semibold text-gray-800 dark:text-white/90 lg:mb-6"
-                    >
-                      Address
-                    </h4>
+                    <div class="mb-4 flex flex-wrap items-center gap-3 lg:mb-6">
+                      <h4
+                        class="text-lg font-semibold text-gray-800 dark:text-white/90"
+                      >
+                        Address
+                      </h4>
+                      <span
+                        x-show="$store.profile.hasAddressDraft"
+                        style="display: none"
+                        class="inline-flex items-center whitespace-nowrap rounded-full bg-warning-50 px-2.5 py-0.5 text-xs font-medium text-warning-600 dark:bg-warning-500/15 dark:text-warning-500"
+                      >
+                        Unsaved draft
+                      </span>
+                    </div>
 
                     <div
                       class="grid grid-cols-1 gap-4 lg:grid-cols-2 lg:gap-7 2xl:gap-x-32"
@@ -320,6 +350,7 @@
                           Country
                         </p>
                         <p
+                          x-text="$store.profile.address.country"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           United States
@@ -333,6 +364,7 @@
                           City/State
                         </p>
                         <p
+                          x-text="$store.profile.address.cityState"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           Arizona, United States
@@ -346,6 +378,7 @@
                           Postal Code
                         </p>
                         <p
+                          x-text="$store.profile.address.postalCode"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           ERT 2489
@@ -359,6 +392,7 @@
                           TAX ID
                         </p>
                         <p
+                          x-text="$store.profile.address.taxId"
                           class="text-sm font-medium text-gray-800 dark:text-white/90"
                         >
                           AS4568384
@@ -368,7 +402,7 @@
                   </div>
 
                   <button
-                    @click="isProfileAddressModal = true"
+                    @click="$store.profile.openAddress(); isProfileAddressModal = true"
                     class="flex w-full items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-3 text-sm font-medium text-gray-700 shadow-theme-xs hover:bg-gray-50 hover:text-gray-800 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-white/[0.03] dark:hover:text-gray-200 lg:inline-flex lg:w-auto"
                   >
                     <svg

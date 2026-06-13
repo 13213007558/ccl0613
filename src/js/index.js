@@ -17,6 +17,106 @@ import "./components/image-resize";
 
 Alpine.plugin(persist);
 window.Alpine = Alpine;
+
+// ===== Profile page data store =====
+// Centralizes profile data so the page display and both edit modals share a
+// single source of truth. Each section keeps four layers of state:
+//   - committed  : published values shown on the page (persisted)
+//   - draft      : work-in-progress saved via "Save Draft" (persisted, null = none)
+//   - form       : the live editing buffer bound to the modal inputs (not persisted)
+//   - snapshot   : the form state captured when the modal opened (for cancel/revert)
+const deepCopy = (value) => JSON.parse(JSON.stringify(value));
+
+const defaultProfileInfo = {
+  facebook: "https://facebook.com/PimjoHQ",
+  x: "https://x.com/PimjoHQ",
+  linkedin: "https://linkedin.com/PimjoHQ",
+  instagram: "https://instagram.com/PimjoHQ",
+  firstName: "Musharof",
+  lastName: "Chowdhury",
+  email: "randomuser@pimjo.com",
+  phone: "+09 363 398 46",
+  bio: "Team Manager",
+};
+
+const defaultProfileAddress = {
+  country: "United States",
+  cityState: "Arizona, United States",
+  postalCode: "ERT 2489",
+  taxId: "AS4568384",
+};
+
+Alpine.store("profile", {
+  // Published values (shown on the page), persisted across refresh.
+  info: Alpine.$persist(deepCopy(defaultProfileInfo)).as("tailadmin_profile_info"),
+  address: Alpine.$persist(deepCopy(defaultProfileAddress)).as(
+    "tailadmin_profile_address",
+  ),
+
+  // Saved drafts, persisted across refresh. null means "no draft".
+  infoDraft: Alpine.$persist(null).as("tailadmin_profile_info_draft"),
+  addressDraft: Alpine.$persist(null).as("tailadmin_profile_address_draft"),
+
+  // Transient editing buffers + open-time snapshots (not persisted).
+  infoForm: deepCopy(defaultProfileInfo),
+  addressForm: deepCopy(defaultProfileAddress),
+  infoSnapshot: deepCopy(defaultProfileInfo),
+  addressSnapshot: deepCopy(defaultProfileAddress),
+
+  // Whether the "Draft saved" confirmation is currently showing.
+  infoDraftSaved: false,
+  addressDraftSaved: false,
+
+  get hasInfoDraft() {
+    return this.infoDraft !== null;
+  },
+  get hasAddressDraft() {
+    return this.addressDraft !== null;
+  },
+
+  // ----- Personal information -----
+  openInfo() {
+    this.infoForm = deepCopy(this.infoDraft ?? this.info);
+    this.infoSnapshot = deepCopy(this.infoForm);
+    this.infoDraftSaved = false;
+  },
+  saveInfoDraft() {
+    this.infoDraft = deepCopy(this.infoForm);
+    this.infoDraftSaved = true;
+  },
+  cancelInfo() {
+    // Revert the inputs to how they were when the modal opened. Any explicitly
+    // saved draft is kept untouched.
+    this.infoForm = deepCopy(this.infoSnapshot);
+    this.infoDraftSaved = false;
+  },
+  saveInfo() {
+    this.info = deepCopy(this.infoForm);
+    this.infoDraft = null; // published, so the draft is no longer pending
+    this.infoDraftSaved = false;
+  },
+
+  // ----- Address -----
+  openAddress() {
+    this.addressForm = deepCopy(this.addressDraft ?? this.address);
+    this.addressSnapshot = deepCopy(this.addressForm);
+    this.addressDraftSaved = false;
+  },
+  saveAddressDraft() {
+    this.addressDraft = deepCopy(this.addressForm);
+    this.addressDraftSaved = true;
+  },
+  cancelAddress() {
+    this.addressForm = deepCopy(this.addressSnapshot);
+    this.addressDraftSaved = false;
+  },
+  saveAddress() {
+    this.address = deepCopy(this.addressForm);
+    this.addressDraft = null;
+    this.addressDraftSaved = false;
+  },
+});
+
 Alpine.start();
 
 // Init flatpickr
