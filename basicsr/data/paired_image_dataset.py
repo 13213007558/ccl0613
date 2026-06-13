@@ -31,6 +31,9 @@ class PairedImageDataset(data.Dataset):
         gt_size (int): Cropped patched size for gt patches.
         use_hflip (bool): Use horizontal flips.
         use_rot (bool): Use rotation (use vertical flip and transposing h and w for implementation).
+        return_aug_status (bool): Return the flip/rotation augmentation status (hflip, vflip, rot90) of each
+            sample under the 'aug_status' key. Useful for debugging the paired training augmentation.
+            Default: False.
         scale (bool): Scale, which will be added automatically.
         phase (str): 'train' or 'val'.
     """
@@ -75,13 +78,21 @@ class PairedImageDataset(data.Dataset):
         img_bytes = self.file_client.get(lq_path, 'lq')
         img_lq = imfrombytes(img_bytes, float32=True)
 
+        # optionally report the flip/rotation augmentation status for debugging
+        return_aug_status = self.opt.get('return_aug_status', False)
+        aug_status = (False, False, False)
+
         # augmentation for training
         if self.opt['phase'] == 'train':
             gt_size = self.opt['gt_size']
             # random crop
             img_gt, img_lq = paired_random_crop(img_gt, img_lq, gt_size, scale, gt_path)
             # flip, rotation
-            img_gt, img_lq = augment([img_gt, img_lq], self.opt['use_hflip'], self.opt['use_rot'])
+            if return_aug_status:
+                (img_gt, img_lq), aug_status = augment([img_gt, img_lq], self.opt['use_hflip'], self.opt['use_rot'],
+                                                       return_status=True)
+            else:
+                img_gt, img_lq = augment([img_gt, img_lq], self.opt['use_hflip'], self.opt['use_rot'])
 
         # color space transform
         if 'color' in self.opt and self.opt['color'] == 'y':
@@ -100,7 +111,11 @@ class PairedImageDataset(data.Dataset):
             normalize(img_lq, self.mean, self.std, inplace=True)
             normalize(img_gt, self.mean, self.std, inplace=True)
 
-        return {'lq': img_lq, 'gt': img_gt, 'lq_path': lq_path, 'gt_path': gt_path}
+        out = {'lq': img_lq, 'gt': img_gt, 'lq_path': lq_path, 'gt_path': gt_path}
+        if return_aug_status:
+            hflip, vflip, rot90 = aug_status
+            out['aug_status'] = {'hflip': hflip, 'vflip': vflip, 'rot90': rot90}
+        return out
 
     def __len__(self):
         return len(self.paths)

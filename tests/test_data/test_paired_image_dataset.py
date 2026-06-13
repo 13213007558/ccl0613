@@ -1,3 +1,4 @@
+import copy
 import yaml
 
 from basicsr.data.paired_image_dataset import PairedImageDataset
@@ -95,3 +96,53 @@ phase: train
     assert result['lq'].shape == (1, 120, 123)
     assert result['lq_path'] == 'baboon'
     assert result['gt_path'] == 'baboon'
+
+
+def test_pairedimagedataset_return_aug_status():
+    """Test PairedImageDataset: optionally return the flip/rotation augmentation status for debugging."""
+
+    opt_str = r"""
+name: Test
+type: PairedImageDataset
+dataroot_gt: tests/data/gt.lmdb
+dataroot_lq: tests/data/lq.lmdb
+io_backend:
+    type: lmdb
+
+scale: 4
+gt_size: 128
+use_hflip: true
+use_rot: true
+
+phase: train
+return_aug_status: true
+"""
+    opt = yaml.safe_load(opt_str)
+
+    # ------- flag on + train: 'aug_status' present as a dict of bools ------- #
+    dataset = PairedImageDataset(copy.deepcopy(opt))
+    result = dataset.__getitem__(0)
+    # the original keys are still there, plus the new 'aug_status'
+    assert {'lq', 'gt', 'lq_path', 'gt_path', 'aug_status'}.issubset(set(result.keys()))
+    aug_status = result['aug_status']
+    assert set(aug_status.keys()) == {'hflip', 'vflip', 'rot90'}
+    for key in ('hflip', 'vflip', 'rot90'):
+        assert isinstance(aug_status[key], bool)
+    # images are still produced as usual
+    assert result['gt'].shape == (3, 128, 128)
+    assert result['lq'].shape == (3, 32, 32)
+
+    # ------- flag off (default): behavior unchanged, no 'aug_status' key ------- #
+    opt_default = copy.deepcopy(opt)
+    opt_default.pop('return_aug_status')
+    dataset = PairedImageDataset(opt_default)
+    result = dataset.__getitem__(0)
+    assert set(result.keys()) == {'lq', 'gt', 'lq_path', 'gt_path'}
+    assert 'aug_status' not in result
+
+    # ------- flag on + non-train: no augmentation is applied -> all False ------- #
+    opt_test = copy.deepcopy(opt)
+    opt_test['phase'] = 'test'
+    dataset = PairedImageDataset(opt_test)
+    result = dataset.__getitem__(0)
+    assert result['aug_status'] == {'hflip': False, 'vflip': False, 'rot90': False}
