@@ -78,6 +78,7 @@ class AWSUnusedAccessKeys(CLI):
         self.age = None
         self.now = None
         self.only_active = False
+        self.new_key_grace = 0
         self.timeout_default = 300
         self.msg = 'AWSUnusedAccessKeys msg not defined'
 
@@ -86,12 +87,22 @@ class AWSUnusedAccessKeys(CLI):
                      help='Show only access keys not used in the last N days (default: 30)')
         self.add_opt('-o', '--only-active', action='store_true',
                      help='Only show access keys that are active')
+        self.add_opt('--new-key-grace', type=float, default=0,
+                     help='Grace period in days for newly created keys that have NEVER been used. '
+                          'Suppresses brand new keys not yet used by applications '
+                          '(eg. freshly rotated keys not picked up yet). Only applies to keys with '
+                          'no last-used date; does not affect the --age threshold for previously '
+                          'used keys (default: 0 = disabled)')
 
     def process_args(self):
         self.no_args()
         self.age = self.get_opt('age')
         if self.age is not None:
             validate_int(self.age, 'age')
+        self.only_active = self.get_opt('only-active')
+        self.new_key_grace = self.get_opt('new-key-grace')
+        if self.new_key_grace is not None:
+            validate_int(self.new_key_grace, 'new key grace')
 
     def run(self):
         iam = boto3.client('iam')
@@ -110,7 +121,13 @@ class AWSUnusedAccessKeys(CLI):
             raise
         csv_content = result['Content']
         log.debug('%s', csv_content)
-        filehandle = StringIO(unicode(csv_content))
+        # boto3 returns the credential report Content as bytes
+        if isinstance(csv_content, bytes):
+            csv_content = csv_content.decode('utf-8')
+        self.process_report(csv_content)
+
+    def process_report(self, csv_content):
+        filehandle = StringIO(csv_content)
         filehandle.seek(0)
         csvreader = csv.reader(filehandle)
         headers = next(csvreader)
@@ -122,9 +139,16 @@ class AWSUnusedAccessKeys(CLI):
         assert headers[13] == 'access_key_2_active'
         assert headers[14] == 'access_key_2_last_rotated'
         assert headers[15] == 'access_key_2_last_used_date'
-        self.now = datetime.utcnow()
+        if self.now is None:
+            self.now = datetime.utcnow()
         for row in csvreader:
             self.process_user(row)
+
+    def _days_since(self, timestamp):
+        # %z not working in Python 2.7 but we already know it's +00:00
+        _datetime = datetime.strptime(timestamp.split('+')[0], '%Y-%m-%dT%H:%M:%S')
+        age_timedelta = self.now - _datetime.replace(tzinfo=None)
+        return int(floor(age_timedelta.total_seconds() / 86400.0))
 
     def process_user(self, row):
         log.debug('processing user: %s', row)
@@ -155,12 +179,14 @@ class AWSUnusedAccessKeys(CLI):
             if last_used == 'N/A':
                 if created == 'N/A':
                     continue
+                # grace period only applies to keys that have NEVER been used:
+                # suppress brand new keys not yet picked up by applications
+                # (eg. freshly rotated keys). Does not affect the --age threshold.
+                if self.new_key_grace and self._days_since(created) < self.new_key_grace:
+                    continue
                 self.print_key(user, key, active, 'N/A', last_used, created)
                 continue
-            # %z not working in Python 2.7 but we already know it's +00:00
-            _datetime = datetime.strptime(last_used.split('+')[0], '%Y-%m-%dT%H:%M:%S')
-            age_timedelta = self.now - _datetime.replace(tzinfo=None)
-            age_days = int(floor(age_timedelta.total_seconds() / 86400.0))
+            age_days = self._days_since(last_used)
             if age_days > self.age:
                 self.print_key(user, key, active, age_days, last_used, created)
 
