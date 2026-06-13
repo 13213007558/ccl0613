@@ -1,12 +1,20 @@
 """UI for running pipelines from the web browser"""
 
 import json
+from typing import List
 
 import flask
 
 from mara_page import _, bootstrap, response, acl
 from . import views
 from .. import pipelines, config
+
+
+def _parse_node_ids(ids: str) -> List[str]:
+    """Parse a '/'-separated node-id string from the URL into a clean list of non-empty ids."""
+    if not ids:
+        return []
+    return [id for id in ids.split('/') if id]
 
 
 @views.blueprint.route('/run-', defaults={'path': '', 'with_upstreams': False, 'ids': None})
@@ -29,8 +37,9 @@ def run_page(path: str, with_upstreams: bool, ids: str):
     assert (isinstance(pipeline, pipelines.Pipeline))
 
     # a list of nodes to run selectively in the pipeline
+    node_ids = _parse_node_ids(ids)
     nodes = []
-    for id in (ids.split('/') if ids else []):
+    for id in node_ids:
         node = pipeline.nodes.get(id)
         if not node:
             flask.abort(404, f'Node "{id}" not found in pipeline "{path}"')
@@ -102,7 +111,13 @@ def do_run(path: str, with_upstreams: bool, ids: str):
     if not found:
         flask.abort(404, f'Pipeline "{path}" not found')
 
-    nodes = {pipeline.nodes[id] for id in (ids.split('/') if ids else [])}
+    node_ids = _parse_node_ids(ids)
+    nodes = set()
+    for id in node_ids:
+        node = pipeline.nodes.get(id)
+        if not node:
+            flask.abort(404, f'Node "{id}" not found in pipeline "{path}"')
+        nodes.add(node)
 
     def process_events():
         for event in execution.run_pipeline(pipeline, nodes, with_upstreams):
