@@ -40,6 +40,13 @@ if [ -n "${vpc_connector:-}" ]; then
     opts+=(--vpc-connector "$vpc_connector" --egress-settings all)
 fi
 
+# comma-separated allow list of target hosts the proxy may query, read by main.py at runtime
+# eg. ALLOWED_HOSTS="ifconfig.co,example.com" ./deploy.sh
+# without it the function rejects every request (fails closed), so it is effectively required
+if [ -n "${ALLOWED_HOSTS:-}" ]; then
+    opts+=(--set-env-vars "ALLOWED_HOSTS=$ALLOWED_HOSTS")
+fi
+
 set -x
 gcloud functions deploy "$name" --trigger-http \
                                 --security-level=secure-always \
