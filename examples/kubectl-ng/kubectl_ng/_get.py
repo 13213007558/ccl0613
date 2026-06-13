@@ -1,14 +1,17 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026, Kr8s Developers (See LICENSE for list)
 # SPDX-License-Identifier: BSD 3-Clause License
 
+import json
 from datetime import datetime
 
 import anyio
 import rich.table
 import typer
+import yaml
 from rich import box
 from rich.console import Console
 from rich.live import Live
+from rich.syntax import Syntax
 from rich.text import Text
 
 import kr8s
@@ -50,6 +53,73 @@ def get_change_indicator(old_value, new_value):
 
 
 console = Console()
+
+VALID_OUTPUT_FORMATS = ("json", "yaml", "name")
+
+
+def _collect_objects(data, resource_names):
+    """Collect resource objects from Table responses, filtered by name if given."""
+    items = []
+    for _kind, response in data.items():
+        for row in response.rows:
+            name = row["object"]["metadata"]["name"]
+            if not resource_names or name == resource_names[0]:
+                items.append(row["object"])
+    return items
+
+
+def _output_name(data, resource_names):
+    """Print resource names in kubectl -o name format (kind/name)."""
+    for _kind, response in data.items():
+        for row in response.rows:
+            name = row["object"]["metadata"]["name"]
+            if not resource_names or name == resource_names[0]:
+                kind_lower = row["object"]["kind"].lower()
+                console.print(f"{kind_lower}/{name}")
+
+
+def _output_json(data, resource_names):
+    """Print resources as JSON."""
+    items = _collect_objects(data, resource_names)
+    if resource_names and len(items) == 1:
+        console.print(
+            Syntax(json.dumps(items[0], indent=2), "json", background_color="default")
+        )
+    else:
+        result = {
+            "apiVersion": "v1",
+            "kind": "List",
+            "items": items,
+        }
+        console.print(
+            Syntax(json.dumps(result, indent=2), "json", background_color="default")
+        )
+
+
+def _output_yaml(data, resource_names):
+    """Print resources as YAML."""
+    items = _collect_objects(data, resource_names)
+    if resource_names and len(items) == 1:
+        console.print(
+            Syntax(
+                yaml.dump(items[0], default_flow_style=False),
+                "yaml",
+                background_color="default",
+            )
+        )
+    else:
+        result = {
+            "apiVersion": "v1",
+            "kind": "List",
+            "items": items,
+        }
+        console.print(
+            Syntax(
+                yaml.dump(result, default_flow_style=False),
+                "yaml",
+                background_color="default",
+            )
+        )
 
 
 async def draw_table(
@@ -194,6 +264,12 @@ async def get(
         "--watch",
         help="After listing/getting the requested object, watch for changes.",
     ),
+    output: str = typer.Option(
+        "",
+        "-o",
+        "--output",
+        help="Output format. One of: (json, yaml, name).",
+    ),
 ):
     """Display one or many resources.
 
@@ -219,6 +295,17 @@ async def get(
         raise typer.BadParameter(
             f"Format '{' '.join(resources)}' not currently supported."
         )
+
+    # Validate output format
+    if output and output not in VALID_OUTPUT_FORMATS:
+        console.print(
+            f"error: --output must be one of: {', '.join(VALID_OUTPUT_FORMATS)}"
+        )
+        raise typer.Exit(code=1)
+    if output and watch:
+        console.print("error: --output cannot be used with --watch")
+        raise typer.Exit(code=1)
+
     kubernetes = await kr8s.asyncio.api()
     if namespace:
         kubernetes.namespace = namespace
@@ -226,6 +313,17 @@ async def get(
         kubernetes.namespace = kr8s.ALL
 
     data = await get_resources(resources, label_selector, field_selector)
+
+    # Handle structured output formats
+    if output == "name":
+        _output_name(data, resource_names)
+        return
+    elif output == "json":
+        _output_json(data, resource_names)
+        return
+    elif output == "yaml":
+        _output_yaml(data, resource_names)
+        return
 
     if not watch:
         for kind, response in data.items():
