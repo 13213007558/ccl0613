@@ -21,6 +21,9 @@ Nagios Plugin to check the status of a Docker container via the Docker API
 
 Raises warning if Paused or Restarting
 
+Optionally raises Warning if the container has not been running for at least --min-uptime seconds
+(useful for detecting containers that have only just (re)started or that keep restarting)
+
 Raises Critical if Exited / Dead / OOMKilled or has a non-zero exit code or Error detected
 
 Outputs start time, plus finished time if exited / dead
@@ -54,14 +57,14 @@ sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
     from harisekhon.utils import log, jsonpp, CriticalError, sec2human
-    from harisekhon.utils import validate_chars
+    from harisekhon.utils import validate_chars, validate_int
     from harisekhon import DockerNagiosPlugin
 except ImportError:
     print(traceback.format_exc(), end='')
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3'
+__version__ = '0.4'
 
 
 class CheckDockerContainerStatus(DockerNagiosPlugin):
@@ -74,15 +77,24 @@ class CheckDockerContainerStatus(DockerNagiosPlugin):
         self.msg = 'Docker msg not defined'
         self.container = None
         self.expected_id = None
+        self.min_uptime = None
 
     def add_options(self):
         super(CheckDockerContainerStatus, self).add_options()
         self.add_opt('-C', '--container', help='Docker container name or id')
+        self.add_opt('--min-uptime', metavar='SECS',
+                     help='Minimum uptime in secs the container must have been running, '
+                          'otherwise raises WARNING (optional, useful for detecting '
+                          'containers that have only just (re)started or that keep restarting)')
 
     def process_options(self):
         super(CheckDockerContainerStatus, self).process_options()
         self.container = self.get_opt('container')
         validate_chars(self.container, 'docker container', r'A-Za-z0-9/:\._-')
+        self.min_uptime = self.get_opt('min_uptime')
+        if self.min_uptime is not None:
+            validate_int(self.min_uptime, 'min uptime', 0)
+            self.min_uptime = int(self.min_uptime)
 
     def check(self, client):
         # containers = client.containers.list()
@@ -131,6 +143,14 @@ class CheckDockerContainerStatus(DockerNagiosPlugin):
         if self.verbose:
             human_time = self.calculate_human_age(started)
             self.msg += ' ({} ago)'.format(human_time)
+        if self.min_uptime and status == 'running':
+            uptime_secs = self.calculate_age_secs(started)
+            if uptime_secs < self.min_uptime:
+                self.warning()
+                self.msg += ', container up for only {:.0f} secs ({})' \
+                            ' which is less than --min-uptime of {} secs ({})' \
+                            .format(uptime_secs, sec2human(uptime_secs),
+                                    self.min_uptime, sec2human(self.min_uptime))
         if finished != '0001-01-01T00:00:00Z':
             self.msg += ", finished at '{}'".format(finished)
             if self.verbose:
@@ -138,13 +158,15 @@ class CheckDockerContainerStatus(DockerNagiosPlugin):
                 self.msg += ' ({} ago)'.format(human_time)
 
     @staticmethod
-    def calculate_human_age(timestr):
+    def calculate_age_secs(timestr):
         #started_datetime = time.strptime(started, '%Y-%m-%dT%H:%M:%S.%fZ')
         parsed_datetime = datetime.strptime(timestr.split('.')[0], '%Y-%m-%dT%H:%M:%S')
         time_delta = datetime.now() - parsed_datetime
-        secs_ago = time_delta.total_seconds()
-        human_time = sec2human(secs_ago)
-        return human_time
+        return time_delta.total_seconds()
+
+    @staticmethod
+    def calculate_human_age(timestr):
+        return sec2human(CheckDockerContainerStatus.calculate_age_secs(timestr))
 
 
 if __name__ == '__main__':
