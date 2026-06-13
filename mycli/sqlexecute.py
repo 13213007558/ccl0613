@@ -67,7 +67,7 @@ class ServerInfo:
 
         re_species = (
             (r"(?P<version>[0-9\.]+)-MariaDB", ServerSpecies.MariaDB),
-            (r"[0-9\.]*-TiDB-v(?P<version>[0-9\.]+)-?(?P<comment>[a-z0-9\-]*)", ServerSpecies.TiDB),
+            (r"TiDB-v?(?P<version>[0-9\.]+)", ServerSpecies.TiDB),
             (r"(?P<version>[0-9\.]+)[a-z0-9]*-(?P<comment>[0-9]+$)", ServerSpecies.Percona),
             # Also matches plain "X.Y.Z" with no suffix (e.g. Homebrew MySQL).
             (r"(?P<version>[0-9]+\.[0-9]+\.[0-9]+)[a-z0-9]*(-(?P<comment>[A-Za-z0-9_]+))?", ServerSpecies.MySQL),
