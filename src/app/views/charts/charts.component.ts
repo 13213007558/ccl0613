@@ -1,19 +1,41 @@
 import { Component } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ChartData } from 'chart.js';
 import { ChartjsComponent } from '@coreui/angular-chartjs';
-import { CardBodyComponent, CardComponent, CardHeaderComponent, ColComponent, RowComponent } from '@coreui/angular';
+import {
+  CardBodyComponent,
+  CardComponent,
+  CardHeaderComponent,
+  ColComponent,
+  FormCheckInputDirective,
+  FormCheckLabelDirective,
+  RowComponent
+} from '@coreui/angular';
 import { DocsCalloutComponent } from '@docs-components/public-api';
 
 @Component({
   selector: 'app-charts',
   templateUrl: './charts.component.html',
-  imports: [RowComponent, ColComponent, DocsCalloutComponent, CardComponent, CardHeaderComponent, CardBodyComponent, ChartjsComponent]
+  imports: [
+    RowComponent, ColComponent, DocsCalloutComponent,
+    CardComponent, CardHeaderComponent, CardBodyComponent,
+    ChartjsComponent, FormsModule, FormCheckInputDirective, FormCheckLabelDirective
+  ]
 })
 export class ChartsComponent {
 
-  options = {
-    maintainAspectRatio: false
-  };
+  showLegend = true;
+
+  get options() {
+    return {
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: this.showLegend
+        }
+      }
+    };
+  }
 
   months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
