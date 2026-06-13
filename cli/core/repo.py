@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Annotated
 
 from rich.progress import SpinnerColumn, TextColumn
 from rich.table import Table
@@ -419,8 +421,57 @@ def _get_library_info(lib: dict, config: ConfigManager, libraries_path: Path) ->
     return url_or_path, branch, directory, type_display, type_icon, status
 
 
+def _build_library_entries(libraries: list[dict], config: ConfigManager) -> list[dict]:
+    """Build structured data for all libraries (machine-readable, no Rich markup)."""
+    libraries_path = config.get_libraries_path()
+    entries = []
+    for lib in libraries:
+        lib_type = lib.get("type", "git")
+        enabled = lib.get("enabled", True)
+
+        if lib_type == "git":
+            url_or_path = lib.get("url", "")
+            branch = lib.get("branch", "main")
+            directory = lib.get("directory", "library")
+            library_path = _get_library_path_for_git(lib, libraries_path, lib.get("name", ""))
+            exists = library_path.exists()
+        elif lib_type == "static":
+            url_or_path = lib.get("path", "")
+            branch = None
+            directory = None
+            library_path = _get_library_path_for_static(lib, config)
+            exists = library_path.exists()
+        else:
+            url_or_path = None
+            branch = None
+            directory = None
+            exists = False
+
+        if not enabled:
+            status = "disabled"
+        elif exists:
+            status = "available"
+        else:
+            status = "not found"
+
+        entries.append({
+            "name": lib.get("name", ""),
+            "type": lib_type,
+            "url_or_path": url_or_path,
+            "branch": branch,
+            "directory": directory,
+            "enabled": enabled,
+            "status": status,
+        })
+    return entries
+
+
 @app.command()
-def list() -> None:
+def list(
+    json_output: Annotated[
+        bool, Option("--json", help="Output JSON format instead of rich table")
+    ] = False,
+) -> None:
     """List all configured libraries."""
     config = ConfigManager()
     libraries = config.get_libraries()
@@ -429,6 +480,13 @@ def list() -> None:
         display.text("No libraries configured.", style="yellow")
         return
 
+    entries = _build_library_entries(libraries, config)
+
+    if json_output:
+        display.text(json.dumps(entries, indent=2))
+        return
+
+    # Default: Rich table output
     settings = display.settings
     table = Table(
         title="Configured Libraries",
@@ -442,14 +500,26 @@ def list() -> None:
     table.add_column("Type", style="cyan")
     table.add_column("Status", style="green")
 
-    libraries_path = config.get_libraries_path()
+    for entry in entries:
+        type_icon = IconManager.UI_LIBRARY_GIT if entry["type"] == "git" else IconManager.UI_LIBRARY_STATIC
+        type_display = f"{type_icon} {entry['type']}"
 
-    for lib in libraries:
-        name = lib.get("name", "")
-        url_or_path, branch, directory, type_display, _type_icon, status = _get_library_info(
-            lib, config, libraries_path
+        status = entry["status"]
+        if status == "available":
+            status_display = "[green]available[/green]"
+        elif status == "disabled":
+            status_display = "[dim]disabled[/dim]"
+        else:
+            status_display = "[yellow]not found[/yellow]"
+
+        table.add_row(
+            entry["name"],
+            entry["url_or_path"] or "",
+            entry["branch"] or "-",
+            entry["directory"] or "-",
+            type_display,
+            status_display,
         )
-        table.add_row(name, url_or_path, branch, directory, type_display, status)
 
     display.print_table(table)
 
