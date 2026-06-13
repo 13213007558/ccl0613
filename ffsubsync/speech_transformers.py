@@ -654,6 +654,7 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
         ref_stream: Optional[str] = None,
         vlc_mode: bool = False,
         gui_mode: bool = False,
+        progress_handler: Optional[Callable[["ProgressInfo"], None]] = None,
     ) -> None:
         super(MultiSegmentVideoSpeechTransformer, self).__init__()
         # sampling is audio-only, so drop any "subs_then_" prefix (embedded-subtitle
@@ -670,6 +671,9 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
         self.ref_stream: Optional[str] = ref_stream
         self.vlc_mode: bool = vlc_mode
         self.gui_mode: bool = gui_mode
+        self.progress_handler: Optional[Callable[["ProgressInfo"], None]] = (
+            progress_handler
+        )
         self.video_speech_results_: Optional[np.ndarray] = None
 
     def _segment_starts(self, total_duration: float) -> List[int]:
@@ -693,7 +697,12 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
         starts = [max(0, min(s, int(total_duration) - duration)) for s in starts]
         return sorted(set(starts))
 
-    def _extract_segment_speech(self, fname: str, start: int) -> Tuple[int, np.ndarray]:
+    def _extract_segment_speech(
+        self,
+        fname: str,
+        start: int,
+        inner_progress_handler: Optional[Callable[["ProgressInfo"], None]] = None,
+    ) -> Tuple[int, np.ndarray]:
         """Run VAD over a single window, returning (start_seconds, speech array)."""
         segment = VideoSpeechTransformer(
             vad=self.vad,
@@ -706,6 +715,7 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
             vlc_mode=self.vlc_mode,
             gui_mode=self.gui_mode,
             max_duration_seconds=self.segment_duration,
+            progress_handler=inner_progress_handler,
         )
         segment.fit(fname)
         return start, segment.transform()
@@ -733,12 +743,37 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
             [int(s) for s in starts],
         )
         sparse = np.zeros(int(total_duration * self.sample_rate) + 2, dtype=float)
+
+        # -- aggregate progress: sum of per-segment processed_seconds ----------
+        # Each segment's inner handler writes into seg_progress[idx]; the outer
+        # handler is called with the running total so the host sees a smooth,
+        # monotonically non-decreasing value.  Under CPython the GIL makes each
+        # list-element write atomic, which is all we need for a progress bar.
+        has_handler = self.progress_handler is not None
+        seg_progress: List[float] = [0.0] * len(starts) if has_handler else []
+
+        def _make_inner_handler(idx: int):
+            def _inner(info: "ProgressInfo") -> None:
+                try:
+                    seg_progress[idx] = info.processed_seconds
+                    self.progress_handler(
+                        ProgressInfo(sum(seg_progress), total_duration)
+                    )
+                except Exception as exc:
+                    # a host-supplied callback must never break syncing
+                    logger.warning("progress_handler raised: %s", exc)
+            return _inner
+
         workers = max(1, min(self.parallel_workers, len(starts)))
         with ThreadPoolExecutor(max_workers=workers) as executor:
-            future_to_start = {
-                executor.submit(self._extract_segment_speech, fname, start): start
-                for start in starts
-            }
+            future_to_start = {}
+            for idx, start in enumerate(starts):
+                inner = _make_inner_handler(idx) if has_handler else None
+                future_to_start[
+                    executor.submit(
+                        self._extract_segment_speech, fname, start, inner
+                    )
+                ] = start
             for future in as_completed(future_to_start):
                 start = future_to_start[future]
                 try:

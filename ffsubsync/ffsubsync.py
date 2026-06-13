@@ -369,6 +369,7 @@ def make_reference_pipe(
                             ref_stream=ref_stream,
                             vlc_mode=args.vlc_mode,
                             gui_mode=args.gui_mode,
+                            progress_handler=progress_handler,
                         ),
                     ),
                 ]

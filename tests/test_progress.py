@@ -4,7 +4,11 @@ import numpy as np
 import ffsubsync.speech_transformers as st
 from ffsubsync.constants import DEFAULT_FRAME_RATE, DEFAULT_VAD, SAMPLE_RATE
 from ffsubsync.ffsubsync import make_parser, make_reference_pipe
-from ffsubsync.speech_transformers import ProgressInfo, VideoSpeechTransformer
+from ffsubsync.speech_transformers import (
+    MultiSegmentVideoSpeechTransformer,
+    ProgressInfo,
+    VideoSpeechTransformer,
+)
 
 
 # ---- ProgressInfo math ----------------------------------------------------
@@ -113,3 +117,119 @@ def test_progress_handler_exception_does_not_break_fit(monkeypatch):
 
     # must complete without raising despite the handler blowing up every call
     _transformer(progress_handler=boom).fit("ref.mkv")
+
+
+# ---- multi-segment progress -----------------------------------------------
+
+def _ms_transformer(**overrides):
+    kwargs = dict(
+        vad="webrtc",
+        sample_rate=SAMPLE_RATE,
+        frame_rate=DEFAULT_FRAME_RATE,
+        non_speech_label=0.0,
+        segment_duration=10,
+        parallel_workers=1,  # sequential for deterministic ordering in tests
+    )
+    kwargs.update(overrides)
+    return MultiSegmentVideoSpeechTransformer(**kwargs)
+
+
+def _stub_ms_probe(monkeypatch, duration):
+    monkeypatch.setattr(
+        st.ffmpeg, "probe", lambda *a, **k: {"format": {"duration": str(duration)}}
+    )
+
+
+def _simulated_extract(duration, steps=5):
+    """Return a mock _extract_segment_speech that fires inner progress."""
+    sr = SAMPLE_RATE
+
+    def _extract(fname, start, inner_progress_handler=None):
+        n = duration * sr
+        if inner_progress_handler is not None:
+            chunk = n // steps
+            for i in range(1, steps + 1):
+                inner_progress_handler(
+                    ProgressInfo(i * chunk / sr, duration)
+                )
+        return start, np.ones(n, dtype=float)
+    return _extract
+
+
+def test_multi_segment_progress_handler_is_wired(monkeypatch):
+    args = make_parser().parse_args(
+        ["movie.mkv", "--vad", DEFAULT_VAD, "--multi-segment-sync"]
+    )
+
+    def handler(_info):
+        pass
+
+    pipe = make_reference_pipe(args, progress_handler=handler)
+    transformer = pipe.named_steps["speech_extract"]
+    assert isinstance(transformer, MultiSegmentVideoSpeechTransformer)
+    assert transformer.progress_handler is handler
+
+
+def test_multi_segment_progress_fires_monotonic(monkeypatch):
+    total_dur = 120.0
+    _stub_ms_probe(monkeypatch, total_dur)
+    t = _ms_transformer(segment_count=3)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", _simulated_extract(10))
+
+    seen = []
+    t.progress_handler = seen.append
+    t.fit("ref.mkv")
+
+    processed = [p.processed_seconds for p in seen]
+    # progress must be monotonically non-decreasing
+    assert all(processed[i] <= processed[i + 1] for i in range(len(processed) - 1))
+    # total_seconds is always the reference duration
+    assert all(p.total_seconds == total_dur for p in seen)
+    # final progress equals total segment audio extracted (3 segments × 10s)
+    assert seen[-1].processed_seconds == 30.0
+
+
+def test_multi_segment_progress_exception_does_not_break_fit(monkeypatch):
+    total_dur = 120.0
+    _stub_ms_probe(monkeypatch, total_dur)
+    t = _ms_transformer(segment_count=3)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", _simulated_extract(10))
+
+    def boom(_info):
+        raise RuntimeError("boom")
+
+    t.progress_handler = boom
+    # must complete without raising despite the handler blowing up every call
+    t.fit("ref.mkv")
+    assert t.video_speech_results_ is not None
+
+
+def test_multi_segment_progress_reported_even_when_segment_fails(monkeypatch):
+    """A failing segment must not prevent progress from the remaining segments."""
+    total_dur = 120.0
+    _stub_ms_probe(monkeypatch, total_dur)
+    t = _ms_transformer(segment_count=3)
+
+    starts = t._segment_starts(total_dur)
+    failing_start = starts[0]
+    sr = SAMPLE_RATE
+
+    def flaky_extract(fname, start, inner_progress_handler=None):
+        if start == failing_start:
+            raise RuntimeError("ffmpeg blew up")
+        n = 10 * sr
+        if inner_progress_handler is not None:
+            inner_progress_handler(ProgressInfo(n / sr, 10))
+        return start, np.ones(n, dtype=float)
+
+    monkeypatch.setattr(t, "_extract_segment_speech", flaky_extract)
+
+    seen = []
+    t.progress_handler = seen.append
+    t.fit("ref.mkv")  # must not raise
+
+    # we should still see progress from the 2 successful segments
+    assert len(seen) > 0
+    assert seen[-1].processed_seconds == 20.0  # 2 segments × 10s

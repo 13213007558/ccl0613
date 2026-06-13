@@ -65,7 +65,7 @@ def test_fit_assembles_sparse_signal(monkeypatch):
     t = _transformer(segment_count=3, segment_duration=10)
     # each segment returns a constant-1 window; everything else stays zero
     monkeypatch.setattr(
-        t, "_extract_segment_speech", lambda fname, start: (start, np.ones(10 * SR))
+        t, "_extract_segment_speech", lambda fname, start, _inner=None: (start, np.ones(10 * SR))
     )
     t.fit("ref.mkv")
     speech = t.transform()
@@ -85,7 +85,7 @@ def test_fit_tolerates_partial_segment_failures(monkeypatch):
     starts = t._segment_starts(120.0)
     failing = starts[0]
 
-    def flaky(fname, start):
+    def flaky(fname, start, _inner=None):
         if start == failing:
             raise RuntimeError("ffmpeg blew up")
         return start, np.ones(10 * SR)
@@ -102,7 +102,7 @@ def test_fit_raises_when_no_speech_detected(monkeypatch):
     _stub_probe(monkeypatch, 120.0)
     t = _transformer(segment_count=3)
     monkeypatch.setattr(
-        t, "_extract_segment_speech", lambda fname, start: (start, np.zeros(60 * SR))
+        t, "_extract_segment_speech", lambda fname, start, _inner=None: (start, np.zeros(60 * SR))
     )
     with pytest.raises(ValueError, match="Unable to detect speech"):
         t.fit("ref.mkv")
@@ -159,7 +159,7 @@ def test_sparse_reference_recovers_scale_and_offset(monkeypatch, true_scale, tru
     monkeypatch.setattr(
         t,
         "_extract_segment_speech",
-        lambda fname, start: (start, ref_full[start * SR : (start + t.segment_duration) * SR]),
+        lambda fname, start, _inner=None: (start, ref_full[start * SR : (start + t.segment_duration) * SR]),
     )
     t.fit("ref.mkv")
     scale, offset = _best_ratio_and_offset(t.transform(), sub)
@@ -192,6 +192,21 @@ def test_make_reference_pipe_uses_multi_segment_transformer():
     transformer = make_reference_pipe(args).named_steps["speech_extract"]
     assert isinstance(transformer, MultiSegmentVideoSpeechTransformer)
     assert transformer.segment_count == 5
+
+
+def test_make_reference_pipe_threads_progress_handler_to_multi_segment():
+    args = make_parser().parse_args(
+        ["movie.mkv", "--vad", "webrtc", "--multi-segment-sync"]
+    )
+
+    def handler(_info):
+        pass
+
+    transformer = make_reference_pipe(
+        args, progress_handler=handler
+    ).named_steps["speech_extract"]
+    assert isinstance(transformer, MultiSegmentVideoSpeechTransformer)
+    assert transformer.progress_handler is handler
 
 
 def test_make_reference_pipe_uses_plain_transformer_without_flag():
