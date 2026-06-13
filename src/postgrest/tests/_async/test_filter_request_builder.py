@@ -124,6 +124,27 @@ def test_contained_by_mixed_items(filter_request_builder):
     assert str(builder.request.params) == "x=cd.%7Ba%2C%5B%22b%22%2C+%22c%22%5D%7D"
 
 
+def test_contains_numeric_items(filter_request_builder):
+    builder = filter_request_builder.contains("x", [1, 2])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=cs.%7B1%2C2%7D"
+
+
+def test_contains_mixed_items(filter_request_builder):
+    builder = filter_request_builder.contains("x", [1, "2"])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=cs.%7B1%2C2%7D"
+
+
+def test_contained_by_numeric_items(filter_request_builder):
+    builder = filter_request_builder.contained_by("x", [1, 2])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=cd.%7B1%2C2%7D"
+
+
 def test_range_greater_than(filter_request_builder):
     builder = filter_request_builder.range_gt(
         "x", ["2000-01-02 08:30", "2000-01-02 09:30"]
@@ -201,6 +222,20 @@ def test_overlaps_with_timestamp_range(filter_request_builder):
         str(builder.request.params)
         == "x=ov.%5B2000-01-01+12%3A45%2C+2000-01-01+13%3A15%29"
     )
+
+
+def test_overlaps_numeric_items(filter_request_builder):
+    builder = filter_request_builder.overlaps("x", [1, 2])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=ov.%7B1%2C2%7D"
+
+
+def test_overlaps_mixed_items(filter_request_builder):
+    builder = filter_request_builder.overlaps("x", [1, "2"])
+
+    # {1,2}
+    assert str(builder.request.params) == "x=ov.%7B1%2C2%7D"
 
 
 def test_like(filter_request_builder):
