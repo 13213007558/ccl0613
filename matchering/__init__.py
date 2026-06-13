@@ -31,6 +31,7 @@ __version__ = "2.0.6"
 from .log.handlers import set_handlers as log
 from .results import Result, pcm16, pcm24
 from .defaults import Config
+from .estimator import estimate_resources, ResourceEstimate
 from .core import process
 from .loader import load
 from .checker import check
