@@ -29,7 +29,7 @@ __copyright__ = "Copyright (C) 2016-2022 Sergree"
 __version__ = "2.0.6"
 
 from .log.handlers import set_handlers as log
-from .results import Result, pcm16, pcm24
+from .results import Result, pcm16, pcm24, delivery_results
 from .defaults import Config
 from .core import process
 from .loader import load
