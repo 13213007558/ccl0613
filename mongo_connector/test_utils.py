@@ -221,17 +221,27 @@ class MockGridFSFile:
         self.filename = doc["filename"]
         self.upload_date = doc["upload_date"]
         self.md5 = doc["md5"]
+        self.content_type = doc.get("content_type")
+        self.aliases = doc.get("aliases")
+        self.metadata = doc.get("metadata")
         self.data = data
         self.length = len(self.data)
         self.pos = 0
 
     def get_metadata(self):
-        return {
+        result = {
             "_id": self._id,
             "filename": self.filename,
             "upload_date": self.upload_date,
             "md5": self.md5,
         }
+        if self.content_type is not None:
+            result["content_type"] = self.content_type
+        if self.aliases is not None:
+            result["aliases"] = self.aliases
+        if self.metadata is not None:
+            result["metadata"] = self.metadata
+        return result
 
     def __len__(self):
         return self.length

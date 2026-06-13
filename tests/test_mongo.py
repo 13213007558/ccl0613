@@ -73,6 +73,12 @@ class MongoTestCase(unittest.TestCase):
                 for f in fs.find({"_id": doc["gridfs_id"]}):
                     doc["filename"] = f.filename
                     doc["content"] = f.read()
+                    if f.content_type is not None:
+                        doc["content_type"] = f.content_type
+                    if f.aliases is not None:
+                        doc["aliases"] = f.aliases
+                    if f.metadata is not None:
+                        doc["metadata"] = f.metadata
                     yield doc
 
     def _remove(self):

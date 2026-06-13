@@ -156,6 +156,52 @@ class TestMongoDocManager(MongoTestCase):
             self.assertEqual(doc["filename"], docc["filename"])
             self.assertEqual(doc["content"], test_data)
 
+    def test_insert_file_preserves_content_type(self):
+        self.choosy_docman.mongo.drop_database("test")
+        test_data = b"content type test"
+        docc = {
+            "_id": "test_id_ct",
+            "filename": "ct.txt",
+            "upload_date": 1,
+            "md5": "md5_ct",
+            "content_type": "text/plain",
+        }
+        self.choosy_docman.insert_file(MockGridFSFile(docc, test_data), *TESTARGS)
+        res = list(self._search())
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["content_type"], "text/plain")
+
+    def test_insert_file_preserves_aliases(self):
+        self.choosy_docman.mongo.drop_database("test")
+        test_data = b"aliases test"
+        docc = {
+            "_id": "test_id_al",
+            "filename": "al.txt",
+            "upload_date": 1,
+            "md5": "md5_al",
+            "aliases": ["alias1", "alias2"],
+        }
+        self.choosy_docman.insert_file(MockGridFSFile(docc, test_data), *TESTARGS)
+        res = list(self._search())
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["aliases"], ["alias1", "alias2"])
+
+    def test_insert_file_preserves_metadata(self):
+        self.choosy_docman.mongo.drop_database("test")
+        test_data = b"metadata test"
+        custom_meta = {"author": "bob", "version": 3}
+        docc = {
+            "_id": "test_id_md",
+            "filename": "md.txt",
+            "upload_date": 1,
+            "md5": "md5_md",
+            "metadata": custom_meta,
+        }
+        self.choosy_docman.insert_file(MockGridFSFile(docc, test_data), *TESTARGS)
+        res = list(self._search())
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["metadata"], custom_meta)
+
     def test_remove_file(self):
         # Drop database, so that mongo_doc's client refreshes its index cache.
         self.choosy_docman.mongo.drop_database("test")

@@ -92,6 +92,38 @@ class TestGridFSFile(unittest.TestCase):
 
         self.assertRaises(errors.OperationFailed, f.read)
 
+    def test_get_metadata_preserves_extra_fields(self):
+        data = b"metadata test content"
+        custom_metadata = {"author": "alice", "version": 2}
+        file_id = self.fs.put(
+            data,
+            filename="meta.txt",
+            content_type="text/plain",
+            aliases=["meta_alias"],
+            metadata=custom_metadata,
+        )
+        doc = self.collection.files.find_one(file_id)
+        f = self.get_file(doc)
+
+        meta = f.get_metadata()
+        self.assertEqual(meta["_id"], file_id)
+        self.assertEqual(meta["filename"], "meta.txt")
+        self.assertEqual(meta["content_type"], "text/plain")
+        self.assertEqual(meta["aliases"], ["meta_alias"])
+        self.assertEqual(meta["metadata"], custom_metadata)
+
+    def test_get_metadata_omits_unset_fields(self):
+        data = b"plain content"
+        file_id = self.fs.put(data, filename="plain.txt")
+        doc = self.collection.files.find_one(file_id)
+        f = self.get_file(doc)
+
+        meta = f.get_metadata()
+        self.assertIn("_id", meta)
+        self.assertIn("filename", meta)
+        self.assertNotIn("aliases", meta)
+        self.assertNotIn("metadata", meta)
+
 
 if __name__ == "__main__":
     unittest.main()

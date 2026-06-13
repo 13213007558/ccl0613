@@ -267,7 +267,15 @@ class DocManager(DocManagerBase):
     def insert_file(self, f, namespace, timestamp):
         database, coll = self._db_and_collection(namespace)
 
-        id = GridFS(self.mongo[database], coll).put(f, filename=f.filename)
+        kwargs = {"filename": f.filename}
+        if getattr(f, "content_type", None) is not None:
+            kwargs["content_type"] = f.content_type
+        if getattr(f, "aliases", None) is not None:
+            kwargs["aliases"] = f.aliases
+        if getattr(f, "metadata", None) is not None:
+            kwargs["metadata"] = f.metadata
+
+        id = GridFS(self.mongo[database], coll).put(f, **kwargs)
 
         meta_collection = self._get_meta_collection(namespace)
 
