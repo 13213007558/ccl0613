@@ -4,6 +4,7 @@ import argparse
 from datetime import datetime
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -300,16 +301,28 @@ def try_sync(
     return sync_was_successful
 
 
+_STREAM_SPEC_RE = re.compile(r'^(0:)?(s:)?\d+$')
+
+
 def make_reference_pipe(
     args: argparse.Namespace,
     progress_handler: Optional[Callable[[ProgressInfo], None]] = None,
 ) -> Pipeline:
     pgs_stream = getattr(args, "pgs_ref_stream", None)
     if pgs_stream is not None:
-        # "auto" (bare --pgs-ref-stream flag) → let PGSSpeechTransformer auto-detect
-        resolved_stream: Optional[str] = None if pgs_stream == "auto" else pgs_stream
-        if resolved_stream is not None and not resolved_stream.startswith("0:"):
-            resolved_stream = "0:" + resolved_stream
+        resolved_stream: Optional[str] = None
+        selector: Optional[str] = None
+        if pgs_stream == "auto":
+            # bare --pgs-ref-stream flag → auto-detect (first PGS stream)
+            pass
+        elif _STREAM_SPEC_RE.match(pgs_stream):
+            # explicit stream specifier like s:2, 0:s:0, 3 …
+            resolved_stream = pgs_stream
+            if not resolved_stream.startswith("0:"):
+                resolved_stream = "0:" + resolved_stream
+        else:
+            # anything else (eng, commentary, English SDH …) → metadata selector
+            selector = pgs_stream
         return Pipeline(
             [
                 (
@@ -320,6 +333,7 @@ def make_reference_pipe(
                         ffmpeg_path=args.ffmpeg_path,
                         ref_stream=resolved_stream,
                         gui_mode=args.gui_mode,
+                        selector=selector,
                     ),
                 ),
             ]
@@ -786,10 +800,16 @@ def add_main_args_for_cli(parser: argparse.ArgumentParser) -> None:
         help=(
             "Use a PGS (Presentation Graphic Stream) image-based subtitle track from "
             "the reference MKV as the sync reference instead of audio VAD. "
-            "Optionally specify the stream (leading `0:` is optional, e.g. `s:0` or `3`). "
-            "Omit the value to auto-detect the first hdmv_pgs_subtitle track. "
-            "Example: `ffs ref.mkv -i in.srt -o out.srt --pgs-ref-stream` (auto) "
-            "or `ffs ref.mkv -i in.srt -o out.srt --pgs-ref-stream s:2` (explicit)."
+            "The value can be: "
+            "(1) omitted (bare flag) to auto-detect the first hdmv_pgs_subtitle track; "
+            "(2) an ffmpeg stream specifier (leading `0:` is optional, e.g. `s:0`, "
+            "`s:2`, or `3`) to pick a specific stream by index; "
+            "(3) a language code (e.g. `eng`, `jpn`) or title substring "
+            "(e.g. `commentary`, `English SDH`) to select by stream metadata. "
+            "When a metadata selector matches more than one stream the command will "
+            "fail with a list of candidates so you can disambiguate. "
+            "Example: `ffs ref.mkv -i in.srt -o out.srt --pgs-ref-stream eng` "
+            "or `ffs ref.mkv -i in.srt -o out.srt --pgs-ref-stream s:2`."
         ),
     )
 

@@ -877,11 +877,26 @@ def find_pgs_stream(
     fname: str,
     ffmpeg_path: Optional[str] = None,
     gui_mode: bool = False,
+    selector: Optional[str] = None,
 ) -> Optional[str]:
-    """Return the ffmpeg stream specifier for the first PGS subtitle track in *fname*.
+    """Return the ffmpeg stream specifier for a PGS subtitle track in *fname*.
 
-    Uses ``ffprobe`` to inspect the file.  Returns a string like ``"0:s:0"`` on
-    success, or ``None`` if the file has no ``hdmv_pgs_subtitle`` streams.
+    Uses ``ffprobe`` to inspect the file.
+
+    Parameters
+    ----------
+    selector : str, optional
+        When *None* (the default) the **first** ``hdmv_pgs_subtitle`` stream is
+        returned, preserving the original auto-detect behaviour.
+
+        Otherwise *selector* is matched against each PGS stream's
+        ``tags.language`` (exact, case-insensitive) **and** ``tags.title``
+        (case-insensitive substring).  Exactly one stream must match; if zero
+        or more than one stream match a descriptive message is logged and
+        ``None`` is returned so the caller can surface the error.
+
+    Returns a string like ``"0:s:0"`` on success, or ``None`` when no suitable
+    stream could be identified.
     """
     try:
         probe = ffmpeg.probe(
@@ -892,19 +907,96 @@ def find_pgs_stream(
         logger.warning("ffprobe failed while searching for PGS streams: %s", e)
         return None
 
+    selector_lower = selector.lower() if selector is not None else None
+
+    # Collect all PGS streams together with their subtitle sub-index so we can
+    # apply the selector (or short-circuit on the first one when no selector is
+    # given).
+    # sub_index counts ALL subtitle streams (ffmpeg's "s:N" notation), so we
+    # must increment it for every subtitle stream, not just PGS ones.
+    pgs_candidates: List[Tuple[str, int, dict]] = []  # (specifier, global_idx, stream)
     sub_index = 0
     for stream in probe.get("streams", []):
-        if stream.get("codec_type") == "subtitle":
-            if stream.get("codec_name") == "hdmv_pgs_subtitle":
-                specifier = "0:s:{}".format(sub_index)
-                logger.info(
-                    "auto-detected PGS stream: %s (ffmpeg stream index %s)",
-                    specifier,
-                    stream.get("index"),
-                )
-                return specifier
-            sub_index += 1
+        if stream.get("codec_type") != "subtitle":
+            continue
+        if stream.get("codec_name") == "hdmv_pgs_subtitle":
+            specifier = "0:s:{}".format(sub_index)
+            pgs_candidates.append((specifier, stream.get("index", -1), stream))
+        sub_index += 1
 
+    if not pgs_candidates:
+        return None
+
+    # ---- no selector: legacy "first PGS stream" behaviour -----------------
+    if selector_lower is None:
+        specifier, global_idx, _ = pgs_candidates[0]
+        logger.info(
+            "auto-detected PGS stream: %s (ffmpeg stream index %s)",
+            specifier,
+            global_idx,
+        )
+        return specifier
+
+    # ---- with selector: match language (exact) or title (substring) -------
+    def _matches(stream_dict: dict) -> bool:
+        tags = stream_dict.get("tags", {})
+        # Normalise tag keys to lowercase – different muxers use "title",
+        # "Title", "TITLE", etc.
+        norm_tags = {k.lower(): v for k, v in tags.items()}
+        lang = norm_tags.get("language", "").lower()
+        title = norm_tags.get("title", "").lower()
+        return lang == selector_lower or selector_lower in title
+
+    matches = [c for c in pgs_candidates if _matches(c[2])]
+
+    if len(matches) == 1:
+        specifier, global_idx, matched_stream = matches[0]
+        tags = matched_stream.get("tags", {})
+        logger.info(
+            "selected PGS stream %s (ffmpeg index %s) matching '%s' "
+            "[language=%s, title=%s]",
+            specifier,
+            global_idx,
+            selector,
+            tags.get("language", "N/A"),
+            tags.get("title", "N/A"),
+        )
+        return specifier
+
+    if len(matches) > 1:
+        logger.warning(
+            "PGS stream selector '%s' matched %d streams; cannot choose "
+            "unambiguously. Matching streams: %s. "
+            "Use an explicit stream specifier (e.g. s:0) or a more specific "
+            "title to disambiguate.",
+            selector,
+            len(matches),
+            ", ".join(
+                "{} [language={}, title={}]".format(
+                    m[0],
+                    m[2].get("tags", {}).get("language", "N/A"),
+                    m[2].get("tags", {}).get("title", "N/A"),
+                )
+                for m in matches
+            ),
+        )
+        return None
+
+    logger.warning(
+        "No PGS stream matched selector '%s' in %s. "
+        "Available PGS streams: %s",
+        selector,
+        fname,
+        ", ".join(
+            "{} [language={}, title={}]".format(
+                c[0],
+                c[2].get("tags", {}).get("language", "N/A"),
+                c[2].get("tags", {}).get("title", "N/A"),
+            )
+            for c in pgs_candidates
+        )
+        or "(none)",
+    )
     return None
 
 
@@ -982,8 +1074,10 @@ class PGSSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
     the input subtitle file by the normal ffsubsync pipeline.
 
     The reference stream may be given explicitly via ``ref_stream`` (with or
-    without a leading ``0:``), or left as ``None`` to auto-detect the first
-    ``hdmv_pgs_subtitle`` track in the file.
+    without a leading ``0:``), or left as ``None`` to auto-detect.  When
+    ``ref_stream`` is ``None`` an optional ``selector`` string can be used to
+    pick a stream by metadata (language code or title substring) instead of
+    blindly choosing the first PGS track — see :func:`find_pgs_stream`.
     """
 
     # PGS is already in the MKV timebase so its duration cannot be compared
@@ -1000,6 +1094,7 @@ class PGSSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
         ffmpeg_path: Optional[str] = None,
         ref_stream: Optional[str] = None,
         gui_mode: bool = False,
+        selector: Optional[str] = None,
     ) -> None:
         super(PGSSpeechTransformer, self).__init__()
         self.sample_rate: int = sample_rate
@@ -1007,12 +1102,27 @@ class PGSSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
         self.ffmpeg_path: Optional[str] = ffmpeg_path
         self.ref_stream: Optional[str] = ref_stream
         self.gui_mode: bool = gui_mode
+        self.selector: Optional[str] = selector
         self.pgs_speech_results_: Optional[np.ndarray] = None
 
     def fit(self, fname: str, *_) -> "PGSSpeechTransformer":
         if self.ref_stream is None:
-            stream = find_pgs_stream(fname, self.ffmpeg_path, self.gui_mode)
+            stream = find_pgs_stream(
+                fname,
+                self.ffmpeg_path,
+                self.gui_mode,
+                selector=self.selector,
+            )
             if stream is None:
+                if self.selector:
+                    raise ValueError(
+                        "No PGS stream matching selector '{}' found in {}. "
+                        "Check available streams with: ffprobe -show_streams {} "
+                        "and pass an explicit specifier with --pgs-ref-stream "
+                        "(e.g. --pgs-ref-stream s:2).".format(
+                            self.selector, fname, fname
+                        )
+                    )
                 raise ValueError(
                     "No hdmv_pgs_subtitle stream found in {}. "
                     "Specify one explicitly with --pgs-ref-stream.".format(fname)
