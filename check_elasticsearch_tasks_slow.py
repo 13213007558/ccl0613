@@ -31,6 +31,7 @@ from __future__ import print_function
 from __future__ import unicode_literals
 
 import os
+import re
 import sys
 import traceback
 srcdir = os.path.abspath(os.path.dirname(__file__))
@@ -45,7 +46,7 @@ except ImportError:
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2'
+__version__ = '0.3'
 
 
 class CheckElasticsearchTasksSlow(RestNagiosPlugin):
@@ -62,6 +63,8 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         self.auth = 'optional'
         self.json = True
         self.msg = 'Elasticsearch msg not defined yet'
+        self.exclude_actions = []
+        self.exclude_descriptions = []
 
     def add_options(self):
         super(CheckElasticsearchTasksSlow, self).add_options()
@@ -71,6 +74,12 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         self.add_opt('-C', '--cluster-tasks', action='store_true', help='Check only cluster tasks')
         self.add_thresholds(default_warning=10, default_critical=100)
         self.add_opt('-l', '--list-tasks', action='store_true', help='List tasks')
+        self.add_opt('-A', '--exclude-action', action='append', metavar='REGEX',
+                     help='Exclude tasks whose action matches this regex (can be specified multiple times).'
+                     + ' Useful for ignoring planned maintenance tasks such as snapshots or reindex')
+        self.add_opt('-D', '--exclude-description', action='append', metavar='REGEX',
+                     help='Exclude tasks whose description matches this regex (can be specified multiple times).'
+                     + ' Useful for ignoring planned maintenance tasks by their description')
 
     def process_options(self):
         super(CheckElasticsearchTasksSlow, self).process_options()
@@ -88,7 +97,31 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
             if self.path[-1] != '?':
                 self.path += '&'
             self.path += 'detailed'
+        exclude_action_list = self.get_opt('exclude_action') or []
+        exclude_description_list = self.get_opt('exclude_description') or []
+        for pattern in exclude_action_list:
+            try:
+                self.exclude_actions.append(re.compile(pattern))
+            except re.error as e:
+                self.usage("invalid --exclude-action regex '{}': {}".format(pattern, e))
+        for pattern in exclude_description_list:
+            try:
+                self.exclude_descriptions.append(re.compile(pattern))
+            except re.error as e:
+                self.usage("invalid --exclude-description regex '{}': {}".format(pattern, e))
         self.validate_thresholds(simple='upper', positive=True, integer=False)
+
+    def _is_excluded(self, task):
+        """Return True if the task should be excluded based on --exclude-action / --exclude-description."""
+        action = task.get('action', '')
+        description = task.get('description', '')
+        for regex in self.exclude_actions:
+            if regex.search(action):
+                return True
+        for regex in self.exclude_descriptions:
+            if regex.search(description):
+                return True
+        return False
 
     def parse_json(self, json_data):
         if self.get_opt('list_tasks'):
@@ -104,6 +137,7 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         selected_node = self.get_opt('node')
         #found_node = 0
         num_tasks = 0
+        num_excluded = 0
         for node_id in nodes:
             node = nodes[node_id]
             if selected_node:
@@ -111,9 +145,12 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
                     continue
                 #found_node = 1
             tasks = node['tasks']
-            num_tasks += len(tasks)
             for task_id in tasks:
                 task = tasks[task_id]
+                if self._is_excluded(task):
+                    num_excluded += 1
+                    continue
+                num_tasks += 1
                 running_time_in_nanos = task['running_time_in_nanos']
                 if running_time_in_nanos > crit_nanos:
                     num_critical += 1
@@ -136,7 +173,10 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         self.msg += ', critical {num_critical} tasks > {critical_threshold} secs'\
                     .format(num_critical=num_critical,
                             critical_threshold=critical_threshold)
-        self.msg += ' | num_tasks={} warning_tasks={} critical_tasks={}'.format(num_tasks, num_warning, num_critical)
+        if num_excluded:
+            self.msg += ', {} excluded'.format(num_excluded)
+        self.msg += ' | num_tasks={} warning_tasks={} critical_tasks={} excluded_tasks={}'\
+                    .format(num_tasks, num_warning, num_critical, num_excluded)
 
     def list_tasks(self, json_data):
         print('Elasticsearch {}tasks:\n'.format(self.search_type))
@@ -150,12 +190,13 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
             tasks = node['tasks']
             for task_id in tasks:
                 task = tasks[task_id]
+                excluded_marker = ' (excluded)' if self._is_excluded(task) else ''
                 print(
                     format_string.format(
                         node['host'],
                         task['id'],
                         task['running_time_in_nanos'],
-                        task['action'],
+                        task['action'] + excluded_marker,
                         task['description']
                     )
                 )

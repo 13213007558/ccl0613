@@ -380,6 +380,11 @@ elasticsearch_tests(){
 
     run ./check_elasticsearch_tasks_slow.py --warning 0.1 --critical 0.1 --search-tasks
 
+    # exclude options – should not break normal operation
+    run ./check_elasticsearch_tasks_slow.py --exclude-action 'snapshot.*'
+    run ./check_elasticsearch_tasks_slow.py --exclude-description 'reindex.*'
+    run ./check_elasticsearch_tasks_slow.py --exclude-action 'snapshot' --exclude-action 'reindex'
+
     run_conn_refused ./check_elasticsearch_tasks_slow.py
 }
 
