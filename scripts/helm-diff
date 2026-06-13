@@ -1,10 +1,19 @@
 #!/usr/bin/env python
 
+import re
+import shutil
 from argparse import ArgumentParser
+from enum import Enum
 from glob import glob
 from os import path
 from subprocess import run
 from tempfile import mkdtemp, NamedTemporaryFile
+
+
+class ChangeType(Enum):
+    ADDED = 'added'
+    REMOVED = 'removed'
+    MODIFIED = 'modified'
 
 
 def clone_repository(repo, branch, target_path):
@@ -15,14 +24,16 @@ def clone_repository(repo, branch, target_path):
 
 
 def render_helm_chart(chart_path, namespace, release_name, rendered_path):
-    # Even if there is no Helm chart at the specified chart path, do not raise an error.
-    # This accommodates cases where the entire chart is removed, or a new chart is added.
-    # In such cases, the rendered file will simply be empty.
-    if path.isdir(chart_path):
-        run(
-            ['helm', 'dependency', 'update', chart_path],
-            check=True
-        )
+    # If the chart directory does not exist (chart entirely added or removed),
+    # produce an empty rendered file so dyff can still diff against it.
+    if not path.isdir(chart_path):
+        open(rendered_path, 'w').close()
+        return
+
+    run(
+        ['helm', 'dependency', 'update', chart_path],
+        check=True
+    )
 
     run(
         ['helm', 'template', '--namespace', namespace, release_name, chart_path],
@@ -31,23 +42,64 @@ def render_helm_chart(chart_path, namespace, release_name, rendered_path):
     )
 
 
-def changed_charts(source_path, target_path, subpath):
-    changed_charts = []
+def strip_ansi(text):
+    """Remove ANSI escape sequences from text."""
+    return re.sub(r'\x1b\[[0-9;]*m', '', text)
 
-    # Convert to set for deduplication
-    all_charts = set(
-        glob(f"*", root_dir=f"{source_path}/{subpath}")
-        + glob(f"*", root_dir=f"{target_path}/{subpath}")
-    )
 
+def classify_changes(source_path, target_path, subpath):
+    """Return a list of (chart_name, ChangeType) for every changed chart."""
+    source_charts = set(glob('*', root_dir=f'{source_path}/{subpath}'))
+    target_charts = set(glob('*', root_dir=f'{target_path}/{subpath}'))
+
+    all_charts = sorted(source_charts | target_charts)
+
+    changes = []
     for chart in all_charts:
-        source_chart_path = path.join(source_path, subpath, chart)
-        target_chart_path = path.join(target_path, subpath, chart)
+        in_source = chart in source_charts
+        in_target = chart in target_charts
 
-        if run(['diff', source_chart_path, target_chart_path], capture_output=True).returncode != 0:
-            changed_charts.append(chart)
+        if in_source and not in_target:
+            changes.append((chart, ChangeType.ADDED))
+        elif in_target and not in_source:
+            changes.append((chart, ChangeType.REMOVED))
+        else:
+            source_chart_path = path.join(source_path, subpath, chart)
+            target_chart_path = path.join(target_path, subpath, chart)
+            if run(
+                ['diff', '-r', source_chart_path, target_chart_path],
+                capture_output=True
+            ).returncode != 0:
+                changes.append((chart, ChangeType.MODIFIED))
 
-    return changed_charts
+    return changes
+
+
+def print_summary(subpath, changes):
+    """Print a markdown summary table to stdout."""
+    if not changes:
+        print(f'## Helm Diff \u2014 `{subpath}`\n')
+        print('No chart changes detected.\n')
+        return
+
+    symbols = {
+        ChangeType.ADDED: '\u2795',
+        ChangeType.REMOVED: '\u2796',
+        ChangeType.MODIFIED: '\U0001f504',
+    }
+    badges = {
+        ChangeType.ADDED: '**Added**',
+        ChangeType.REMOVED: '**Removed**',
+        ChangeType.MODIFIED: '**Modified**',
+    }
+
+    print(f'## Helm Diff \u2014 `{subpath}`\n')
+    print(f'{len(changes)} chart(s) changed.\n')
+    print('| Status | Chart |')
+    print('|--------|-------|')
+    for chart, change_type in changes:
+        print(f'| {symbols[change_type]} {badges[change_type]} | `{chart}` |')
+    print()
 
 
 def main():
@@ -62,23 +114,53 @@ def main():
     source_path = mkdtemp()
     target_path = mkdtemp()
 
-    clone_repository(args.repository, args.source, source_path)
-    clone_repository(args.repository, args.target, target_path)
+    try:
+        clone_repository(args.repository, args.source, source_path)
+        clone_repository(args.repository, args.target, target_path)
 
-    for chart in changed_charts(source_path, target_path, args.subpath):
-        with NamedTemporaryFile(suffix='.yaml', mode='w+', delete=False) as f_source, NamedTemporaryFile(suffix='.yaml', mode='w+', delete=False) as f_target:
-            render_helm_chart(f"{source_path}/{args.subpath}/{chart}", chart, chart, f_source.name)
-            render_helm_chart(f"{target_path}/{args.subpath}/{chart}", chart, chart, f_target.name)
+        changes = classify_changes(source_path, target_path, args.subpath)
 
-            diff_result = run(
-                ['dyff', 'between', '--omit-header', '--use-go-patch-style', '--color=on', '--truecolor=off', f_target.name, f_source.name],
-                capture_output=True,
-                text=True,
-                check=True
-            )
+        # --- Summary section (always printed first) ---
+        print_summary(args.subpath, changes)
 
-            print(diff_result.stdout)
+        # --- Per-chart dyff detail (inside collapsible <details>) ---
+        for chart, change_type in changes:
+            with NamedTemporaryFile(suffix='.yaml', mode='w+', delete=False) as f_source, \
+                 NamedTemporaryFile(suffix='.yaml', mode='w+', delete=False) as f_target:
+
+                render_helm_chart(f'{source_path}/{args.subpath}/{chart}', chart, chart, f_source.name)
+                render_helm_chart(f'{target_path}/{args.subpath}/{chart}', chart, chart, f_target.name)
+
+                diff_result = run(
+                    [
+                        'dyff', 'between',
+                        '--omit-header', '--use-go-patch-style',
+                        '--color=on', '--truecolor=off',
+                        f_target.name, f_source.name,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+
+                diff_text = strip_ansi(diff_result.stdout).rstrip()
+
+            label = {
+                ChangeType.ADDED: 'Added',
+                ChangeType.REMOVED: 'Removed',
+                ChangeType.MODIFIED: 'Modified',
+            }[change_type]
+
+            print(f'<details>\n<summary>{label}: <code>{chart}</code></summary>\n')
+            if diff_text:
+                print(f'```diff\n{diff_text}\n```')
+            else:
+                print('_(no rendered diff — chart files changed but rendered output is identical)_')
+            print('\n</details>\n')
+    finally:
+        shutil.rmtree(source_path, ignore_errors=True)
+        shutil.rmtree(target_path, ignore_errors=True)
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
