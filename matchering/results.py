@@ -21,11 +21,32 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import os
 import soundfile as sf
 
+from .summary import AudioSummary
+
 
 class Result:
     def __init__(
-        self, file: str, subtype: str, use_limiter: bool = True, normalize: bool = True
+        self,
+        file: str,
+        subtype: str,
+        use_limiter: bool = True,
+        normalize: bool = True,
+        get_summary: bool = False,
     ):
+        """Describes an output file that :func:`process` should export.
+
+        Args:
+            file:         Destination path. The extension decides the container
+                          format (``.wav``, ``.flac``, ``.aiff``, …).
+            subtype:      soundfile subtype string (e.g. ``"PCM_16"``).
+            use_limiter:  If ``True`` the brick-wall limiter variant is written.
+            normalize:    Only used when *use_limiter* is ``False``; normalizes
+                          the no-limiter variant to the configured threshold.
+            get_summary:  If ``True``, :attr:`summary` is populated with an
+                          :class:`AudioSummary` after the file has been written.
+                          No additional disk I/O is performed — the metrics are
+                          computed from the in-memory audio buffer.
+        """
         _, file_ext = os.path.splitext(file)
         file_ext = file_ext[1:].upper()
         if not sf.check_format(file_ext):
@@ -36,11 +57,13 @@ class Result:
         self.subtype = subtype
         self.use_limiter = use_limiter
         self.normalize = normalize
+        self.get_summary = get_summary
+        self.summary: AudioSummary = None  # type: ignore[assignment]
 
 
-def pcm16(file: str) -> Result:
-    return Result(file, "PCM_16")
+def pcm16(file: str, get_summary: bool = False) -> Result:
+    return Result(file, "PCM_16", get_summary=get_summary)
 
 
-def pcm24(file: str) -> Result:
-    return Result(file, "PCM_24")
+def pcm24(file: str, get_summary: bool = False) -> Result:
+    return Result(file, "PCM_24", get_summary=get_summary)

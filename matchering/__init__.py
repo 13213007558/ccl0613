@@ -30,6 +30,7 @@ __version__ = "2.0.6"
 
 from .log.handlers import set_handlers as log
 from .results import Result, pcm16, pcm24
+from .summary import AudioSummary
 from .defaults import Config
 from .core import process
 from .loader import load

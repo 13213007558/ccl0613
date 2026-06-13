@@ -26,7 +26,10 @@ from .saver import save
 from .preview_creator import create_preview
 from .utils import get_temp_folder
 from .checker import check, check_equality
-from .dsp import channel_count, size
+from .dsp import channel_count, size, count_max_peaks
+from .summary import AudioSummary
+
+import numpy as np
 
 
 def process(
@@ -107,6 +110,20 @@ def process(
             config.internal_sample_rate,
             required_result.subtype,
         )
+        if required_result.get_summary:
+            peak_value, peak_count = count_max_peaks(correct_result)
+            rms_value = float(np.sqrt(np.mean(correct_result ** 2)))
+            required_result.summary = AudioSummary(
+                file=required_result.file,
+                subtype=required_result.subtype,
+                sample_rate=config.internal_sample_rate,
+                length=size(correct_result),
+                peak=float(peak_value),
+                peak_db=AudioSummary._to_db(float(peak_value)),
+                rms=rms_value,
+                rms_db=AudioSummary._to_db(rms_value),
+                max_peak_count=int(peak_count),
+            )
 
     # Creating a preview (if needed)
     if preview_target or preview_result:
