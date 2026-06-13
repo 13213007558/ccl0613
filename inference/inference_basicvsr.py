@@ -3,6 +3,8 @@ import cv2
 import glob
 import os
 import shutil
+import subprocess
+import tempfile
 import torch
 
 from basicsr.archs.basicvsr_arch import BasicVSR
@@ -42,31 +44,59 @@ def main():
 
     # extract images from video format files
     input_path = args.input_path
-    use_ffmpeg = False
-    if not os.path.isdir(input_path):
-        use_ffmpeg = True
-        video_name = os.path.splitext(os.path.split(args.input_path)[-1])[0]
-        input_path = os.path.join('./BasicVSR_tmp', video_name)
-        os.makedirs(os.path.join('./BasicVSR_tmp', video_name), exist_ok=True)
-        os.system(f'ffmpeg -i {args.input_path} -qscale:v 1 -qmin 1 -qmax 1 -vsync 0  {input_path} /frame%08d.png')
+    tmp_dir = None
+    if not os.path.isdir(input_path) and not os.path.isfile(input_path):
+        raise FileNotFoundError(f'Input path does not exist: {input_path!r}')
 
-    # load data and inference
-    imgs_list = sorted(glob.glob(os.path.join(input_path, '*')))
-    num_imgs = len(imgs_list)
-    if len(imgs_list) <= args.interval:  # too many images may cause CUDA out of memory
-        imgs, imgnames = read_img_seq(imgs_list, return_imgname=True)
-        imgs = imgs.unsqueeze(0).to(device)
-        inference(imgs, imgnames, model, args.save_path)
-    else:
-        for idx in range(0, num_imgs, args.interval):
-            interval = min(args.interval, num_imgs - idx)
-            imgs, imgnames = read_img_seq(imgs_list[idx:idx + interval], return_imgname=True)
+    try:
+        if not os.path.isdir(input_path):
+            # input is a video file: extract its frames into a unique temp dir so that
+            # concurrent runs and same-named videos do not collide, and the location is
+            # well-defined regardless of the current working directory
+            video_name = os.path.splitext(os.path.basename(input_path))[0]
+            os.makedirs('./BasicVSR_tmp', exist_ok=True)
+            tmp_dir = tempfile.mkdtemp(prefix=f'{video_name}_', dir='./BasicVSR_tmp')
+            input_path = tmp_dir
+
+            # pass arguments as a list (no shell) so that paths with spaces or other
+            # special characters are handled safely and there is no injection risk
+            cmd = [
+                'ffmpeg', '-i', args.input_path, '-qscale:v', '1', '-qmin', '1', '-qmax', '1', '-vsync', '0',
+                os.path.join(tmp_dir, 'frame%08d.png')
+            ]
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True)
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    'ffmpeg was not found. Please install ffmpeg and make sure it is on your PATH.') from exc
+
+            if result.returncode != 0:
+                raise RuntimeError(
+                    f'ffmpeg failed to extract frames from {args.input_path!r} (exit code {result.returncode}).\n'
+                    f'ffmpeg stderr:\n{result.stderr}')
+
+            if not glob.glob(os.path.join(tmp_dir, '*.png')):
+                raise RuntimeError(
+                    f'No frames were extracted from {args.input_path!r}. '
+                    'The file may be empty, corrupted, or in an unsupported format.')
+
+        # load data and inference
+        imgs_list = sorted(glob.glob(os.path.join(input_path, '*')))
+        num_imgs = len(imgs_list)
+        if len(imgs_list) <= args.interval:  # too many images may cause CUDA out of memory
+            imgs, imgnames = read_img_seq(imgs_list, return_imgname=True)
             imgs = imgs.unsqueeze(0).to(device)
             inference(imgs, imgnames, model, args.save_path)
-
-    # delete ffmpeg output images
-    if use_ffmpeg:
-        shutil.rmtree(input_path)
+        else:
+            for idx in range(0, num_imgs, args.interval):
+                interval = min(args.interval, num_imgs - idx)
+                imgs, imgnames = read_img_seq(imgs_list[idx:idx + interval], return_imgname=True)
+                imgs = imgs.unsqueeze(0).to(device)
+                inference(imgs, imgnames, model, args.save_path)
+    finally:
+        # always clean up extracted frames, even if inference fails partway through
+        if tmp_dir is not None:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 if __name__ == '__main__':
