@@ -10,30 +10,28 @@ sys.path.append('../riko')
 
 from os import path as p
 from importlib import import_module
+from importlib.util import spec_from_file_location, module_from_spec
 
-try:
-    # python 3.3+
-    from importlib.machinery import SourceFileLoader
-except ImportError:
-    try:
-        # python 3.4+
-        from importlib.util import spec_from_file_location, module_from_spec
-    except ImportError:
-        # python 2.7-
-        from imp import load_source as load_file
-        io_error = IOError
-    else:
-        io_error = FileNotFoundError
+io_error = FileNotFoundError
 
-        def load_file(name, src):
-            location = 'examples/%s.py' % src
-            spec = spec_from_file_location(name, location)
-            module = module_from_spec(spec)
-            spec.loader.exec_module(module)
-            return module
-else:
-    io_error = FileNotFoundError
-    load_file = lambda name, src: SourceFileLoader(name, src).load_module()
+
+def load_file(name, src):
+    """Load a local ``workflow`` file as a module.
+
+    ``src`` may be supplied with or without a ``.py`` extension, so both
+    ``runpipe flow`` and ``runpipe flow.py`` resolve to the local
+    ``flow.py``. Raises ``io_error`` when no such local file exists, so the
+    caller can fall back to the bundled ``examples``.
+    """
+    location = src if src.endswith('.py') else '%s.py' % src
+
+    if not p.isfile(location):
+        raise io_error(location)
+
+    spec = spec_from_file_location(name, location)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 from argparse import RawTextHelpFormatter, ArgumentParser
 from riko.bado import react
@@ -64,7 +62,7 @@ def file2name(path):
 def run():
     """CLI runner"""
     try:
-        pipeid = args.pipeid.read()
+        pipeid = args.pipeid.read().strip()
     except AttributeError:
         pipeid = args.pipeid
 
