@@ -228,6 +228,14 @@ def main() -> None:
     checkpoint_path = detect_checkpoint_path()
     params = detect_params(checkpoint_path)
     parser = default_2_stage_arg_parser(params=params)
+    parser.add_argument(
+        "--preview-enhanced-prompt",
+        action="store_true",
+        help=(
+            "Print the enhanced prompt and exit without running diffusion or decoding. "
+            "Requires --enhance-prompt."
+        ),
+    )
     args = parser.parse_args()
     pipeline = TI2VidTwoStagesPipeline(
         checkpoint_path=args.checkpoint_path,
@@ -239,6 +247,18 @@ def main() -> None:
         compilation_config=args.compile,
         offload_mode=args.offload_mode,
     )
+
+    if args.preview_enhanced_prompt:
+        if not args.enhance_prompt:
+            parser.error("--preview-enhanced-prompt requires --enhance-prompt")
+        enhanced_prompt = pipeline.prompt_encoder.preview_enhanced_prompt(
+            args.prompt,
+            image_path=args.images[0].path if args.images else None,
+            seed=args.seed,
+        )
+        print(enhanced_prompt)  # noqa: T201
+        return
+
     tiling_config = TilingConfig.default()
     video_chunks_number = get_video_chunks_number(args.num_frames, tiling_config)
     video, audio = pipeline(

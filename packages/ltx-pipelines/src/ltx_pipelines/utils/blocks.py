@@ -539,6 +539,23 @@ class PromptEncoder:
         logger.info("Prompt encoding complete")
         return result
 
+    def preview_enhanced_prompt(
+        self,
+        prompt: str,
+        *,
+        image_path: str | None = None,
+        seed: int = 42,
+    ) -> str:
+        """Build only the Gemma text encoder, return the enhanced prompt, then free the encoder.
+
+        Unlike :meth:`__call__`, this never builds the embeddings processor, transformer, or any
+        decoder. It is used by the CLI preview path so prompt enhancement can be inspected without
+        running generation.
+        """
+        logger.info("Building text encoder from %s (prompt preview)", self._gemma_root)
+        with self._text_encoder_ctx() as text_encoder:
+            return generate_enhanced_prompt(text_encoder, prompt, image_path, seed=seed)
+
 
 # ---------------------------------------------------------------------------
 # ImageConditioner
