@@ -95,14 +95,14 @@ class ReadFile(pipelines.Command):
             pipe_format=self.file_format)
         if not isinstance(mara_db.dbs.db(self.db_alias()), mara_db.dbs.BigQueryDB):
             return \
-                f'{uncompressor(self.compression)} "{pathlib.Path(config.data_dir()) / self.file_name}" \\\n' \
-                + (f'  | {shlex.quote(sys.executable)} "{self.mapper_file_path()}" \\\n'
+                f'{uncompressor(self.compression)} {shlex.quote(str(pathlib.Path(config.data_dir()) / self.file_name))} \\\n' \
+                + (f'  | {shlex.quote(sys.executable)} {shlex.quote(str(self.mapper_file_path()))} \\\n'
                    if self.mapper_script_file_name else '') \
                 + ('  | sort -u \\\n' if self.make_unique else '') \
                 + '  | ' + copy_from_stdin_command
         else:
             # Bigquery loading does not support streaming data through pipes
-            return copy_from_stdin_command + f" {pathlib.Path(config.data_dir()) / self.file_name}"
+            return copy_from_stdin_command + ' ' + shlex.quote(str(pathlib.Path(config.data_dir()) / self.file_name))
 
     def mapper_file_path(self) -> pathlib.Path:
         return self.parent.parent.base_path() / self.mapper_script_file_name
@@ -192,7 +192,7 @@ class ReadScriptOutput(pipelines.Command):
         return self._db_alias or config.default_db_alias()
 
     def shell_command(self) -> str:
-        return f'{shlex.quote(sys.executable)} "{self.file_path()}" \\\n' \
+        return f'{shlex.quote(sys.executable)} {shlex.quote(str(self.file_path()))} \\\n' \
                + ('  | sort -u \\\n' if self.make_unique else '') \
                + '  | ' + mara_db.shell.copy_from_stdin_command(
             self.db_alias(), csv_format=self.csv_format, target_table=self.target_table, skip_header=self.skip_header,
@@ -258,7 +258,7 @@ class WriteFile(sql._SQLCommand):
                 self.db_alias, header=None, footer=None, delimiter_char=None, \
                 csv_format=None, pipe_format=self.format) +' \\\n'
         return command \
-            + f'  > "{pathlib.Path(config.data_dir()) / self.dest_file_name}"'
+            + f'  > {shlex.quote(str(pathlib.Path(config.data_dir()) / self.dest_file_name))}'
 
     def html_doc_items(self) -> List[Tuple[str, str]]:
         return [('db', _.tt[self.db_alias])
