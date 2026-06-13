@@ -812,6 +812,31 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         ),
     )
     parser.add_argument(
+        "--batch",
+        action="store_true",
+        help=(
+            "Treat `reference` as a directory of episodes and sync each video's "
+            "matching subtitle(s), recursing into sub-folders. Progress is recorded "
+            "in a JSON manifest so a re-run resumes where it left off: already-synced "
+            "outputs are skipped while failed/missing entries are retried. Output is "
+            "written as <name>.synced.srt next to each input."
+        ),
+    )
+    parser.add_argument(
+        "--force",
+        "--force-resync",
+        action="store_true",
+        help="With --batch, ignore the manifest and re-sync every entry from scratch.",
+    )
+    parser.add_argument(
+        "--manifest",
+        default=None,
+        help=(
+            "With --batch, path to the JSON progress manifest "
+            "(default: .ffsubsync-manifest.json inside the batch directory)."
+        ),
+    )
+    parser.add_argument(
         "--encoding",
         default=DEFAULT_ENCODING,
         help="What encoding to use for reading input subtitles "
@@ -1036,7 +1061,12 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     parser = make_parser()
-    return run(parser)["retval"]
+    args = parser.parse_args()
+    if getattr(args, "batch", False):
+        from ffsubsync.batch import run_batch
+
+        return run_batch(args)
+    return run(args)["retval"]
 
 
 if __name__ == "__main__":

@@ -30,6 +30,29 @@ DEFAULT_MAX_FRAMERATE_DEVIATION: float = 0.1
 
 SUBTITLE_EXTENSIONS: Tuple[str, ...] = ("srt", "ass", "ssa", "sub")
 
+# Extensions treated as reference videos when enumerating a directory in batch
+# mode (--batch). ffsubsync otherwise treats "anything not a subtitle/npy" as a
+# video, but batch needs an explicit allowlist so it can pick reference videos
+# out of a directory that also contains subtitles and other files.
+VIDEO_EXTENSIONS: Tuple[str, ...] = (
+    "mkv",
+    "mp4",
+    "avi",
+    "mov",
+    "m4v",
+    "webm",
+    "ts",
+    "m2ts",
+    "wmv",
+    "flv",
+    "mpg",
+    "mpeg",
+)
+
+# Default filename for the batch-mode progress manifest, written inside the
+# batch directory unless overridden with --manifest.
+DEFAULT_MANIFEST_NAME: str = ".ffsubsync-manifest.json"
+
 # Remote URL protocols that ffmpeg can read directly as an input (`-i <url>`),
 # so a reference of this form needs no local download or read-permission check.
 REMOTE_URL_PROTOCOLS: Tuple[str, ...] = (
