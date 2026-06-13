@@ -23,7 +23,11 @@ from ffsubsync.constants import (
     SAMPLE_RATE,
     is_remote_url,
 )
-from ffsubsync.ffmpeg_utils import ffmpeg_bin_path, subprocess_args
+from ffsubsync.ffmpeg_utils import (
+    build_ffprobe_command,
+    ffmpeg_bin_path,
+    subprocess_args,
+)
 from ffsubsync.generic_subtitles import GenericSubtitle
 from ffsubsync.sklearn_shim import TransformerMixin
 from ffsubsync.sklearn_shim import Pipeline
@@ -335,34 +339,34 @@ class VideoSpeechTransformer(TransformerMixin):
         ] = progress_handler
         self.video_speech_results_: Optional[np.ndarray] = None
 
+    def _embedded_subs_streams_to_try(self) -> List[str]:
+        if self.ref_stream is None:
+            # check first 5; should cover 99% of movies
+            return list(map("0:s:{}".format, range(5)))
+        return [self.ref_stream]
+
+    def _build_embedded_subs_args(self, stream: str, fname: str) -> List[str]:
+        return [
+            ffmpeg_bin_path(
+                "ffmpeg", self.gui_mode, ffmpeg_resources_path=self.ffmpeg_path
+            ),
+            "-loglevel",
+            "fatal",
+            "-nostdin",
+            "-i",
+            fname,
+            "-map",
+            "{}".format(stream),
+            "-f",
+            "srt",
+            "-",
+        ]
+
     def try_fit_using_embedded_subs(self, fname: str) -> None:
         embedded_subs = []
         embedded_subs_times = []
-        if self.ref_stream is None:
-            # check first 5; should cover 99% of movies
-            streams_to_try: List[str] = list(map("0:s:{}".format, range(5)))
-        else:
-            streams_to_try = [self.ref_stream]
-        for stream in streams_to_try:
-            ffmpeg_args = [
-                ffmpeg_bin_path(
-                    "ffmpeg", self.gui_mode, ffmpeg_resources_path=self.ffmpeg_path
-                )
-            ]
-            ffmpeg_args.extend(
-                [
-                    "-loglevel",
-                    "fatal",
-                    "-nostdin",
-                    "-i",
-                    fname,
-                    "-map",
-                    "{}".format(stream),
-                    "-f",
-                    "srt",
-                    "-",
-                ]
-            )
+        for stream in self._embedded_subs_streams_to_try():
+            ffmpeg_args = self._build_embedded_subs_args(stream, fname)
             process = subprocess.Popen(
                 ffmpeg_args, **subprocess_args(include_stdout=True)
             )
@@ -425,16 +429,12 @@ class VideoSpeechTransformer(TransformerMixin):
         )
         return ffmpeg_args
 
-    def _extract_audio_to_temp(self, url: str) -> Optional[str]:
-        """Copy the reference's audio to a local temp file (no re-encode).
+    def _ffprobe_cmd(self) -> str:
+        return ffmpeg_bin_path(
+            "ffprobe", self.gui_mode, ffmpeg_resources_path=self.ffmpeg_path
+        )
 
-        Returns the temp path, or None if extraction fails (the caller then
-        falls back to streaming the URL directly). Uses a Matroska (.mka)
-        container, which accepts essentially any audio codec, so ``-acodec
-        copy`` is safe regardless of the source's codec.
-        """
-        fd, temp_path = tempfile.mkstemp(suffix=".mka")
-        os.close(fd)
+    def _build_extract_audio_args(self, out_path: str, url: str) -> List[str]:
         ffmpeg_args = [
             ffmpeg_bin_path(
                 "ffmpeg", self.gui_mode, ffmpeg_resources_path=self.ffmpeg_path
@@ -454,7 +454,20 @@ class VideoSpeechTransformer(TransformerMixin):
             # --start-seconds accurately within the local file
             limit = self.start_seconds + self.max_duration_seconds
             ffmpeg_args.extend(["-t", str(timedelta(seconds=limit))])
-        ffmpeg_args.append(temp_path)
+        ffmpeg_args.append(out_path)
+        return ffmpeg_args
+
+    def _extract_audio_to_temp(self, url: str) -> Optional[str]:
+        """Copy the reference's audio to a local temp file (no re-encode).
+
+        Returns the temp path, or None if extraction fails (the caller then
+        falls back to streaming the URL directly). Uses a Matroska (.mka)
+        container, which accepts essentially any audio codec, so ``-acodec
+        copy`` is safe regardless of the source's codec.
+        """
+        fd, temp_path = tempfile.mkstemp(suffix=".mka")
+        os.close(fd)
+        ffmpeg_args = self._build_extract_audio_args(temp_path, url)
         logger.info("extracting audio from remote reference to %s...", temp_path)
         retcode = subprocess.call(ffmpeg_args, **subprocess_args(include_stdout=False))
         if retcode != 0 or not os.path.getsize(temp_path):
@@ -620,6 +633,54 @@ class VideoSpeechTransformer(TransformerMixin):
     def transform(self, *_) -> np.ndarray:
         return self.video_speech_results_
 
+    def preview(self, fname: str) -> List[Tuple[str, List[str]]]:
+        """Return the ffmpeg/ffprobe commands ``fit`` would run, without executing.
+
+        Each entry is ``(label, argv)``. Covers, in order: embedded-subtitle
+        extraction attempts (only when the VAD allows using them as the
+        reference), the optional remote ``--extract-audio-first`` copy, the
+        reference-duration probe, and the audio extraction fed to the VAD. Used
+        by the --dry-run / preview mode so no media is read or downloaded.
+        """
+        commands: List[Tuple[str, List[str]]] = []
+        if "subs" in self.vad and (
+            self.ref_stream is None or self.ref_stream.startswith("0:s:")
+        ):
+            for stream in self._embedded_subs_streams_to_try():
+                commands.append(
+                    (
+                        "extract embedded subtitles to use as reference "
+                        "(stream %s)" % stream,
+                        self._build_embedded_subs_args(stream, fname),
+                    )
+                )
+        audio_source = fname
+        if self.extract_audio_first and is_remote_url(fname):
+            placeholder = os.path.join(
+                tempfile.gettempdir(), "ffsubsync-extracted-audio.mka"
+            )
+            commands.append(
+                (
+                    "copy remote audio to a local temp file (--extract-audio-first)",
+                    self._build_extract_audio_args(placeholder, fname),
+                )
+            )
+            # subsequent passes would run against the extracted local file
+            audio_source = placeholder
+        commands.append(
+            (
+                "probe reference duration",
+                build_ffprobe_command(self._ffprobe_cmd(), audio_source),
+            )
+        )
+        commands.append(
+            (
+                "extract audio for speech detection (vad=%s)" % self.vad,
+                self._build_ffmpeg_args(audio_source),
+            )
+        )
+        return commands
+
 
 class MultiSegmentVideoSpeechTransformer(TransformerMixin):
     """Produce a reference speech signal by sampling only a few short segments.
@@ -765,6 +826,44 @@ class MultiSegmentVideoSpeechTransformer(TransformerMixin):
 
     def transform(self, *_) -> np.ndarray:
         return self.video_speech_results_
+
+    def preview(self, fname: str) -> List[Tuple[str, List[str]]]:
+        """Return the ffmpeg/ffprobe commands this sampler would run (no execution)."""
+        commands: List[Tuple[str, List[str]]] = [
+            (
+                "probe reference duration (needed to plan sample segments)",
+                build_ffprobe_command(
+                    ffmpeg_bin_path(
+                        "ffprobe",
+                        self.gui_mode,
+                        ffmpeg_resources_path=self.ffmpeg_path,
+                    ),
+                    fname,
+                ),
+            )
+        ]
+        # one representative per-segment extraction; the real run repeats this
+        # for each sampled window with a different -ss seek point
+        sample = VideoSpeechTransformer(
+            vad=self.vad,
+            sample_rate=self.sample_rate,
+            frame_rate=self.frame_rate,
+            non_speech_label=self._non_speech_label,
+            start_seconds=0,
+            ffmpeg_path=self.ffmpeg_path,
+            ref_stream=self.ref_stream,
+            vlc_mode=self.vlc_mode,
+            gui_mode=self.gui_mode,
+            max_duration_seconds=self.segment_duration,
+        )
+        commands.append(
+            (
+                "extract audio per sampled segment (repeated ~%dx, -ss varies)"
+                % self.segment_count,
+                sample._build_ffmpeg_args(fname),
+            )
+        )
+        return commands
 
 
 _PAIRED_NESTER: Dict[str, str] = {
@@ -1070,3 +1169,44 @@ class PGSSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMixin):
     def transform(self, *_) -> np.ndarray:
         assert self.pgs_speech_results_ is not None
         return self.pgs_speech_results_
+
+    def preview(self, fname: str) -> List[Tuple[str, List[str]]]:
+        """Return the ffprobe commands ``fit`` would run, without executing them.
+
+        Mirrors :meth:`fit`: when ``ref_stream`` is ``None`` an auto-detect
+        stream probe runs first (the concrete stream is unknown until then, so a
+        ``s:<detected>`` placeholder is shown for the timings probe); otherwise
+        only the packet-timings probe for the given stream is needed. Used by the
+        --dry-run / preview mode.
+        """
+        ffprobe_cmd = ffmpeg_bin_path(
+            "ffprobe", self.gui_mode, ffmpeg_resources_path=self.ffmpeg_path
+        )
+        commands: List[Tuple[str, List[str]]] = []
+        if self.ref_stream is None:
+            commands.append(
+                (
+                    "probe streams to auto-detect the PGS subtitle track",
+                    build_ffprobe_command(ffprobe_cmd, fname),
+                )
+            )
+            probe_stream = "s:<detected>"
+        else:
+            stream = self.ref_stream
+            if not stream.startswith("0:"):
+                stream = "0:" + stream
+            # ffprobe -select_streams does not accept the "0:" input-index prefix
+            probe_stream = stream[2:] if stream.startswith("0:") else stream
+        commands.append(
+            (
+                "read PGS packet timings",
+                build_ffprobe_command(
+                    ffprobe_cmd,
+                    fname,
+                    show_packets=None,
+                    select_streams=probe_stream,
+                    show_entries="packet=pts_time,duration_time,size",
+                ),
+            )
+        )
+        return commands

@@ -29,7 +29,7 @@ from ffsubsync.constants import (
     DEFAULT_MAX_FRAMERATE_DEVIATION,
     is_remote_url,
 )
-from ffsubsync.ffmpeg_utils import ffmpeg_bin_path
+from ffsubsync.ffmpeg_utils import ffmpeg_bin_path, format_command
 from ffsubsync.sklearn_shim import Pipeline, TransformerMixin
 from ffsubsync.speech_transformers import (
     VideoSpeechTransformer,
@@ -400,16 +400,19 @@ def make_reference_pipe(
         )
 
 
-def extract_subtitles_from_reference(args: argparse.Namespace) -> int:
+def _build_extract_subs_ffmpeg_args(
+    args: argparse.Namespace,
+) -> Tuple[str, List[str]]:
+    """Build the (normalized stream, ffmpeg argv) for --extract-subs-from-stream.
+
+    Shared by the real extraction and the --dry-run preview so both display/run
+    the exact same command.
+    """
     stream = args.extract_subs_from_stream
     if not stream.startswith("0:s:"):
         stream = "0:s:{}".format(stream)
     elif not stream.startswith("0:") and stream.startswith("s:"):
         stream = "0:{}".format(stream)
-    if not stream.startswith("0:s:"):
-        logger.error(
-            "invalid stream for subtitle extraction: %s", args.extract_subs_from_stream
-        )
     ffmpeg_args = [
         ffmpeg_bin_path("ffmpeg", args.gui_mode, ffmpeg_resources_path=args.ffmpeg_path)
     ]
@@ -427,10 +430,16 @@ def extract_subtitles_from_reference(args: argparse.Namespace) -> int:
             "srt",
         ]
     )
-    if args.srtout is None:
-        ffmpeg_args.append("-")
-    else:
-        ffmpeg_args.append(args.srtout)
+    ffmpeg_args.append("-" if args.srtout is None else args.srtout)
+    return stream, ffmpeg_args
+
+
+def extract_subtitles_from_reference(args: argparse.Namespace) -> int:
+    stream, ffmpeg_args = _build_extract_subs_ffmpeg_args(args)
+    if not stream.startswith("0:s:"):
+        logger.error(
+            "invalid stream for subtitle extraction: %s", args.extract_subs_from_stream
+        )
     logger.info(
         "attempting to extract subtitles to {} ...".format(
             "stdout" if args.srtout is None else args.srtout
@@ -444,6 +453,50 @@ def extract_subtitles_from_reference(args: argparse.Namespace) -> int:
             "ffmpeg unable to extract subtitles from reference; return code %d", retcode
         )
     return retcode
+
+
+def _log_preview_commands(commands: List[Tuple[str, List[str]]]) -> List[str]:
+    """Log each (label, argv) as a copy-pasteable command; return the rendered list."""
+    rendered: List[str] = []
+    for label, argv in commands:
+        cmd = format_command(argv)
+        rendered.append(cmd)
+        logger.info("[dry-run] %s:\n    %s", label, cmd)
+    return rendered
+
+
+def run_preview(args: argparse.Namespace, result: Dict[str, Any]) -> bool:
+    """Preview mode: log the ffmpeg/ffprobe commands that would run, then stop.
+
+    Reads no video, downloads no remote media, and performs no sync. The rendered
+    commands are also returned in ``result['dry_run_commands']``. Always returns
+    False (nothing was synced).
+    """
+    logger.info(
+        "[dry-run] preview mode: no video will be read, no remote media "
+        "downloaded, and no subtitles synced"
+    )
+    commands: List[Tuple[str, List[str]]] = []
+    if args.extract_subs_from_stream is not None:
+        _, ffmpeg_args = _build_extract_subs_ffmpeg_args(args)
+        commands.append(("extract subtitles from reference", ffmpeg_args))
+    elif args.reference is None:
+        logger.info("[dry-run] no reference specified; nothing to preview")
+    else:
+        # building the pipe runs no I/O (fit is never called), so a subtitle /
+        # numpy reference is not read here either
+        reference_pipe = make_reference_pipe(args)
+        speech_step = reference_pipe.named_steps.get("speech_extract")
+        if speech_step is not None and hasattr(speech_step, "preview"):
+            commands.extend(speech_step.preview(args.reference))
+        else:
+            logger.info(
+                "[dry-run] reference '%s' is a subtitle/array file; no "
+                "ffmpeg/ffprobe commands are needed",
+                args.reference,
+            )
+    result["dry_run_commands"] = _log_preview_commands(commands)
+    return False
 
 
 def _detect_srtin_from_reference(reference: str) -> List[str]:
@@ -624,6 +677,8 @@ def _run_impl(
     result: Dict[str, Any],
     progress_handler: Optional[Callable[[ProgressInfo], None]] = None,
 ) -> bool:
+    if getattr(args, "dry_run", False):
+        return run_preview(args, result)
     if args.extract_subs_from_stream is not None:
         result["retval"] = extract_subtitles_from_reference(args)
         return True
@@ -1002,6 +1057,17 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         "--ffmpegpath",
         default=None,
         help="Where to look for ffmpeg and ffprobe. Uses the system PATH by default.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        "--preview",
+        dest="dry_run",
+        action="store_true",
+        help="Preview mode: print the ffmpeg/ffprobe commands that would be run "
+        "to extract the reference (audio VAD, remote --extract-audio-first, PGS "
+        "timings, or embedded-subtitle extraction) and exit WITHOUT reading the "
+        "video, downloading remote media, or syncing. Useful for troubleshooting "
+        "an environment.",
     )
     parser.add_argument(
         "--log-dir-path",

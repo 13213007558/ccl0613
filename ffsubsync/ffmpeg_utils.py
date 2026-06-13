@@ -2,9 +2,23 @@
 import logging
 import os
 import platform
+import shlex
 import subprocess
 
 from ffsubsync.constants import SUBSYNC_RESOURCES_ENV_MAGIC
+
+try:
+    from ffmpeg._utils import convert_kwargs_to_cmd_line_args
+except Exception:  # pragma: no cover - fallback if ffmpeg-python internals move
+
+    def convert_kwargs_to_cmd_line_args(kwargs):
+        args = []
+        for key in sorted(kwargs):
+            value = kwargs[key]
+            args.append("-{}".format(key))
+            if value is not None:
+                args.append("{}".format(value))
+        return args
 
 logging.basicConfig(level=logging.INFO)
 logger: logging.Logger = logging.getLogger(__name__)
@@ -85,3 +99,21 @@ def ffmpeg_bin_path(bin_name, gui_mode, ffmpeg_resources_path=None):
                 "Couldn't find resource path; falling back to searching system path"
             )
     return bin_name
+
+
+def format_command(args):
+    """Render an argv list as a copy-pasteable shell command string."""
+    return " ".join(shlex.quote(str(arg)) for arg in args)
+
+
+def build_ffprobe_command(cmd, filename, **kwargs):
+    """Reconstruct the argv that ``ffmpeg.probe(filename, cmd=cmd, **kwargs)`` runs.
+
+    Used by the preview / dry-run mode to display the exact ffprobe invocation
+    without actually executing it. Mirrors ``ffmpeg.probe``'s own argv assembly.
+    """
+    return (
+        [cmd, "-show_format", "-show_streams", "-of", "json"]
+        + list(convert_kwargs_to_cmd_line_args(kwargs))
+        + [filename]
+    )
