@@ -2,14 +2,36 @@
 
 import functools
 import math
-from typing import Dict
+from typing import Dict, Optional
 
 import mara_db.config
 import mara_db.dbs
 from .. import pipelines
 
 
-def node_durations_and_run_times(node: pipelines.Node) -> Dict[tuple, object]:  # object = [float, float]
+def _as_float(value, default: Optional[float] = None) -> Optional[float]:
+    """
+    Coerces a numeric value coming from the database into a plain ``float``.
+
+    Historical durations and run times are read from ``NUMERIC`` columns and
+    therefore arrive as ``decimal.Decimal`` values, while missing history shows
+    up as ``None`` (SQL ``NULL``). Mixing those with plain Python numbers makes
+    cost based sorting and UI formatting behave inconsistently, so every value
+    is funnelled through this helper.
+
+    Args:
+        value: A ``Decimal``, ``int``, ``float`` or ``None``.
+        default: The value returned when ``value`` is ``None`` (missing).
+
+    Returns:
+        ``float(value)``, or ``default`` when the value is missing.
+    """
+    if value is None:
+        return default
+    return float(value)
+
+
+def node_durations_and_run_times(node: pipelines.Node) -> Dict[tuple, list]:  # list = [Optional[float], Optional[float]]
     """
     Returns for children of `node` the average duration and run time (sum of average duration of all leaf nodes)
 
@@ -41,10 +63,13 @@ SELECT node_path,
 FROM child_nodes
 GROUP BY node_path;""", {'path': node.path(), 'level': len(node.path())})
 
-        return {tuple(row[0]): row[1:] for row in cursor.fetchall()}
+        # NUMERIC columns come back as Decimal and absent values as None; normalize
+        # both to float / None so all consumers see consistent numeric types.
+        return {tuple(row[0]): [_as_float(row[1]), _as_float(row[2])]
+                for row in cursor.fetchall()}
 
 
-def compute_cost(node: pipelines.Node, node_durations_and_run_times: Dict[tuple, object]) -> float:  # object = [float, float]
+def compute_cost(node: pipelines.Node, node_durations_and_run_times: Dict[tuple, list]) -> float:  # list = [Optional[float], Optional[float]]
     """
     Computes the cost of a node as maximum cumulative run time of a node and all its downstreams.
     Stores the result in `node` and also returns it
@@ -56,10 +81,13 @@ def compute_cost(node: pipelines.Node, node_durations_and_run_times: Dict[tuple,
     """
     path = tuple(node.path())
     if node.cost is None:
-        node.cost = (
-                max([compute_cost(downstream, node_durations_and_run_times)
-                     for downstream in node.downstreams] or [0])
-                + (node_durations_and_run_times.get(path, [0, 0])[1] or 0))
+        # historical run time of this node (the second entry); missing history or
+        # a NULL value is treated as a cost of 0
+        run_time = node_durations_and_run_times.get(path, (None, None))[1]
+        downstream_cost = max(
+                [compute_cost(downstream, node_durations_and_run_times)
+                 for downstream in node.downstreams] or [0.0])
+        node.cost = _as_float(downstream_cost, 0.0) + _as_float(run_time, 0.0)
 
     return node.cost
 
@@ -88,8 +116,11 @@ def format_duration(duration: float) -> str:
         >>>> print(format_duration(4000))
         1:06h
     """
-    if duration in [None, '']:
+    if duration is None or duration == '':
         return ''
+
+    # durations may arrive as Decimal (NUMERIC columns); normalize to float
+    duration = float(duration)
 
     hours = math.floor(duration / 3600)
     duration -= 3600 * hours
