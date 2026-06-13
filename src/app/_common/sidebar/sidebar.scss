@@ -114,6 +114,28 @@
 			}
 		}
 
+		// Favorite pages: star toggle shown on each favoritable link
+		.sidebar-fav-toggle {
+			float: right;
+			font-size: 14px;
+			line-height: initial;
+			margin-left: 8px;
+			padding: 2px;
+			color: fade-out($sidebar-color-text, 0.45);
+			cursor: pointer;
+			transition: color 0.15s ease;
+
+			&:hover,
+			&.is-fav {
+				color: #f0ad4e;
+			}
+		}
+
+		// Favorite pages: leading star icon of the favorites group
+		.sidebar-fav-group > a > .fa-star {
+			color: #f0ad4e;
+		}
+
 		li.open > a {
 			.arrow {
 				transform: rotate(90deg);
