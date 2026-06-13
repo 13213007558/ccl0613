@@ -2,11 +2,53 @@ import ApexCharts from "apexcharts";
 
 // ===== chartOne
 const chart01 = () => {
+  const chartEl = document.querySelector("#chartOne");
+
+  if (!chartEl) {
+    return;
+  }
+
+  // Defaults preserve the original chart output when no data attributes are set.
+  const defaultCategories = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const defaultData = [
+    168, 385, 201, 298, 187, 195, 291, 110, 215, 390, 280, 112,
+  ];
+
+  // Allow template users to configure the chart via HTML data attributes
+  // (data-categories, data-series, data-unit) without editing this file.
+  const parseJsonAttr = (value, fallback) => {
+    if (!value) {
+      return fallback;
+    }
+    try {
+      return JSON.parse(value);
+    } catch (e) {
+      return fallback;
+    }
+  };
+
+  const categories = parseJsonAttr(chartEl.dataset.categories, defaultCategories);
+  const seriesData = parseJsonAttr(chartEl.dataset.series, defaultData);
+  const unit = chartEl.dataset.unit || "";
+
   const chartOneOptions = {
     series: [
       {
         name: "Sales",
-        data: [168, 385, 201, 298, 187, 195, 291, 110, 215, 390, 280, 112],
+        data: seriesData,
       },
     ],
     colors: ["#465fff"],
@@ -35,20 +77,7 @@ const chart01 = () => {
       colors: ["transparent"],
     },
     xaxis: {
-      categories: [
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-      ],
+      categories: categories,
       axisBorder: {
         show: false,
       },
@@ -86,21 +115,14 @@ const chart01 = () => {
       },
       y: {
         formatter: function (val) {
-          return val;
+          return unit ? `${val}${unit}` : val;
         },
       },
     },
   };
 
-  const chartSelector = document.querySelectorAll("#chartOne");
-
-  if (chartSelector.length) {
-    const chartFour = new ApexCharts(
-      document.querySelector("#chartOne"),
-      chartOneOptions,
-    );
-    chartFour.render();
-  }
+  const chartOne = new ApexCharts(chartEl, chartOneOptions);
+  chartOne.render();
 };
 
 export default chart01;
