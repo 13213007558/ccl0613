@@ -2,6 +2,7 @@
 # -*- coding: utf-8 -*-
 import argparse
 from datetime import datetime
+import json
 import logging
 import os
 import shutil
@@ -179,6 +180,11 @@ def try_sync(
 ) -> bool:
     result["sync_was_successful"] = False
     sync_was_successful = True
+    sync_results: List[Dict[str, Any]] = []
+    # Expose a per-input-file breakdown so batch callers (and --json-report) can
+    # tell what happened to each subtitle; the scalar offset_seconds /
+    # framerate_scale_factor fields below can only describe the last file.
+    result["sync_results"] = sync_results
     logger.info(
         "extracting speech segments from %s...",
         "stdin" if not args.srtin else "subtitles file(s) {}".format(args.srtin),
@@ -186,12 +192,23 @@ def try_sync(
     if not args.srtin:
         args.srtin = [None]
     for srtin in args.srtin:
+        file_result: Dict[str, Any] = {
+            "input": srtin,
+            "output": None,
+            "sync_was_successful": False,
+            "offset_seconds": None,
+            "framerate_scale_factor": None,
+            "error": None,
+        }
+        sync_results.append(file_result)
+        file_ok = True
         try:
             skip_sync = args.skip_sync or reference_pipe is None
             skip_infer_framerate_ratio = (
                 args.skip_infer_framerate_ratio or reference_pipe is None
             )
             srtout = _resolve_srtout(args, srtin)
+            file_result["output"] = srtout
             srt_pipe_maker = get_srt_pipe_maker(args, srtin)
             framerate_ratios = get_framerate_ratios_to_try(args)
             srt_pipes = [srt_pipe_maker(1.0)] + [
@@ -235,6 +252,10 @@ def try_sync(
                 )
             if best_score < 0:
                 sync_was_successful = False
+                file_ok = False
+                file_result["error"] = (
+                    "anti-correlated alignment (score %.3f < 0)" % best_score
+                )
             logger.info("...done")
             offset_seconds = (
                 offset_samples / float(SAMPLE_RATE) + args.apply_offset_seconds
@@ -259,6 +280,10 @@ def try_sync(
                     "; ".join(low_quality_reasons),
                 )
                 sync_was_successful = False
+                file_ok = False
+                file_result["error"] = "low-quality alignment: " + "; ".join(
+                    low_quality_reasons
+                )
                 # write the original (unscaled, unshifted) subtitles unchanged
                 original_subs = best_srt_pipe.named_steps["parse"].subs_
                 out_subs = original_subs.clone_props_for_subs(list(original_subs))
@@ -290,12 +315,16 @@ def try_sync(
                     offset_seconds,
                     args.suppress_output_if_offset_less_than,
                 )
-        except Exception:
+        except Exception as exc:
             sync_was_successful = False
+            file_result["error"] = "{}: {}".format(type(exc).__name__, exc)
             logger.exception("failed to sync %s", srtin)
         else:
             result["offset_seconds"] = offset_seconds
             result["framerate_scale_factor"] = scale_step.scale_factor
+            file_result["offset_seconds"] = offset_seconds
+            file_result["framerate_scale_factor"] = scale_step.scale_factor
+            file_result["sync_was_successful"] = file_ok
     result["sync_was_successful"] = sync_was_successful
     return sync_was_successful
 
@@ -683,6 +712,39 @@ def validate_and_transform_args(
     return args
 
 
+def _maybe_write_json_report(
+    args: argparse.Namespace, result: Dict[str, Any]
+) -> None:
+    """Write a per-input-file sync report to ``--json-report`` (when provided).
+
+    Lets batch callers consume each subtitle's outcome programmatically. This
+    matters most when several same-named subtitles are auto-detected from the
+    reference and synced in one run: the scalar ``offset_seconds`` /
+    ``framerate_scale_factor`` fields on the result describe only the last file,
+    whereas the report records every file. The report is a JSON object with a
+    top-level ``sync_was_successful`` (true only when every file synced) and a
+    ``results`` array with one entry per input file giving its ``input`` and
+    ``output`` paths, ``sync_was_successful``, ``offset_seconds``,
+    ``framerate_scale_factor`` and ``error`` (``null`` on success).
+    """
+    report_path = getattr(args, "json_report", None)
+    if report_path is None:
+        return
+    report = {
+        "sync_was_successful": result.get("sync_was_successful", False),
+        "results": result.get("sync_results", []),
+    }
+    try:
+        with open(report_path, "w", encoding="utf-8") as f:
+            json.dump(report, f, indent=2)
+            f.write("\n")
+    except OSError as e:
+        logger.error("failed to write JSON report to %s: %s", report_path, e)
+        result["retval"] = result.get("retval", 0) + 1
+        return
+    logger.info("wrote JSON sync report to %s", report_path)
+
+
 def run(
     parser_or_args: Union[argparse.ArgumentParser, argparse.Namespace],
     progress_handler: Optional[Callable[[ProgressInfo], None]] = None,
@@ -712,6 +774,7 @@ def run(
             args, result, progress_handler=progress_handler
         )
         result["sync_was_successful"] = sync_was_successful
+        _maybe_write_json_report(args, result)
         return result
     finally:
         if log_handler is not None and log_path is not None:
@@ -1009,6 +1072,20 @@ def add_cli_only_args(parser: argparse.ArgumentParser) -> None:
         help=(
             "If provided, will save log file ffsubsync.log to this path "
             "(must be an existing directory)."
+        ),
+    )
+    parser.add_argument(
+        "--json-report",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Write a JSON report describing the outcome for each input subtitle "
+            "file to PATH. Most useful for batch runs where multiple same-named "
+            "subtitles are auto-detected from the reference: the report lists, "
+            "per input, its output path, whether the sync succeeded, the applied "
+            "offset and framerate scale factor, and the failure reason (if any). "
+            "Subtitle output itself is unaffected and still goes to --srtout, the "
+            "auto-detected paths, or stdout."
         ),
     )
     parser.add_argument(
