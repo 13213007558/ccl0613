@@ -23,8 +23,61 @@ from resampy import resample
 
 from .log import Code, warning, info, debug, ModuleError
 from . import Config
-from .dsp import size, is_mono, is_stereo, mono_to_stereo, count_max_peaks
+from .dsp import (
+    size,
+    channel_count,
+    is_mono,
+    is_stereo,
+    mono_to_stereo,
+    count_max_peaks,
+)
 from .utils import time_str
+
+
+# ---------------------------------------------------------------------------
+# Shared judgment helpers
+#
+# These pure functions are the single source of truth for the criteria used to
+# judge an input. Both check() (the real processing path) and analyze() (the
+# read-only diagnostic) call them, so the two can never drift apart. They never
+# raise, log, or mutate their input.
+# ---------------------------------------------------------------------------
+
+
+def length_limits(sample_rate: int, config: Config) -> (int, int):
+    min_length = config.fft_size * sample_rate // config.internal_sample_rate
+    max_length = config.max_length * sample_rate
+    return min_length, max_length
+
+
+def classify_length(length: int, min_length: int, max_length: int) -> str:
+    if length < min_length:
+        return "too_short"
+    if length > max_length:
+        return "too_long"
+    return "ok"
+
+
+def classify_channels(array: np.ndarray) -> str:
+    if is_mono(array):
+        return "mono"
+    if is_stereo(array):
+        return "stereo"
+    return "invalid"
+
+
+def needs_resampling(sample_rate: int, config: Config) -> bool:
+    return sample_rate != config.internal_sample_rate
+
+
+def classify_clipping_limiting(max_value, max_count, config: Config) -> (bool, bool):
+    clipping = limiting = False
+    if max_count > config.clipping_samples_threshold:
+        if np.isclose(max_value, 1.0):
+            clipping = True
+        elif max_count > config.limited_samples_threshold:
+            limiting = True
+    return clipping, limiting
 
 
 def __check_sample_rate(
@@ -55,36 +108,37 @@ def __check_length(
 ) -> None:
     length = size(array)
     debug(f"{name} audio length: {length} samples ({time_str(length, sample_rate)})")
-    if length > max_length:
+    status = classify_length(length, min_length, max_length)
+    if status == "too_long":
         raise ModuleError(error_code_max)
-    elif length < min_length:
+    elif status == "too_short":
         raise ModuleError(error_code_min)
 
 
 def __check_channels(
     array: np.ndarray, info_code_mono: Code, error_code_not_stereo: Code
 ) -> np.ndarray:
-    if is_mono(array):
+    status = classify_channels(array)
+    if status == "mono":
         info(info_code_mono)
         array = mono_to_stereo(array)
-    elif not is_stereo(array):
+    elif status == "invalid":
         raise ModuleError(error_code_not_stereo)
     return array
 
 
 def __check_clipping_limiting(
     array: np.ndarray,
-    clipping_samples_threshold: int,
-    limited_samples_threshold: int,
+    config: Config,
     warning_code_clipping: Code,
     warning_code_limiting: Code,
 ) -> None:
     max_value, max_count = count_max_peaks(array)
-    if max_count > clipping_samples_threshold:
-        if np.isclose(max_value, 1.0):
-            warning(warning_code_clipping)
-        elif max_count > limited_samples_threshold:
-            warning(warning_code_limiting)
+    clipping, limiting = classify_clipping_limiting(max_value, max_count, config)
+    if clipping:
+        warning(warning_code_clipping)
+    elif limiting:
+        warning(warning_code_limiting)
 
 
 def check(
@@ -92,11 +146,13 @@ def check(
 ) -> (np.ndarray, int):
     name = name.upper()
 
+    min_length, max_length = length_limits(sample_rate, config)
+
     __check_length(
         array,
         sample_rate,
-        config.max_length * sample_rate,
-        config.fft_size * sample_rate // config.internal_sample_rate,
+        max_length,
+        min_length,
         name,
         Code.ERROR_TARGET_LENGTH_IS_EXCEEDED
         if name == "TARGET"
@@ -128,8 +184,7 @@ def check(
     if name == "TARGET":
         __check_clipping_limiting(
             array,
-            config.clipping_samples_threshold,
-            config.limited_samples_threshold,
+            config,
             Code.WARNING_TARGET_IS_CLIPPING,
             Code.WARNING_TARGET_LIMITER_IS_APPLIED,
         )
@@ -140,3 +195,52 @@ def check(
 def check_equality(target: np.ndarray, reference: np.ndarray) -> None:
     if target.shape == reference.shape and np.allclose(target, reference):
         raise ModuleError(Code.ERROR_TARGET_EQUALS_REFERENCE)
+
+
+def analyze(
+    array: np.ndarray, sample_rate: int, config: Config, name: str = "target"
+) -> dict:
+    """Return a machine-readable diagnostic of an input audio array.
+
+    This is the read-only counterpart of ``check``. It reuses the exact same
+    judgment helpers (``length_limits``, ``classify_length``,
+    ``classify_channels``, ``needs_resampling``, ``classify_clipping_limiting``),
+    so its verdicts can never drift from what ``check`` / ``process`` would do.
+    Unlike ``check`` it has no side effects: it does not resample, convert mono
+    to stereo, log, or raise. All metrics describe the input exactly as loaded,
+    and every value is a native Python type so the dict is JSON-serializable.
+
+    The ``valid`` flag answers "would this input clear the structural gates of
+    ``check``?" (i.e. acceptable channel count and length). Sample-rate mismatch
+    and clipping/limiting are reported but do not make an input invalid, since
+    ``process`` only resamples or warns about them.
+    """
+    min_length, max_length = length_limits(sample_rate, config)
+    length = size(array)
+    channels_status = classify_channels(array)
+    length_status = classify_length(length, min_length, max_length)
+    max_value, max_count = count_max_peaks(array)
+    clipping, limiting = classify_clipping_limiting(max_value, max_count, config)
+
+    return {
+        "name": name,
+        "sample_rate": int(sample_rate),
+        "channels": int(channel_count(array)),
+        "length_samples": int(length),
+        "length_seconds": float(length / sample_rate),
+        "length_str": time_str(length, sample_rate),
+        "channels_status": channels_status,
+        "sample_rate_status": "needs_resampling"
+        if needs_resampling(sample_rate, config)
+        else "ok",
+        "length_status": length_status,
+        "length_limits": {
+            "min_samples": int(min_length),
+            "max_samples": int(max_length),
+        },
+        "peak_value": float(max_value),
+        "peak_sample_count": int(max_count),
+        "clipping": bool(clipping),
+        "limiting": bool(limiting),
+        "valid": channels_status != "invalid" and length_status == "ok",
+    }

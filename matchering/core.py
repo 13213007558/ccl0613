@@ -18,6 +18,8 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import tempfile
+
 from .log import Code, info, debug, debug_line, ModuleError
 from . import Config, Result
 from .loader import load
@@ -25,7 +27,7 @@ from .stages import main
 from .saver import save
 from .preview_creator import create_preview
 from .utils import get_temp_folder
-from .checker import check, check_equality
+from .checker import check, check_equality, analyze as analyze_array
 from .dsp import channel_count, size
 
 
@@ -119,3 +121,37 @@ def process(
 
     debug_line()
     info(Code.INFO_COMPLETED)
+
+
+def analyze(
+    target: str,
+    reference: str,
+    config: Config = Config(),
+    temp_folder: str = None,
+) -> dict:
+    """Load target and reference and return machine-readable diagnostics for both.
+
+    Mirrors the inputs of ``process`` so integrators can inspect the very same
+    files before committing to a full run. Returns
+    ``{"target": {...}, "reference": {...}}`` where each value is the dict
+    produced by ``matchering.checker.analyze``.
+
+    Loading is identical to ``process`` (same loader, same mp3/ffmpeg fallback),
+    but nothing is processed, saved, or mutated, and no exceptions are raised for
+    unsuitable inputs - the verdict is reported in the returned dict instead.
+    ``temp_folder`` is only used for the optional ffmpeg conversion fallback; it
+    defaults to ``config.temp_folder`` or the system temp directory.
+    """
+    info(Code.INFO_LOADING)
+
+    temp_folder = temp_folder or config.temp_folder or tempfile.gettempdir()
+
+    target_array, target_sample_rate = load(target, "target", temp_folder)
+    reference_array, reference_sample_rate = load(reference, "reference", temp_folder)
+
+    return {
+        "target": analyze_array(target_array, target_sample_rate, config, "target"),
+        "reference": analyze_array(
+            reference_array, reference_sample_rate, config, "reference"
+        ),
+    }
