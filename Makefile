@@ -46,3 +46,6 @@ docs:
 
 git-hooks:
 	pre-commit install
+
+tools-drift:
+	./scripts/tools-drift check

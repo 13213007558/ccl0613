@@ -1,0 +1,220 @@
+#!/usr/bin/env python
+
+"""Detect tool-list drift across the dev shell and its downstream copies.
+
+`flake.nix` (the dev shell) is the source of truth. Two other places repeat the
+tool list and tend to fall out of sync when the dev shell is upgraded:
+
+  * test/tools_test.go  - TestToolsVersions lists tested binaries
+  * .woodpecker/*.yaml  - tools are encoded in nixery.dev image URLs
+
+  check     report drift (one line per issue) and exit non-zero if any is found
+  generate  print the canonical inventory derived from flake.nix (writes nothing)
+
+Parsing is regex/stdlib only on purpose: the dev shell does not ship PyYAML and
+the CI image is minimal.
+"""
+
+import re
+import sys
+from argparse import ArgumentParser
+from pathlib import Path
+
+# Binary name (as invoked in the test/CI) -> nixpkgs attribute name in flake.nix.
+# Only listed where the two differ; every other name maps to itself.
+BINARY_TO_NIX = {
+    "helm": "kubernetes-helm",
+    "tofu": "opentofu",
+}
+
+_IDENT = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
+# A {"binary", "versionArg", "constraint"} tuple in tools_test.go.
+_TEST_TUPLE = re.compile(r'\{\s*"([A-Za-z0-9._-]+)"\s*,\s*"[^"]*"\s*,\s*"[^"]*"\s*\}')
+_NIXERY_IMAGE = re.compile(r"image:\s*nixery\.dev/(\S+)")
+
+
+def to_nix(name):
+    return BINARY_TO_NIX.get(name, name)
+
+
+def read(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def _isolate_packages_block(text):
+    """Return the text inside `devShells ... packages = [ ... ]` via bracket matching."""
+    idx = text.find("packages = [")
+    if idx == -1:
+        sys.exit("tools-drift: could not find 'packages = [' in flake.nix")
+    start = text.index("[", idx)
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] == "[":
+            depth += 1
+        elif text[i] == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:i]
+    sys.exit("tools-drift: unbalanced brackets in flake.nix packages list")
+
+
+def _strip_paren_group(block, needle):
+    """Remove the (...) expression that contains `needle`, by paren matching.
+
+    Used to drop `(python3.withPackages (p: with p; [ ... ]))` so its inner Python
+    packages are not mistaken for dev-shell tools.
+    """
+    pos = block.find(needle)
+    if pos == -1:
+        return block
+    open_paren = block.rfind("(", 0, pos)
+    if open_paren == -1:
+        return block
+    depth = 0
+    for i in range(open_paren, len(block)):
+        if block[i] == "(":
+            depth += 1
+        elif block[i] == ")":
+            depth -= 1
+            if depth == 0:
+                return block[:open_paren] + block[i + 1:]
+    return block
+
+
+def parse_flake_tools(root):
+    """Set of nixpkgs attribute names in the default dev shell's `packages`."""
+    block = _isolate_packages_block(read(root / "flake.nix"))
+    tools = set()
+    if "python3.withPackages" in block:
+        tools.add("python3")
+        block = _strip_paren_group(block, "python3.withPackages")
+    for raw in block.splitlines():
+        line = raw.split("#", 1)[0].strip().rstrip(",").strip()
+        if _IDENT.match(line):
+            tools.add(line)
+    return tools
+
+
+def parse_test_binaries(root):
+    """Set of binaries version-checked by TestToolsVersions in tools_test.go."""
+    return set(_TEST_TUPLE.findall(read(root / "test" / "tools_test.go")))
+
+
+def woodpecker_files(root):
+    files = []
+    directory = root / ".woodpecker"
+    if directory.is_dir():
+        files += sorted(directory.glob("*.yaml")) + sorted(directory.glob("*.yml"))
+    for name in (".woodpecker.yaml", ".woodpecker.yml"):
+        candidate = root / name
+        if candidate.is_file():
+            files.append(candidate)
+    return files
+
+
+def parse_ci_tools(root):
+    """Map nixery tool -> sorted list of Woodpecker files that reference it.
+
+    nixery image URLs look like `nixery.dev/shell/git/python3/...`; the leading
+    `shell` is the base image, not a tool, and trailing `@version` pins are dropped.
+    Non-nixery images (e.g. `nixos/nix`, which just runs `nix develop`) are ignored.
+    """
+    found = {}
+    for path in woodpecker_files(root):
+        rel = path.relative_to(root).as_posix()
+        for url_path in _NIXERY_IMAGE.findall(read(path)):
+            for segment in url_path.split("/"):
+                tool = segment.split("@", 1)[0].strip()
+                if not tool or tool == "shell":
+                    continue
+                found.setdefault(tool, set()).add(rel)
+    return {tool: sorted(files) for tool, files in found.items()}
+
+
+def analyze(root):
+    flake = parse_flake_tools(root)
+    test_bins = parse_test_binaries(root)
+    ci = parse_ci_tools(root)
+
+    failures = []
+    for binary in sorted(test_bins):
+        nix = to_nix(binary)
+        if nix not in flake:
+            failures.append(
+                ("TEST", f"test/tools_test.go tests '{binary}' but '{nix}' is not in flake.nix")
+            )
+    for tool in sorted(ci):
+        nix = to_nix(tool)
+        if nix not in flake:
+            for path in ci[tool]:
+                failures.append(("CI", f"{path} uses '{tool}' but it is not in flake.nix"))
+
+    info = sorted(flake - {to_nix(b) for b in test_bins})
+    return flake, test_bins, ci, failures, info
+
+
+def cmd_check(root):
+    _flake, _test_bins, _ci, failures, info = analyze(root)
+    if failures:
+        plural = "s" if len(failures) != 1 else ""
+        print(f"DRIFT DETECTED ({len(failures)} issue{plural})")
+        print()
+        for kind, message in failures:
+            print(f"[{kind:<4}] {message}")
+    else:
+        print("No tool drift. flake.nix, test/tools_test.go, and Woodpecker agree.")
+    if info:
+        print()
+        print("INFO (not failures) - present in flake.nix, no version test:")
+        print("  " + ", ".join(info))
+    return 1 if failures else 0
+
+
+def cmd_generate(root):
+    flake, test_bins, _ci, _failures, _info = analyze(root)
+    nix_to_bins = {}
+    for binary in test_bins:
+        nix_to_bins.setdefault(to_nix(binary), []).append(binary)
+
+    print("# Canonical tool inventory (source of truth: flake.nix)")
+    print(f"# {len(flake)} tools")
+    print()
+    width = max((len(t) for t in flake), default=0)
+    for tool in sorted(flake):
+        bins = nix_to_bins.get(tool)
+        if not bins:
+            print(tool)
+        elif len(bins) == 1 and bins[0] == tool:
+            print(f"{tool.ljust(width)}  [tested]")
+        else:
+            print(f"{tool.ljust(width)}  [tested as: {', '.join(sorted(bins))}]")
+    return 0
+
+
+def main():
+    parser = ArgumentParser(
+        description="Detect tool-list drift between flake.nix, test/tools_test.go, "
+        "and Woodpecker CI."
+    )
+    parser.add_argument(
+        "command",
+        choices=["check", "generate"],
+        help="check: report drift and exit non-zero; "
+        "generate: print the canonical inventory from flake.nix",
+    )
+    parser.add_argument(
+        "--root",
+        default=None,
+        help="repository root (defaults to the script's parent directory)",
+    )
+    args = parser.parse_args()
+
+    root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
+
+    if args.command == "check":
+        sys.exit(cmd_check(root))
+    sys.exit(cmd_generate(root))
+
+
+if __name__ == "__main__":
+    main()
