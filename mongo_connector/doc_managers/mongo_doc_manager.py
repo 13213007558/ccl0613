@@ -218,7 +218,7 @@ class DocManager(DocManagerBase):
                         doc = next(docs)
                         selector = {"_id": doc["_id"]}
                         bulk.find(selector).upsert().replace_one(doc)
-                        meta_selector = {self.id_field: doc["_id"]}
+                        meta_selector = {self.id_field: doc["_id"], "ns": namespace}
                         bulk_meta.find(meta_selector).upsert().replace_one(
                             {
                                 self.id_field: doc["_id"],

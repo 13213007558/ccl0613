@@ -129,6 +129,36 @@ class TestMongoDocManager(MongoTestCase):
         for i, r in enumerate(res):
             self.assertEqual(r["weight"], 2 * i)
 
+    def test_bulk_upsert_across_namespaces(self):
+        """Test that bulk_upsert preserves meta records for the same _id
+        across different namespaces (regression test for cross-namespace
+        overwrite when use_single_meta_collection=True).
+        """
+        ns1 = "test.test_include1"
+        ns2 = "test.test_include2"
+
+        # Bulk upsert documents with the same _id values into two namespaces
+        docs1 = ({"_id": i, "from": "ns1"} for i in range(5))
+        docs2 = ({"_id": i, "from": "ns2"} for i in range(5))
+
+        self.choosy_docman.bulk_upsert(docs1, ns1, 1)
+        self.choosy_docman.bulk_upsert(docs2, ns2, 2)
+
+        # Collect all meta records across meta collection(s)
+        meta_docs = []
+        for meta_coll_name in self.choosy_docman._meta_collections():
+            meta_coll = self.choosy_docman.meta_database[meta_coll_name]
+            meta_docs.extend(list(meta_coll.find()))
+
+        # Should have 10 meta records total (5 per namespace), not 5
+        self.assertEqual(len(meta_docs), 10)
+
+        # Verify each namespace has exactly 5 records
+        ns1_docs = [d for d in meta_docs if d.get("ns") == ns1]
+        ns2_docs = [d for d in meta_docs if d.get("ns") == ns2]
+        self.assertEqual(len(ns1_docs), 5)
+        self.assertEqual(len(ns2_docs), 5)
+
     def test_remove(self):
         """Ensure we can properly delete from Mongo via DocManager.
         """
