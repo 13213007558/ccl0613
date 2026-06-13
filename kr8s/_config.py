@@ -11,13 +11,6 @@ import yaml
 from kr8s._data_utils import dict_list_pack, list_dict_unpack
 from kr8s._types import PathType
 
-# TODO Implement set cluster
-# TODO Implement delete cluster
-# TODO Implement set context
-# TODO Implement delete context
-# TODO Implement set user
-# TODO Implement delete user
-
 
 class KubeConfigProtocol(Protocol):
     @property
@@ -133,6 +126,84 @@ class KubeConfigSet(KubeConfigMixin):
                     await self.use_context(new)
                 return
         raise ValueError(f"Context {old} not found")
+
+    # --- Cluster helpers ---
+
+    async def set_cluster(self, name: str, cluster: dict) -> None:
+        """Add or update a cluster entry in the first kubeconfig.
+
+        Args:
+            name: The cluster name.
+            cluster: Cluster configuration dict.
+        """
+        await self._configs[0].set_cluster(name, cluster)
+
+    async def delete_cluster(self, name: str) -> None:
+        """Delete a cluster entry from any kubeconfig that contains it.
+
+        Raises:
+            ValueError: If no cluster with the given name exists in any config.
+        """
+        for config in self._configs:
+            if name in [c["name"] for c in config.clusters]:
+                await config.delete_cluster(name)
+                return
+        raise ValueError(f"Cluster '{name}' not found")
+
+    # --- User helpers ---
+
+    async def set_user(self, name: str, user: dict) -> None:
+        """Add or update a user entry in the first kubeconfig.
+
+        Args:
+            name: The user name.
+            user: User configuration dict.
+        """
+        await self._configs[0].set_user(name, user)
+
+    async def delete_user(self, name: str) -> None:
+        """Delete a user entry from any kubeconfig that contains it.
+
+        Raises:
+            ValueError: If no user with the given name exists in any config.
+        """
+        for config in self._configs:
+            if name in [u["name"] for u in config.users]:
+                await config.delete_user(name)
+                return
+        raise ValueError(f"User '{name}' not found")
+
+    # --- Context helpers ---
+
+    async def set_context(self, name: str, context: dict) -> None:
+        """Add or update a context entry in the first kubeconfig.
+
+        Args:
+            name: The context name.
+            context: Context configuration dict.
+        """
+        await self._configs[0].set_context(name, context)
+
+    async def delete_context(self, name: str) -> None:
+        """Delete a context entry from any kubeconfig that contains it.
+
+        The current context cannot be deleted; call :meth:`use_context`
+        first to switch away.
+
+        Raises:
+            ValueError: If no context with the given name exists in any
+                config, or if it is the current context.
+        """
+        if name == self.current_context:
+            raise ValueError(
+                f"Cannot delete the current context '{name}'. "
+                "Switch to a different context first."
+            )
+        for config in self._configs:
+            if name in [c["name"] for c in config.contexts]:
+                await config.delete_context(name)
+                return
+        raise ValueError(f"Context '{name}' not found")
 
     def get_context(self, context_name: str) -> dict:
         """Get a context by name."""
@@ -290,6 +361,119 @@ class KubeConfig(KubeConfigMixin):
                 await self.save()
                 return
         raise ValueError(f"Context {old} not found")
+
+    # --- Entry management helpers ---
+
+    async def _set_entry(
+        self, section: str, name: str, data: dict, entry_key: str
+    ) -> None:
+        """Add or update a named entry in *section* and save.
+
+        If an entry whose ``name`` field matches already exists it is replaced
+        in-place; otherwise a new entry is appended.  The ``section`` list is
+        initialised when absent so that configs starting without any
+        clusters / users / contexts are handled gracefully.
+        """
+        if not isinstance(data, dict):
+            raise TypeError(f"{entry_key} data must be a dict, got {type(data).__name__}")
+        if not name:
+            raise ValueError(f"{entry_key} name must be a non-empty string")
+        async with self.__write_lock:
+            entries = self._raw.get(section)
+            if not isinstance(entries, list):
+                entries = []
+                self._raw[section] = entries
+            new_entry = {"name": name, entry_key: dict(data)}
+            for i, entry in enumerate(entries):
+                if entry.get("name") == name:
+                    entries[i] = new_entry
+                    break
+            else:
+                entries.append(new_entry)
+            await self.save()
+
+    async def _delete_entry(self, section: str, name: str, entry_key: str) -> None:
+        """Remove the entry identified by *name* from *section* and save.
+
+        Raises ``ValueError`` when no matching entry exists.
+        """
+        if not name:
+            raise ValueError(f"{entry_key} name must be a non-empty string")
+        async with self.__write_lock:
+            entries = self._raw.get(section, [])
+            for i, entry in enumerate(entries):
+                if entry.get("name") == name:
+                    del entries[i]
+                    await self.save()
+                    return
+        raise ValueError(f"{entry_key} '{name}' not found")
+
+    # --- Cluster helpers ---
+
+    async def set_cluster(self, name: str, cluster: dict) -> None:
+        """Add or update a cluster entry.
+
+        Args:
+            name: The cluster name.
+            cluster: Cluster configuration dict (e.g. ``{"server": "https://..."}``).
+        """
+        await self._set_entry("clusters", name, cluster, "cluster")
+
+    async def delete_cluster(self, name: str) -> None:
+        """Delete a cluster entry by name.
+
+        Raises:
+            ValueError: If no cluster with the given name exists.
+        """
+        await self._delete_entry("clusters", name, "cluster")
+
+    # --- User helpers ---
+
+    async def set_user(self, name: str, user: dict) -> None:
+        """Add or update a user entry.
+
+        Args:
+            name: The user name.
+            user: User configuration dict (e.g. ``{"token": "..."}``).
+        """
+        await self._set_entry("users", name, user, "user")
+
+    async def delete_user(self, name: str) -> None:
+        """Delete a user entry by name.
+
+        Raises:
+            ValueError: If no user with the given name exists.
+        """
+        await self._delete_entry("users", name, "user")
+
+    # --- Context helpers ---
+
+    async def set_context(self, name: str, context: dict) -> None:
+        """Add or update a context entry.
+
+        Args:
+            name: The context name.
+            context: Context configuration dict containing ``cluster``,
+                ``user``, and optionally ``namespace`` keys.
+        """
+        await self._set_entry("contexts", name, context, "context")
+
+    async def delete_context(self, name: str) -> None:
+        """Delete a context entry by name.
+
+        The current context cannot be deleted; call :meth:`use_context`
+        first to switch away.
+
+        Raises:
+            ValueError: If no context with the given name exists, or if it
+                is the current context.
+        """
+        if name == self._raw.get("current-context"):
+            raise ValueError(
+                f"Cannot delete the current context '{name}'. "
+                "Switch to a different context first."
+            )
+        await self._delete_entry("contexts", name, "context")
 
     def get_context(self, context_name: str) -> dict:
         """Get a context by name."""
