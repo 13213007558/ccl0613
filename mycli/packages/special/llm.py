@@ -173,7 +173,27 @@ or install LLM libraries separately
 This is required to use the \\llm command.
 """
 
-_SQL_CODE_FENCE = r"```sql\n(.*?)\n```"
+def extract_sql_from_response(response: str) -> str | None:
+    """Extract the first SQL code block from an LLM response.
+
+    Handles common fence variations:
+    - Case-insensitive language tag: ```sql, ```SQL, ```Sql, etc.
+    - Multiple code blocks: prefers the first sql-tagged block
+    - Falls back to the first unlabeled block if no sql tag found
+    - Tolerates \\r\\n line endings and trailing whitespace
+    """
+    pattern = r"```(\w*)\s*\n(.*?)```"
+    matches = re.findall(pattern, response, re.DOTALL | re.IGNORECASE)
+    # Prefer explicitly tagged sql blocks
+    for lang, body in matches:
+        if lang.lower() == "sql":
+            return body.strip()
+    # Fallback: first unlabeled block
+    for lang, body in matches:
+        if lang == "":
+            return body.strip()
+    return None
+
 
 PROMPT = """
 You are a helpful assistant who is a MySQL expert. You are embedded in a mysql
@@ -257,10 +277,8 @@ def handle_llm(
             start = time()
             _, output = run_external_cmd("llm", *args, capture_output=capture_output)
             end = time()
-            match = re.search(_SQL_CODE_FENCE, output, re.DOTALL)
-            if match:
-                sql = match.group(1).strip()
-            else:
+            sql = extract_sql_from_response(output)
+            if sql is None:
                 raise FinishIteration(results=[SQLResult(preamble=output)])
             return (output if command_verbosity == CommandVerbosity.SUCCINCT else "", sql, end - start)
         else:
@@ -396,9 +414,7 @@ def sql_using_llm(
     click.echo("Invoking llm command with schema information and sample data")
     _, result = run_external_cmd("llm", *args, capture_output=True)
     click.echo("Received response from the llm command")
-    match = re.search(_SQL_CODE_FENCE, result, re.DOTALL)
-    if match:
-        sql = match.group(1).strip()
-    else:
+    sql = extract_sql_from_response(result)
+    if sql is None:
         sql = ""
     return (result, sql)

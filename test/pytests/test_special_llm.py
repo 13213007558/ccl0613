@@ -14,6 +14,7 @@ from mycli.packages.special.llm import (
     _build_command_tree,
     build_command_tree,
     ensure_mycli_template,
+    extract_sql_from_response,
     get_completions,
     get_sample_data,
     get_schema,
@@ -546,3 +547,141 @@ def test_handle_llm_registered_aliases_without_args(prefix, executor, monkeypatc
     with pytest.raises(llm_module.FinishIteration) as exc_info:
         handle_llm(prefix, executor, 'mysql', 0, 0)
     assert exc_info.value.results == [SQLResult(preamble=USAGE)]
+
+
+# ---------------------------------------------------------------------------
+# Tests for extract_sql_from_response
+# ---------------------------------------------------------------------------
+class TestExtractSqlFromResponse:
+    def test_lowercase_sql_fence(self):
+        response = "Here you go:\n```sql\nSELECT 1;\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+    def test_uppercase_sql_fence(self):
+        response = "Here you go:\n```SQL\nSELECT 1;\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+    def test_mixed_case_sql_fence(self):
+        response = "```Sql\nSELECT 1;\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+        response = "```sQl\nSELECT 1;\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+    def test_multiple_code_blocks_prefers_sql(self):
+        response = (
+            "Explanation:\n"
+            "```python\nprint('hello')\n```\n"
+            "Query:\n"
+            "```sql\nSELECT * FROM users;\n```"
+        )
+        assert extract_sql_from_response(response) == "SELECT * FROM users;"
+
+    def test_sql_block_before_other_blocks(self):
+        response = (
+            "```SQL\nSELECT count(*) FROM orders;\n```\n"
+            "Some text\n"
+            "```bash\necho done\n```"
+        )
+        assert extract_sql_from_response(response) == "SELECT count(*) FROM orders;"
+
+    def test_unlabeled_block_fallback(self):
+        response = "Try this:\n```\nSELECT 1;\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+    def test_no_code_block_returns_none(self):
+        response = "No SQL here, just plain text."
+        assert extract_sql_from_response(response) is None
+
+    def test_non_sql_labeled_block_only_returns_none(self):
+        response = "```python\nprint('no sql')\n```"
+        assert extract_sql_from_response(response) is None
+
+    def test_crlf_line_endings(self):
+        response = "```sql\r\nSELECT 1;\r\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+    def test_trailing_whitespace_in_fence(self):
+        response = "```sql   \nSELECT 1;\n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+    def test_multiline_sql(self):
+        sql = "SELECT *\nFROM users\nWHERE id = 1;"
+        response = f"```sql\n{sql}\n```"
+        assert extract_sql_from_response(response) == sql
+
+    def test_surrounding_text_ignored(self):
+        response = (
+            "To get all users, run:\n\n"
+            "```sql\nSELECT * FROM users;\n```\n\n"
+            "This returns all rows."
+        )
+        assert extract_sql_from_response(response) == "SELECT * FROM users;"
+
+    def test_sql_fence_with_leading_text_on_same_line(self):
+        # Some LLMs add extra spaces inside the SQL block
+        response = "```sql\n  SELECT 1;  \n```"
+        assert extract_sql_from_response(response) == "SELECT 1;"
+
+
+@patch("mycli.packages.special.llm.llm")
+@patch("mycli.packages.special.llm.run_external_cmd")
+def test_llm_command_with_c_flag_uppercase_fence(mock_run_cmd, mock_llm, executor):
+    """handle_llm -c path should extract SQL from uppercase ```SQL fences."""
+    sql_text = "SELECT * FROM users;"
+    fenced = f"Here:\n```SQL\n{sql_text}\n```"
+    mock_run_cmd.return_value = (0, fenced)
+    test_text = r"\llm -c 'Get users'"
+    result, sql, duration = handle_llm(test_text, executor, 'mysql', 0, 0)
+    assert sql == sql_text
+    assert result == ""
+
+
+@patch("mycli.packages.special.llm.llm")
+@patch("mycli.packages.special.llm.run_external_cmd")
+def test_llm_command_with_c_flag_multiple_blocks(mock_run_cmd, mock_llm, executor):
+    """handle_llm -c path should pick the sql block when other blocks appear first."""
+    sql_text = "SELECT count(*) FROM orders;"
+    fenced = (
+        "```python\nimport mysql\n```\n"
+        f"```sql\n{sql_text}\n```"
+    )
+    mock_run_cmd.return_value = (0, fenced)
+    test_text = r"\llm -c 'Count orders'"
+    result, sql, duration = handle_llm(test_text, executor, 'mysql', 0, 0)
+    assert sql == sql_text
+
+
+@patch("mycli.packages.special.llm.run_external_cmd")
+def test_sql_using_llm_uppercase_fence(mock_run_cmd):
+    """sql_using_llm should extract SQL from uppercase ```SQL fences."""
+    llm_module.SCHEMA_DATA_CACHE.clear()
+    llm_module.SAMPLE_DATA_CACHE.clear()
+
+    class DummyCursor:
+        def __init__(self):
+            self._last = []
+            self.executed = []
+
+        def execute(self, query):
+            self.executed.append(query)
+            if "information_schema.columns" in query:
+                self._last = [("t1(c1 int)",)]
+            elif query.strip().upper().startswith("SHOW TABLES"):
+                self._last = [("t1",)]
+            elif query.strip().upper().startswith("SELECT * FROM"):
+                self.description = [("c1", None)]
+                self._row = (1,)
+
+        def fetchall(self):
+            return getattr(self, "_last", [])
+
+        def fetchone(self):
+            return getattr(self, "_row", None)
+
+    sql_text = "SELECT 1;"
+    fenced = f"Note\n```SQL\n{sql_text}\n```"
+    mock_run_cmd.return_value = (0, fenced)
+    result, sql = sql_using_llm(DummyCursor(), question="test", dbname='mysql')
+    assert sql == sql_text
+    assert result == fenced
