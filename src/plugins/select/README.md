@@ -390,6 +390,70 @@ Load options from API.
 </select>
 ```
 
+### Pattern 4: Avatar Tags for Multi-Person Assignment
+
+A ready-to-copy "assignees" picker built entirely from existing options and variants. It combines `mode: "tags"` with `hasSearch: true`, an avatar-aware `tagsItemTemplate` (each chip shows the avatar via `data-icon`, the name via `data-title`, and a removable close button via `data-remove`), and an `optionTemplate` that renders avatar + name + role with a `hs-selected:` check mark. A live "selected count" is wired up through the documented `on('change')` event.
+
+Each `<option>` supplies its avatar and role through `data-hs-select-option` (`icon` is rendered into `data-icon`, `description` into `data-description`). Replace the `src` URLs with your own avatars.
+
+```html
+<!-- Multi-person assignment: searchable avatar tags with removable chips + live count -->
+<div class="max-w-sm">
+  <label for="hs-assignees" class="block text-sm font-medium text-gray-700 mb-2 dark:text-neutral-300">Assignees</label>
+
+  <select id="hs-assignees" multiple data-hs-select='{
+    "mode": "tags",
+    "hasSearch": true,
+    "searchPlaceholder": "Search teammates...",
+    "searchNoResultText": "No teammates found",
+    "searchClasses": "block w-full text-sm rounded-lg border border-gray-200 py-2 px-3 mb-1.5 focus:border-blue-500 focus:ring-blue-500 dark:bg-neutral-900 dark:border-neutral-700 dark:text-neutral-300",
+    "placeholder": "Assign teammates...",
+    "wrapperClasses": "relative flex flex-wrap items-center gap-1.5 w-full min-h-[46px] p-1.5 rounded-lg border border-gray-200 bg-white focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 dark:bg-neutral-900 dark:border-neutral-700",
+    "tagsItemClasses": "inline-flex",
+    "tagsInputClasses": "py-1 px-2 grow basis-24 text-sm bg-transparent outline-none placeholder:text-gray-500 dark:text-neutral-300 dark:placeholder:text-neutral-500",
+    "tagsItemTemplate": "<span class=\"flex items-center gap-x-1.5 ps-1 pe-2 py-1 bg-gray-100 border border-gray-200 rounded-full dark:bg-neutral-700 dark:border-neutral-600\"><span class=\"shrink-0 size-5 rounded-full overflow-hidden\" data-icon></span><span class=\"text-xs font-medium text-gray-800 dark:text-neutral-200\" data-title></span><button type=\"button\" class=\"shrink-0 inline-flex justify-center items-center size-4 rounded-full text-gray-500 hover:bg-gray-200 hover:text-gray-800 focus:outline-none dark:text-neutral-400 dark:hover:bg-neutral-600 dark:hover:text-neutral-200\" data-remove><svg class=\"shrink-0 size-3\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/></svg></button></span>",
+    "dropdownClasses": "mt-2 z-50 w-full max-h-72 p-1 space-y-0.5 bg-white border border-gray-200 rounded-lg overflow-y-auto shadow-md dark:bg-neutral-900 dark:border-neutral-700",
+    "optionClasses": "py-2 px-3 w-full text-sm rounded-lg cursor-pointer hover:bg-gray-100 focus:outline-none focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800",
+    "optionTemplate": "<div class=\"flex items-center gap-x-3 w-full\"><span class=\"shrink-0 size-8 rounded-full overflow-hidden\" data-icon></span><div class=\"grow\"><span class=\"block text-sm font-medium text-gray-800 dark:text-neutral-200\" data-title></span><span class=\"block text-xs text-gray-500 dark:text-neutral-400\" data-description></span></div><span class=\"hidden hs-selected:block shrink-0 text-blue-600 dark:text-blue-500\"><svg class=\"shrink-0 size-4\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><polyline points=\"20 6 9 17 4 12\"/></svg></span></div>"
+  }'>
+    <option value="">Assign teammates...</option>
+    <option value="amelia" data-hs-select-option='{"icon": "<img class=\"size-full object-cover\" src=\"https://images.unsplash.com/photo-1494790108377-be9c29b29330?ixlib=rb-4.0.3&w=80&h=80&fit=crop&crop=faces\" alt=\"Amelia Harris\" />", "description": "Product Designer"}'>Amelia Harris</option>
+    <option value="liam" data-hs-select-option='{"icon": "<img class=\"size-full object-cover\" src=\"https://images.unsplash.com/photo-1500648767791-00dcc994a43e?ixlib=rb-4.0.3&w=80&h=80&fit=crop&crop=faces\" alt=\"Liam Chen\" />", "description": "Frontend Engineer"}'>Liam Chen</option>
+    <option value="sofia" data-hs-select-option='{"icon": "<img class=\"size-full object-cover\" src=\"https://images.unsplash.com/photo-1438761681033-6461ffad8d80?ixlib=rb-4.0.3&w=80&h=80&fit=crop&crop=faces\" alt=\"Sofia Rossi\" />", "description": "Engineering Manager"}'>Sofia Rossi</option>
+    <option value="noah" data-hs-select-option='{"icon": "<img class=\"size-full object-cover\" src=\"https://images.unsplash.com/photo-1568602471122-7832951cc4c5?ixlib=rb-4.0.3&w=80&h=80&fit=crop&crop=faces\" alt=\"Noah Patel\" />", "description": "Backend Engineer"}'>Noah Patel</option>
+    <option value="mia" data-hs-select-option='{"icon": "<img class=\"size-full object-cover\" src=\"https://images.unsplash.com/photo-1534528741775-53994a69daeb?ixlib=rb-4.0.3&w=80&h=80&fit=crop&crop=faces\" alt=\"Mia Johnson\" />", "description": "QA Engineer"}'>Mia Johnson</option>
+  </select>
+
+  <!-- Live "selected count" badge, updated via the on('change') event -->
+  <p class="mt-2 text-xs text-gray-500 dark:text-neutral-400">
+    Selected: <span id="hs-assignees-count" class="font-semibold text-gray-800 dark:text-neutral-200">0</span>
+  </p>
+</div>
+```
+
+Wire up the live count with the documented event API (place after the plugin script):
+
+```javascript
+const instance = HSSelect.getInstance('#hs-assignees', true);
+
+if (instance) {
+  const { element } = instance;
+  const counter = document.querySelector('#hs-assignees-count');
+
+  element.on('change', (value) => {
+    // tags mode emits an array of selected values
+    counter.textContent = Array.isArray(value) ? value.length : 0;
+  });
+}
+```
+
+**How each requirement is met:**
+- **Search** — `hasSearch: true` adds a filter field inside the dropdown (`searchPlaceholder` / `searchClasses` style it; `searchNoResultText` covers the empty state).
+- **Removable tags** — the `data-remove` element inside `tagsItemTemplate` is bound to the plugin's built-in removal handler, so clicking the close icon drops the chip and re-emits `change`.
+- **Selected count** — the `on('change')` listener reads the emitted value array and writes its length into the badge. For a count rendered inside a single toggle instead, the built-in `toggleCountText` + `toggleCountTextMode: "nItemsAndCount"` options are also available (see Configuration Options).
+
+> **CSS note:** All styling is delivered through Tailwind utility classes inside the config, so no extra stylesheet is required — the `hs-selected:` modifier (from `variants.css`) toggles the per-option check mark, and `focus-within:*` highlights the wrapper while typing.
+
 ## License
 
 Copyright (c) 2024 Htmlstream.
