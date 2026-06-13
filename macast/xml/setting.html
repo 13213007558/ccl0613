@@ -49,14 +49,27 @@
             </div>
         </el-tab-pane>
         <el-tab-pane label="Log" name="3">
-            <span>This page does not display all logs. If you want to view all logs, please run from the source code or refer to </span>
+            <div class="macast-log-toolbar">
+                <el-switch v-model="desensitize"
+                           active-text="Remove private info (recommended)"
+                           v-on:change="get_log">
+                </el-switch>
+                <el-button size="mini" icon="el-icon-document-copy" v-on:click="copy_log">
+                    Copy
+                </el-button>
+                <el-button size="mini" icon="el-icon-download" v-on:click="download_log">
+                    Download
+                </el-button>
+            </div>
+            <span>The log shown here is desensitized by default (IP addresses, media URLs and
+                local paths are removed) so it is safe to paste into an issue. Use Copy / Download
+                to share it. This page does not display all logs; to view the full log, run from
+                the source code or refer to </span>
             <el-link type="primary"
                      href="https://github.com/xfangfang/Macast/blob/main/.github/ISSUE_TEMPLATE/bug_report.md"
                      target="_blank">this instruction.
             </el-link>
-            <br/>
-            <br/>
-            <span v-html="macast_log"></span>
+            <pre class="macast-log-view">{{ macast_log }}</pre>
         </el-tab-pane>
         <el-tab-pane label="Help" name="4">
 
@@ -308,7 +321,8 @@
             DLNA_FriendlyName: "",
 
             //log
-            macast_log: ''
+            macast_log: '',
+            desensitize: true
 
         },
         mounted() {
@@ -347,13 +361,54 @@
                 return null;
             },
             async get_log() {
-                let url = '/api?query=log';
+                let url = this.desensitize ? '/api?query=log&desensitize=true' : '/api?query=log';
                 this.$http.get(url).then(res => {
-                    let logs = res.data.logs.replace(new RegExp("\n", "gm"), '<br/>')
-                    this.macast_log = logs;
+                    this.macast_log = res.data.logs;
                 }).catch(err => {
                     this.$message.error('Error connecting to Macast');
                 });
+            },
+            async fetch_desensitized_log() {
+                let res = await this.$http.get('/api?query=log&desensitize=true');
+                return res.data.logs || '';
+            },
+            async copy_log() {
+                try {
+                    let text = await this.fetch_desensitized_log();
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(text);
+                    } else {
+                        let ta = document.createElement('textarea');
+                        ta.value = text;
+                        ta.style.position = 'fixed';
+                        ta.style.opacity = '0';
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                    }
+                    this.$message.success('Desensitized log copied to clipboard');
+                } catch (err) {
+                    console.log(err);
+                    this.$message.error('Copy failed');
+                }
+            },
+            async download_log() {
+                try {
+                    let text = await this.fetch_desensitized_log();
+                    let blob = new Blob([text], {type: 'text/plain'});
+                    let a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = 'macast-log-desensitized.txt';
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(a.href);
+                    this.$message.success('Desensitized log downloaded');
+                } catch (err) {
+                    console.log(err);
+                    this.$message.error('Download failed');
+                }
             },
             async handleSelect(tab, event) {
                 this.switch_page(tab.name)
@@ -654,6 +709,32 @@
     }
 
     /*plugin style end*/
+
+    /*log style*/
+    .macast-log-toolbar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 12px;
+    }
+
+    .macast-log-view {
+        white-space: pre-wrap;
+        word-break: break-all;
+        background: #f5f7fa;
+        border: 1px solid #ebeef5;
+        border-radius: 4px;
+        padding: 12px;
+        margin-top: 12px;
+        max-height: 60vh;
+        overflow: auto;
+        font-family: monospace;
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    /*log style end*/
 
 
 </style>

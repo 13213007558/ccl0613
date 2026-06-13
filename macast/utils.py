@@ -1,6 +1,7 @@
 # Copyright (c) 2021 by xfangfang. All Rights Reserved.
 
 import os
+import re
 import sys
 import uuid
 import json
@@ -428,3 +429,138 @@ def cherrypy_publish(method, default=None):
     if len(res) > 0:
         return res.pop()
     return default
+
+
+# IP / address literals that are not privacy sensitive and are kept as-is
+# because they carry useful debugging context (bind address, loopback,
+# broadcast, SSDP multicast group).
+_LOG_KEEP_IPV4 = {'0.0.0.0', '127.0.0.1', '255.255.255.255', '239.255.255.250'}
+
+_LOG_URL_RE = re.compile(r"(?P<scheme>[a-zA-Z][a-zA-Z0-9+.\-]*)://(?P<rest>[^\s\"'<>\\]+)")
+_LOG_EXT_RE = re.compile(r'\.([A-Za-z0-9]{1,5})$')
+_LOG_IPV4_RE = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
+_LOG_IPV4_LITERAL_RE = re.compile(r'^\d{1,3}(\.\d{1,3}){3}$')
+_LOG_MAC_RE = re.compile(r'\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b')
+_LOG_IPV6_RE = re.compile(
+    r'(?<![0-9A-Fa-f:])(?:'
+    r'(?:[0-9A-Fa-f]{1,4}:){7}[0-9A-Fa-f]{1,4}'             # 1:2:3:4:5:6:7:8
+    r'|(?:[0-9A-Fa-f]{1,4}:){1,7}:'                          # 1::  1:2:3:4:5:6:7::
+    r'|(?:[0-9A-Fa-f]{1,4}:){1,6}:[0-9A-Fa-f]{1,4}'         # 1::8  1:2:3:4:5:6::8
+    r'|(?:[0-9A-Fa-f]{1,4}:){1,5}(?::[0-9A-Fa-f]{1,4}){1,2}'  # 1::7:8
+    r'|(?:[0-9A-Fa-f]{1,4}:){1,4}(?::[0-9A-Fa-f]{1,4}){1,3}'  # 1::6:7:8
+    r'|(?:[0-9A-Fa-f]{1,4}:){1,3}(?::[0-9A-Fa-f]{1,4}){1,4}'  # 1::5:6:7:8
+    r'|(?:[0-9A-Fa-f]{1,4}:){1,2}(?::[0-9A-Fa-f]{1,4}){1,5}'  # 1::4:5:6:7:8
+    r'|[0-9A-Fa-f]{1,4}:(?::[0-9A-Fa-f]{1,4}){1,6}'         # 1::3:4:5:6:7:8
+    r'|:(?:(?::[0-9A-Fa-f]{1,4}){1,7}|:)'                    # ::2:..:8  ::8  ::
+    r')(?![0-9A-Fa-f:])')
+_LOG_UUID_RE = re.compile(
+    r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+    r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b')
+
+
+def sanitize_log(text):
+    """Remove privacy-sensitive content from log text so it can be safely
+    shared (e.g. in a GitHub issue) while keeping information that is useful
+    for debugging casting problems.
+
+    Redacted: media/URL hosts, paths and query strings; LAN/public IP
+    addresses (mapped to stable tokens such as ``<ip_1>`` so that the
+    correlation between hosts is preserved); MAC addresses; UUIDs; the local
+    hostname; and user-specific filesystem paths. Timestamps, log levels,
+    request paths, transport states, error text and file extensions are kept.
+    Loopback / bind / multicast literals (127.0.0.1, ::1, 0.0.0.0,
+    239.255.255.250 ...) are kept on purpose.
+
+    This function is side-effect free (it does not touch settings).
+    """
+    if not text:
+        return text
+
+    # 1. URLs / URIs: drop the path and query, keep scheme + file extension.
+    #    Keep an IP-literal host (it is tokenized by the IPv4/IPv6 pass below,
+    #    which preserves correlation with the access log); replace a DNS host
+    #    (e.g. a personal NAS name) with <host>; strip file:// paths entirely.
+    def _redact_url(match):
+        scheme = match.group('scheme')
+        rest = match.group('rest')
+        host = rest
+        for sep in ('/', '?', '#'):
+            idx = host.find(sep)
+            if idx != -1:
+                host = host[:idx]
+        path = rest[len(host):]
+        for sep in ('?', '#'):
+            idx = path.find(sep)
+            if idx != -1:
+                path = path[:idx]
+        ext_match = _LOG_EXT_RE.search(path.rsplit('/', 1)[-1])
+        ext = '.' + ext_match.group(1) if ext_match else ''
+        hostonly, port = host, ''
+        if hostonly.startswith('['):  # bracketed IPv6, e.g. [::1]:8080
+            end = hostonly.find(']')
+            if end != -1:
+                hostonly, port = hostonly[:end + 1], hostonly[end + 1:]
+        elif hostonly.count(':') == 1:  # host:port
+            maybe_host, maybe_port = hostonly.rsplit(':', 1)
+            if maybe_port.isdigit():
+                hostonly, port = maybe_host, ':' + maybe_port
+        is_ip = bool(_LOG_IPV4_LITERAL_RE.match(hostonly)) or \
+            (hostonly.startswith('[') and hostonly.endswith(']'))
+        if scheme.lower() == 'file' or hostonly == '':
+            host_out = ''
+        elif is_ip:
+            host_out = hostonly + port
+        else:
+            host_out = '<host>' + port
+        return '{}://{}/<redacted>{}'.format(scheme, host_out, ext)
+
+    text = _LOG_URL_RE.sub(_redact_url, text)
+
+    # 2. IPv4 addresses -> stable tokens (same address always maps to the same
+    #    token, so the reviewer can still tell whether two hosts are equal).
+    ipv4_map = {}
+
+    def _redact_ipv4(match):
+        ip = match.group(0)
+        if ip in _LOG_KEEP_IPV4:
+            return ip
+        if ip not in ipv4_map:
+            ipv4_map[ip] = '<ip_{}>'.format(len(ipv4_map) + 1)
+        return ipv4_map[ip]
+
+    text = _LOG_IPV4_RE.sub(_redact_ipv4, text)
+
+    # 3. MAC addresses (before IPv6 so they are not matched as IPv6).
+    text = _LOG_MAC_RE.sub('<mac>', text)
+
+    # 4. IPv6 addresses -> stable tokens (loopback ::1 is kept).
+    ipv6_map = {}
+
+    def _redact_ipv6(match):
+        ip = match.group(0)
+        if ip == '::1':
+            return ip
+        if ip not in ipv6_map:
+            ipv6_map[ip] = '<ip6_{}>'.format(len(ipv6_map) + 1)
+        return ipv6_map[ip]
+
+    text = _LOG_IPV6_RE.sub(_redact_ipv6, text)
+
+    # 5. UUIDs (device USN, subscribe SIDs, ...).
+    text = _LOG_UUID_RE.sub('<uuid>', text)
+
+    # 6. Known machine-specific strings. Replace the longer/more specific
+    #    config dir before the home dir so it keeps its own placeholder.
+    for needle, repl in ((SETTING_DIR, '<config_dir>'),
+                         (os.path.expanduser('~'), '<home>'),
+                         (platform.node(), '<hostname>')):
+        if needle:
+            text = text.replace(needle, repl)
+
+    # 7. Other user-specific filesystem paths (e.g. another user, or a path the
+    #    steps above did not match): redact just the user-name segment.
+    text = re.sub(r'(/Users/)[^/\s:]+', r'\1<user>', text)
+    text = re.sub(r'(/home/)[^/\s:]+', r'\1<user>', text)
+    text = re.sub(r'([A-Za-z]:\\Users\\)[^\\/\s:]+', r'\1<user>', text)
+
+    return text

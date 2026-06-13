@@ -16,7 +16,7 @@ from queue import Queue
 from enum import Enum
 from cherrypy import _cpnative_server
 
-from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR
+from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR, sanitize_log
 
 logger = logging.getLogger("Protocol")
 logger.setLevel(logging.INFO)
@@ -901,6 +901,7 @@ class Handler:
             query = kwargs.get('query', '')
             res = {
                 'api?query=log': 'get logs of macast',
+                'api?query=log&desensitize=true': 'get desensitized logs (safe to share)',
                 'api?query=settings': 'get settings of macast',
             }
             if query == 'log':
@@ -911,6 +912,8 @@ class Handler:
                         data = f.read()
                 except:
                     pass
+                if kwargs.get('desensitize', 'false').lower() in ('1', 'true', 'yes'):
+                    data = sanitize_log(data)
                 res = {"logs": data}
             elif query == 'launch-param':
                 res = Setting.setting
