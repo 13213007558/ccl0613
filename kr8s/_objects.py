@@ -1494,6 +1494,11 @@ class Pod(APIObject):
         image_pull_policy=None,
         labels=None,
         ports=None,
+        init_containers=None,
+        volumes=None,
+        volume_mounts=None,
+        service_account_name=None,
+        node_selector=None,
         restart="Always",
     ):
         """Generate a pod definition.
@@ -1510,6 +1515,11 @@ class Pod(APIObject):
             image_pull_policy (str): Image pull policy to use.
             labels (dict): Labels to add to the pod.
             ports (list|int): Ports to expose.
+            init_containers (list): Init container definitions to add to the pod.
+            volumes (list): Volumes to add to the pod.
+            volume_mounts (list): Volume mounts to add to the container.
+            service_account_name (str): Service account name to use.
+            node_selector (dict): Node selector to constrain scheduling.
             restart (str): Restart policy to use.
 
         Returns:
@@ -1535,6 +1545,19 @@ class Pod(APIObject):
             >>> pod = Pod.gen(name="cuda-vectoradd",
             ...               image="nvidia/samples:vectoradd-cuda11.6.0-ubuntu18.04",
             ...               resources={"limits": {"nvidia.com/gpu": 1}})
+
+            Create a Pod with an init container, a volume mounted into the
+            container, a service account and a node selector.
+            >>> from kr8s.objects import Pod
+            >>> pod = Pod.gen(
+            ...     name="app",
+            ...     image="nginx:latest",
+            ...     init_containers=[{"name": "init", "image": "busybox"}],
+            ...     volumes=[{"name": "data", "emptyDir": {}}],
+            ...     volume_mounts=[{"name": "data", "mountPath": "/data"}],
+            ...     service_account_name="my-sa",
+            ...     node_selector={"disktype": "ssd"},
+            ... )
         """
         if not image:
             raise ValueError("Image must be specified")
@@ -1570,8 +1593,13 @@ class Pod(APIObject):
                             resources=resources,
                             imagePullPolicy=image_pull_policy,
                             ports=ports,
+                            volumeMounts=volume_mounts,
                         )
                     ],
+                    initContainers=init_containers,
+                    volumes=volumes,
+                    serviceAccountName=service_account_name,
+                    nodeSelector=node_selector,
                     restartPolicy=restart,
                 ),
             )
