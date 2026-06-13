@@ -110,6 +110,19 @@ test_prometheus(){
 
     run_conn_refused ./check_prometheus_node_exporter_version.py
 
+    # check required metric / collector presence (in addition to the version check)
+
+    run ./check_prometheus_node_exporter_version.py -v -e "$expected_node_exporter_version" --metric go_goroutines
+
+    run_fail 2 ./check_prometheus_node_exporter_version.py -v --metric nonexistent_metric_xxx
+
+    # node_scrape_collector_success only exists in newer Node Exporter versions
+    if curl -sS "http://$PROMETHEUS_HOST:$NODE_EXPORTER_PORT/metrics" | grep -q '^node_scrape_collector_success'; then
+        run ./check_prometheus_node_exporter_version.py -v --collector filesystem
+
+        run_fail 2 ./check_prometheus_node_exporter_version.py -v --collector nonexistent_collector_xxx
+    fi
+
     # ============================================================================ #
 
     run ./check_prometheus_telegraf.py
