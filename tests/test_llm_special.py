@@ -3,7 +3,96 @@ from unittest.mock import patch
 import pytest
 
 import litecli.packages.special.llm as llm_module
-from litecli.packages.special.llm import USAGE, FinishIteration, handle_llm
+from litecli.packages.special.llm import (
+    NEED_DEPENDENCIES,
+    USAGE,
+    FinishIteration,
+    handle_llm,
+    is_llm_command,
+)
+
+
+class TestIsLlmCommand:
+    """is_llm_command must recognise all registered aliases regardless of case."""
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            r"\llm",
+            r"\ai",
+            ".llm",
+            ".ai",
+            r"\LLM",
+            r"\AI",
+            ".LLM",
+            ".AI",
+            r"\Llm",
+            r"\Ai",
+            ".Llm",
+            ".Ai",
+        ],
+    )
+    def test_recognises_all_case_variants(self, text):
+        assert is_llm_command(text) is True
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            r"\llm 'some question'",
+            r"\AI 'question'",
+            ".ai what tables exist?",
+            r"\LLM+ 'verbose question'",
+        ],
+    )
+    def test_recognises_with_arguments(self, text):
+        assert is_llm_command(text) is True
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "SELECT 1",
+            ".tables",
+            r"\dt",
+            "hello",
+            "",
+            r"\llmx",
+            ".aix",
+        ],
+    )
+    def test_rejects_non_llm_commands(self, text):
+        assert is_llm_command(text) is False
+
+
+class TestHandleLlmMissingDependency:
+    """handle_llm must give a clear install prompt when llm is not installed."""
+
+    def test_missing_dependency_shows_install_prompt(self, monkeypatch, executor):
+        """When llm is not installed, handle_llm should raise FinishIteration
+        with the NEED_DEPENDENCIES message instead of letting the input
+        fall through as a SQL error."""
+        monkeypatch.setattr(llm_module, "LLM_IMPORTED", False)
+
+        with pytest.raises(FinishIteration) as exc_info:
+            handle_llm(r"\llm 'question'", executor)
+
+        results = exc_info.value.results
+        assert results is not None
+        assert len(results) == 1
+        _title, _rows, _headers, status = results[0]
+        assert status == NEED_DEPENDENCIES
+
+    @pytest.mark.parametrize("text", [r"\LLM", r"\AI", ".AI", ".LLM"])
+    def test_missing_dependency_case_insensitive(self, monkeypatch, executor, text):
+        """Uppercase aliases must also get the install prompt, not a SQL error."""
+        monkeypatch.setattr(llm_module, "LLM_IMPORTED", False)
+
+        with pytest.raises(FinishIteration) as exc_info:
+            handle_llm(text, executor)
+
+        results = exc_info.value.results
+        assert results is not None
+        _title, _rows, _headers, status = results[0]
+        assert status == NEED_DEPENDENCIES
 
 
 @pytest.fixture(autouse=True)

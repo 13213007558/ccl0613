@@ -121,7 +121,7 @@ def suggest_special(text: str) -> list[dict[str, Any]]:
         else:
             return [{"type": "table", "schema": []}]
 
-    if cmd in [".llm", ".ai", "\\llm", "\\ai"]:
+    if cmd.lower() in [".llm", ".ai", "\\llm", "\\ai"]:
         return [{"type": "llm"}]
 
     return [{"type": "keyword"}, {"type": "special"}]

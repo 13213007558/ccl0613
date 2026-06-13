@@ -365,9 +365,15 @@ def handle_llm(text: str, cur: DBCursor) -> tuple[str, str, float]:
 def is_llm_command(command: str) -> bool:
     """
     Is this an llm/ai command?
+
+    The ``\\llm`` command is registered with ``case_sensitive=False``, so we
+    must match case-insensitively here.  Otherwise uppercase variants like
+    ``\\LLM`` or ``.AI`` would bypass the LLM handler and fall through to SQL
+    execution, producing a confusing SQL error instead of the install prompt
+    when the optional ``llm`` dependency is missing.
     """
     cmd, _, _ = parse_special_command(command)
-    return cmd in ("\\llm", "\\ai", ".llm", ".ai")
+    return cmd.lower() in ("\\llm", "\\ai", ".llm", ".ai")
 
 
 @export
