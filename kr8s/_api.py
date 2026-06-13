@@ -29,7 +29,7 @@ from ._constants import (
     KUBERNETES_MAXIMUM_SUPPORTED_VERSION,
     KUBERNETES_MINIMUM_SUPPORTED_VERSION,
 )
-from ._data_utils import dict_to_selector, sort_versions
+from ._data_utils import dict_to_selector, filter_api_resources, sort_versions
 from ._exceptions import APITimeoutError, ServerError
 from ._vendored.asyncache import cached  # type: ignore
 from ._version import __version__
@@ -713,6 +713,37 @@ class Api:
                     ]
                 )
         return resources
+
+    async def async_api_resources_filtered(
+        self,
+        *,
+        api_group: str | None = None,
+        namespaced: bool | None = None,
+        verbs: list[str] | None = None,
+        categories: list[str] | None = None,
+        sort_by: str | None = None,
+    ) -> list[dict]:
+        """Get the Kubernetes API resources, filtered and sorted.
+
+        Args:
+            api_group: Only include resources whose version starts with this group prefix.
+            namespaced: Only include resources matching this namespaced value.
+            verbs: Only include resources that support all of the given verbs.
+            categories: Only include resources belonging to all of the given categories.
+            sort_by: Sort results by ``"name"`` or ``"kind"``.
+
+        Returns:
+            A list of resource dicts matching the given filters.
+        """
+        resources = await self.async_api_resources()
+        return filter_api_resources(
+            resources,
+            api_group=api_group,
+            namespaced=namespaced,
+            verbs=verbs,
+            categories=categories,
+            sort_by=sort_by,
+        )
 
     async def api_versions(self) -> AsyncGenerator[str]:
         """Get the Kubernetes API versions."""

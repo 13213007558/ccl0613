@@ -39,6 +39,9 @@ from .asyncio import (
     api_resources as _api_resources,
 )
 from .asyncio import (
+    api_resources_filtered as _api_resources_filtered,
+)
+from .asyncio import (
     get as _get,
 )
 from .asyncio import (
@@ -122,6 +125,23 @@ class Api(_AsyncApi):
 
     def api_resources(self) -> list[dict]:  # type: ignore[override]
         return _as_sync_func(self.async_api_resources)()
+
+    def api_resources_filtered(  # type: ignore[override]
+        self,
+        *,
+        api_group: str | None = None,
+        namespaced: bool | None = None,
+        verbs: list[str] | None = None,
+        categories: list[str] | None = None,
+        sort_by: str | None = None,
+    ) -> list[dict]:
+        return _as_sync_func(self.async_api_resources_filtered)(
+            api_group=api_group,
+            namespaced=namespaced,
+            verbs=verbs,
+            categories=categories,
+            sort_by=sort_by,
+        )
 
     def api_versions(self) -> Generator[str]:  # type: ignore[override]
         yield from _as_sync_generator(self.async_api_versions)()
@@ -258,6 +278,10 @@ watch = _as_sync_generator(partial(_watch, _asyncio=False))
 update_wrapper(watch, _watch)
 api_resources = _as_sync_func(partial(_api_resources, _asyncio=False))
 update_wrapper(api_resources, _api_resources)
+api_resources_filtered = _as_sync_func(
+    partial(_api_resources_filtered, _asyncio=False)
+)
+update_wrapper(api_resources_filtered, _api_resources_filtered)
 
 __all__ = [
     "__version__",
@@ -265,6 +289,7 @@ __all__ = [
     "ALL",
     "api",
     "api_resources",
+    "api_resources_filtered",
     "asyncio",
     "create",
     "get",

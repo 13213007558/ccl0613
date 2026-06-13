@@ -9,11 +9,12 @@ from kr8s._api import Api
 
 from . import objects, portforward
 from ._api import api
-from ._helpers import api_resources, create, get, version, watch, whoami
+from ._helpers import api_resources, api_resources_filtered, create, get, version, watch, whoami
 
 __all__ = [
     "api",
     "api_resources",
+    "api_resources_filtered",
     "create",
     "get",
     "objects",

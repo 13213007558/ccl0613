@@ -163,6 +163,61 @@ def sort_versions(
     return output
 
 
+def filter_api_resources(
+    resources: list[dict],
+    *,
+    api_group: str | None = None,
+    namespaced: bool | None = None,
+    verbs: list[str] | None = None,
+    categories: list[str] | None = None,
+    sort_by: str | None = None,
+) -> list[dict]:
+    """Filter and sort a list of Kubernetes API resource dicts.
+
+    Args:
+        resources: A list of API resource dicts as returned by ``Api.api_resources()``.
+        api_group: If set, only include resources whose ``version`` field starts with
+            this API group prefix (e.g. ``"apps"`` or ``"rbac.authorization.k8s.io"``).
+        namespaced: If set, only include resources where ``namespaced`` matches this value.
+        verbs: If set, only include resources that support all of the given verbs.
+        categories: If set, only include resources that belong to all of the given categories.
+        sort_by: If set to ``"name"`` or ``"kind"``, sort the results by that field.
+
+    Returns:
+        A new list of resource dicts matching the given filters.
+
+    Examples:
+        >>> filter_api_resources(resources, api_group="apps")
+        >>> filter_api_resources(resources, namespaced=True, verbs=["get", "list"])
+        >>> filter_api_resources(resources, categories=["all"], sort_by="name")
+    """
+    if sort_by == "name":
+        resources = sorted(resources, key=lambda r: r["name"])
+    elif sort_by == "kind":
+        resources = sorted(resources, key=lambda r: r["kind"])
+
+    filtered: list[dict] = []
+    verbs_set = set(verbs) if verbs else None
+    categories_set = set(categories) if categories else None
+
+    for resource in resources:
+        if api_group and not resource["version"].startswith(api_group):
+            continue
+        if namespaced is not None and resource["namespaced"] != namespaced:
+            continue
+        if verbs_set is not None and not verbs_set.issubset(
+            set(resource.get("verbs", []))
+        ):
+            continue
+        if categories_set is not None and not categories_set.issubset(
+            set(resource.get("categories", []))
+        ):
+            continue
+        filtered.append(resource)
+
+    return filtered
+
+
 def escape_rfc6901(path: str) -> str:
     """Escape a path for use in RFC 6901.
 

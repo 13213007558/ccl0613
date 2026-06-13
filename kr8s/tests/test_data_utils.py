@@ -9,6 +9,7 @@ from kr8s._data_utils import (
     dict_to_selector,
     dot_to_nested_dict,
     escape_rfc6901,
+    filter_api_resources,
     list_dict_unpack,
     sort_versions,
     xdict,
@@ -128,3 +129,147 @@ def test_escape_rfc6901():
     assert escape_rfc6901("foo~bar") == "foo~0bar"
     assert escape_rfc6901("foo/bar") == "foo~1bar"
     assert escape_rfc6901("foo/bar/baz") == "foo~1bar~1baz"
+
+
+_SAMPLE_RESOURCES = [
+    {
+        "name": "pods",
+        "kind": "Pod",
+        "version": "v1",
+        "namespaced": True,
+        "verbs": ["create", "delete", "get", "list", "patch", "update", "watch"],
+        "shortNames": ["po"],
+        "categories": ["all"],
+    },
+    {
+        "name": "services",
+        "kind": "Service",
+        "version": "v1",
+        "namespaced": True,
+        "verbs": ["create", "delete", "get", "list", "patch", "update"],
+        "shortNames": ["svc"],
+        "categories": ["all"],
+    },
+    {
+        "name": "namespaces",
+        "kind": "Namespace",
+        "version": "v1",
+        "namespaced": False,
+        "verbs": ["create", "delete", "get", "list", "patch", "update"],
+        "shortNames": ["ns"],
+        "categories": [],
+    },
+    {
+        "name": "deployments",
+        "kind": "Deployment",
+        "version": "apps/v1",
+        "namespaced": True,
+        "verbs": ["create", "delete", "get", "list", "patch", "update"],
+        "shortNames": ["deploy"],
+        "categories": ["all"],
+    },
+    {
+        "name": "clusterroles",
+        "kind": "ClusterRole",
+        "version": "rbac.authorization.k8s.io/v1",
+        "namespaced": False,
+        "verbs": ["create", "delete", "get", "list", "patch", "update", "watch"],
+        "shortNames": [],
+        "categories": ["rbac"],
+    },
+]
+
+
+def test_filter_api_resources_no_filter():
+    result = filter_api_resources(_SAMPLE_RESOURCES)
+    assert len(result) == 5
+
+
+def test_filter_api_resources_by_api_group():
+    result = filter_api_resources(_SAMPLE_RESOURCES, api_group="apps")
+    assert len(result) == 1
+    assert result[0]["name"] == "deployments"
+
+
+def test_filter_api_resources_by_api_group_prefix():
+    result = filter_api_resources(_SAMPLE_RESOURCES, api_group="rbac")
+    assert len(result) == 1
+    assert result[0]["name"] == "clusterroles"
+
+
+def test_filter_api_resources_by_namespaced_true():
+    result = filter_api_resources(_SAMPLE_RESOURCES, namespaced=True)
+    assert len(result) == 3
+    names = {r["name"] for r in result}
+    assert names == {"pods", "services", "deployments"}
+
+
+def test_filter_api_resources_by_namespaced_false():
+    result = filter_api_resources(_SAMPLE_RESOURCES, namespaced=False)
+    assert len(result) == 2
+    names = {r["name"] for r in result}
+    assert names == {"namespaces", "clusterroles"}
+
+
+def test_filter_api_resources_by_verbs():
+    result = filter_api_resources(_SAMPLE_RESOURCES, verbs=["watch"])
+    assert len(result) == 2
+    names = {r["name"] for r in result}
+    assert names == {"pods", "clusterroles"}
+
+
+def test_filter_api_resources_by_verbs_multiple():
+    result = filter_api_resources(
+        _SAMPLE_RESOURCES, verbs=["get", "list", "patch", "update"]
+    )
+    assert all(
+        {"get", "list", "patch", "update"}.issubset(set(r["verbs"])) for r in result
+    )
+
+
+def test_filter_api_resources_by_categories():
+    result = filter_api_resources(_SAMPLE_RESOURCES, categories=["all"])
+    assert len(result) == 3
+    names = {r["name"] for r in result}
+    assert names == {"pods", "services", "deployments"}
+
+
+def test_filter_api_resources_by_categories_rbac():
+    result = filter_api_resources(_SAMPLE_RESOURCES, categories=["rbac"])
+    assert len(result) == 1
+    assert result[0]["name"] == "clusterroles"
+
+
+def test_filter_api_resources_sort_by_name():
+    result = filter_api_resources(_SAMPLE_RESOURCES, sort_by="name")
+    names = [r["name"] for r in result]
+    assert names == sorted(names)
+
+
+def test_filter_api_resources_sort_by_kind():
+    result = filter_api_resources(_SAMPLE_RESOURCES, sort_by="kind")
+    kinds = [r["kind"] for r in result]
+    assert kinds == sorted(kinds)
+
+
+def test_filter_api_resources_combined():
+    result = filter_api_resources(
+        _SAMPLE_RESOURCES,
+        api_group="v1",
+        namespaced=True,
+        verbs=["watch"],
+        categories=["all"],
+        sort_by="name",
+    )
+    assert len(result) == 1
+    assert result[0]["name"] == "pods"
+
+
+def test_filter_api_resources_combined_empty():
+    result = filter_api_resources(
+        _SAMPLE_RESOURCES,
+        api_group="apps",
+        namespaced=False,
+    )
+    assert len(result) == 0
+

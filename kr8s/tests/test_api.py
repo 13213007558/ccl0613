@@ -282,6 +282,88 @@ async def test_api_resources() -> None:
     assert "deploy" in deployment["shortNames"]
 
 
+async def test_api_resources_filtered_by_api_group() -> None:
+    resources = await kr8s.asyncio.api_resources_filtered(api_group="apps")
+    assert all(r["version"].startswith("apps") for r in resources)
+    names = [r["name"] for r in resources]
+    assert "deployments" in names
+    assert "pods" not in names
+
+
+async def test_api_resources_filtered_by_namespaced() -> None:
+    namespaced_resources = await kr8s.asyncio.api_resources_filtered(namespaced=True)
+    assert all(r["namespaced"] is True for r in namespaced_resources)
+    names = [r["name"] for r in namespaced_resources]
+    assert "pods" in names
+    assert "namespaces" not in names
+
+    cluster_resources = await kr8s.asyncio.api_resources_filtered(namespaced=False)
+    assert all(r["namespaced"] is False for r in cluster_resources)
+    names = [r["name"] for r in cluster_resources]
+    assert "namespaces" in names
+    assert "pods" not in names
+
+
+async def test_api_resources_filtered_by_verbs() -> None:
+    resources = await kr8s.asyncio.api_resources_filtered(verbs=["get", "list"])
+    assert all(
+        {"get", "list"}.issubset(set(r.get("verbs", []))) for r in resources
+    )
+
+
+async def test_api_resources_filtered_by_categories() -> None:
+    resources = await kr8s.asyncio.api_resources_filtered(categories=["all"])
+    assert all("all" in r.get("categories", []) for r in resources)
+
+
+async def test_api_resources_filtered_sort_by() -> None:
+    by_name = await kr8s.asyncio.api_resources_filtered(sort_by="name")
+    names = [r["name"] for r in by_name]
+    assert names == sorted(names)
+
+    by_kind = await kr8s.asyncio.api_resources_filtered(sort_by="kind")
+    kinds = [r["kind"] for r in by_kind]
+    assert kinds == sorted(kinds)
+
+
+async def test_api_resources_filtered_combined() -> None:
+    resources = await kr8s.asyncio.api_resources_filtered(
+        api_group="apps", namespaced=True, verbs=["get"], sort_by="name"
+    )
+    assert all(r["version"].startswith("apps") for r in resources)
+    assert all(r["namespaced"] is True for r in resources)
+    assert all("get" in r.get("verbs", []) for r in resources)
+    names = [r["name"] for r in resources]
+    assert names == sorted(names)
+
+
+async def test_api_resources_filtered_no_filters() -> None:
+    all_resources = await kr8s.asyncio.api_resources()
+    filtered_resources = await kr8s.asyncio.api_resources_filtered()
+    assert len(all_resources) == len(filtered_resources)
+
+
+def test_api_resources_filtered_sync() -> None:
+    resources = kr8s.api_resources_filtered(api_group="apps")
+    assert all(r["version"].startswith("apps") for r in resources)
+    names = [r["name"] for r in resources]
+    assert "deployments" in names
+
+
+def test_api_resources_filtered_via_api_instance_sync() -> None:
+    api = kr8s.api()
+    resources = api.api_resources_filtered(namespaced=True)
+    assert all(r["namespaced"] is True for r in resources)
+    assert len(resources) > 0
+
+
+async def test_api_resources_filtered_via_api_instance_async() -> None:
+    api = await kr8s.asyncio.api()
+    resources = await api.async_api_resources_filtered(namespaced=False)
+    assert all(r["namespaced"] is False for r in resources)
+    assert len(resources) > 0
+
+
 async def test_ns(ns) -> None:
     api = await kr8s.asyncio.api(namespace=ns)
     assert ns == api.namespace

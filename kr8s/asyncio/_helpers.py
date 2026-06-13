@@ -108,6 +108,27 @@ async def api_resources(api=None, _asyncio=True):
     return await api.async_api_resources()
 
 
+async def api_resources_filtered(
+    *,
+    api_group: Optional[str] = None,
+    namespaced: Optional[bool] = None,
+    verbs: Optional[list[str]] = None,
+    categories: Optional[list[str]] = None,
+    sort_by: Optional[str] = None,
+    api=None,
+    _asyncio=True,
+):
+    if api is None:
+        api = await _api(_asyncio=_asyncio)
+    return await api.async_api_resources_filtered(
+        api_group=api_group,
+        namespaced=namespaced,
+        verbs=verbs,
+        categories=categories,
+        sort_by=sort_by,
+    )
+
+
 async def whoami(api=None, _asyncio=True):
     if api is None:
         api = await _api(_asyncio=_asyncio)
@@ -126,4 +147,5 @@ get.__doc__ = Api.get.__doc__
 version.__doc__ = Api.version.__doc__
 watch.__doc__ = Api.watch.__doc__
 api_resources.__doc__ = Api.api_resources.__doc__
+api_resources_filtered.__doc__ = Api.async_api_resources_filtered.__doc__
 whoami.__doc__ = Api.whoami.__doc__
