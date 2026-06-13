@@ -25,9 +25,15 @@ import subprocess
 
 from .log import Code, warning, info, debug, ModuleError
 from .utils import random_file
+from .defaults import FFmpegConfig
 
 
-def load(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
+def load(
+    file: str,
+    file_type: str,
+    temp_folder: str,
+    ffmpeg_config: FFmpegConfig = None,
+) -> (np.ndarray, int):
     file_type = file_type.upper()
     sound, sample_rate = None, None
     debug(f"Loading the {file_type} file: '{file}'...")
@@ -37,7 +43,11 @@ def load(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
         debug(e)
         e = str(e)
         if "unknown format" in e or "Format not recognised" in e:
-            sound, sample_rate = __load_with_ffmpeg(file, file_type, temp_folder)
+            if ffmpeg_config is None:
+                ffmpeg_config = FFmpegConfig()
+            sound, sample_rate = __load_with_ffmpeg(
+                file, file_type, temp_folder, ffmpeg_config
+            )
     if sound is None or sample_rate is None:
         if file_type == "TARGET":
             raise ModuleError(Code.ERROR_TARGET_LOADING)
@@ -47,16 +57,36 @@ def load(file: str, file_type: str, temp_folder: str) -> (np.ndarray, int):
     return sound, sample_rate
 
 
+def _build_ffmpeg_cmd(
+    ffmpeg_config: FFmpegConfig, input_file: str, output_file: str
+) -> list:
+    """Build the ffmpeg command line from the given config."""
+    cmd = [ffmpeg_config.binary, "-i", input_file]
+    cmd.extend(ffmpeg_config.extra_args)
+    cmd.append(output_file)
+    return cmd
+
+
 def __load_with_ffmpeg(
-    file: str, file_type: str, temp_folder: str
+    file: str,
+    file_type: str,
+    temp_folder: str,
+    ffmpeg_config: FFmpegConfig,
 ) -> (np.ndarray, int):
     sound, sample_rate = None, None
     debug(f"Trying to load '{file}' with ffmpeg...")
-    temp_file = os.path.join(temp_folder, random_file(prefix="temp"))
+    temp_file = os.path.join(
+        temp_folder, random_file(prefix="temp", extension=ffmpeg_config.output_format)
+    )
+    cmd = _build_ffmpeg_cmd(ffmpeg_config, file, temp_file)
+    debug(f"ffmpeg command: {' '.join(cmd)}")
     with open(os.devnull, "w") as devnull:
         try:
             subprocess.check_call(
-                ["ffmpeg", "-i", file, temp_file], stdout=devnull, stderr=devnull
+                cmd,
+                stdout=devnull,
+                stderr=devnull,
+                timeout=ffmpeg_config.timeout,
             )
             sound, sample_rate = sf.read(temp_file, always_2d=True)
             if file_type == "TARGET":
@@ -66,9 +96,13 @@ def __load_with_ffmpeg(
             os.remove(temp_file)
         except FileNotFoundError:
             debug(
-                "ffmpeg is not found in the system! "
+                f"'{ffmpeg_config.binary}' is not found in the system! "
                 "Download, install and add it to PATH: https://www.ffmpeg.org/download.html"
             )
         except subprocess.CalledProcessError:
-            debug(f"ffmpeg cannot convert '{file}' to .wav!")
+            debug(f"ffmpeg cannot convert '{file}' to .{ffmpeg_config.output_format}!")
+        except subprocess.TimeoutExpired:
+            debug(
+                f"ffmpeg timed out after {ffmpeg_config.timeout}s while converting '{file}'"
+            )
     return sound, sample_rate

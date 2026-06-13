@@ -22,6 +22,56 @@ import math
 from .log import debug
 
 
+class FFmpegConfig:
+    """Configuration for the FFmpeg fallback decoder.
+
+    FFmpeg is only invoked when ``soundfile`` cannot open a file directly
+    (e.g. MP3, AAC, OGG).  This class lets callers fine-tune how the
+    external ``ffmpeg`` process is called without changing the
+    SoundFile-first loading strategy.
+
+    Parameters
+    ----------
+    binary : str
+        Path or name of the ffmpeg executable (default ``"ffmpeg"``).
+    extra_args : list[str] | None
+        Additional CLI arguments inserted **before** the output file,
+        e.g. ``["-acodec", "pcm_s24le"]`` to request 24-bit output.
+    timeout : float | None
+        Subprocess timeout in seconds.  ``None`` means wait
+        indefinitely (the original behaviour).
+    output_format : str
+        Container format for the intermediate file written by ffmpeg
+        (default ``"wav"``).  The format must be readable by
+        ``soundfile``.
+    """
+
+    def __init__(
+        self,
+        binary: str = "ffmpeg",
+        extra_args: list = None,
+        timeout: float = None,
+        output_format: str = "wav",
+    ):
+        assert isinstance(binary, str) and binary, "binary must be a non-empty string"
+        self.binary = binary
+
+        if extra_args is not None:
+            assert isinstance(extra_args, list), "extra_args must be a list or None"
+            for arg in extra_args:
+                assert isinstance(arg, str), "every element in extra_args must be a str"
+        self.extra_args = list(extra_args) if extra_args is not None else []
+
+        if timeout is not None:
+            assert timeout > 0, "timeout must be positive"
+        self.timeout = timeout
+
+        assert isinstance(output_format, str) and output_format, (
+            "output_format must be a non-empty string"
+        )
+        self.output_format = output_format
+
+
 class LimiterConfig:
     def __init__(
         self,
@@ -81,6 +131,7 @@ class Config:
         preview_fade_coefficient: float = 8,
         temp_folder: str = None,
         limiter: LimiterConfig = LimiterConfig(),
+        ffmpeg_config: FFmpegConfig = None,
     ):
         assert internal_sample_rate > 0
         assert isinstance(internal_sample_rate, int)
@@ -153,3 +204,8 @@ class Config:
 
         assert isinstance(limiter, LimiterConfig)
         self.limiter = limiter
+
+        if ffmpeg_config is None:
+            ffmpeg_config = FFmpegConfig()
+        assert isinstance(ffmpeg_config, FFmpegConfig)
+        self.ffmpeg_config = ffmpeg_config

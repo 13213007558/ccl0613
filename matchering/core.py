@@ -50,12 +50,16 @@ def process(
     temp_folder = config.temp_folder if config.temp_folder else get_temp_folder(results)
 
     # Load the target
-    target, target_sample_rate = load(target, "target", temp_folder)
+    target, target_sample_rate = load(
+        target, "target", temp_folder, config.ffmpeg_config
+    )
     # Analyze the target
     target, target_sample_rate = check(target, target_sample_rate, config, "target")
 
     # Load the reference
-    reference, reference_sample_rate = load(reference, "reference", temp_folder)
+    reference, reference_sample_rate = load(
+        reference, "reference", temp_folder, config.ffmpeg_config
+    )
     # Analyze the reference
     reference, reference_sample_rate = check(
         reference, reference_sample_rate, config, "reference"
