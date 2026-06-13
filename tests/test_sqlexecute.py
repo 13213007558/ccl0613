@@ -392,3 +392,51 @@ def test_time_null(executor):
     run(executor, """insert into time_null values(null)""")
     results = run(executor, """select * from time_null""")
     assert_result_equal(results, headers=["a"], rows=[(None,)])
+
+
+@dbtest
+def test_functions_returns_builtin_functions(executor):
+    """executor.functions() should return SQLite built-in functions via PRAGMA function_list."""
+    funcs = [row[0] for row in executor.functions()]
+    assert len(funcs) > 0
+    # Check well-known built-in functions are present
+    for name in ("abs", "lower", "upper", "length", "substr", "count", "max", "min"):
+        assert name in funcs, f"Expected built-in function '{name}' not found in functions list"
+
+
+@dbtest
+def test_functions_no_duplicates(executor):
+    """PRAGMA function_list returns multiple rows for overloaded functions (different narg).
+    executor.functions() should deduplicate them."""
+    funcs = [row[0] for row in executor.functions()]
+    assert len(funcs) == len(set(funcs)), "functions() should not return duplicate names"
+
+
+@dbtest
+def test_functions_graceful_degradation(executor):
+    """When PRAGMA function_list is unavailable (older SQLite), functions() should
+    return an empty iterable instead of raising an exception."""
+    from unittest.mock import MagicMock
+
+    # Simulate PRAGMA function_list not being supported
+    original_conn = executor.conn
+    mock_conn = MagicMock()
+    mock_conn.cursor.return_value.__enter__ = MagicMock(
+        return_value=MagicMock(execute=MagicMock(side_effect=OperationalError("no such pragma")))
+    )
+    mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
+    executor.conn = mock_conn
+    try:
+        result = list(executor.functions())
+        assert result == []
+    finally:
+        executor.conn = original_conn
+
+
+def test_functions_without_connection():
+    """functions() should return an empty iterable when no database is connected."""
+    import litecli.sqlexecute
+
+    executor = litecli.sqlexecute.SQLExecute(database=None)
+    result = list(executor.functions())
+    assert result == []

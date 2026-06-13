@@ -56,8 +56,7 @@ class SQLExecute(object):
         ORDER BY 1
     """
 
-    functions_query = '''SELECT ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES
-    WHERE ROUTINE_TYPE="FUNCTION" AND ROUTINE_SCHEMA = "%s"'''
+    functions_query = "PRAGMA function_list"
 
     def __init__(self, database: str | None):
         self.dbname: str | None = database
@@ -207,15 +206,27 @@ class SQLExecute(object):
             for row in cur.execute(self.databases_query):
                 yield row[1]
 
-    def functions(self) -> Iterable[tuple]:
-        """Yields tuples of (schema_name, function_name)"""
+    def functions(self) -> Generator[tuple[str], None, None]:
+        """Yields tuples of (function_name,) for available SQLite functions.
+
+        Uses PRAGMA function_list (SQLite 3.37.0+) to discover functions.
+        Falls back to an empty iterable on older SQLite versions; the
+        completer's built-in list will still provide completions.
+        """
         if not self.conn:
             return
-        with closing(self.conn.cursor()) as cur:
-            _logger.debug("Functions Query. sql: %r", self.functions_query)
-            cur.execute(self.functions_query % self.dbname)
-            for row in cur:
-                yield row
+        try:
+            with closing(self.conn.cursor()) as cur:
+                _logger.debug("Functions Query. sql: %r", self.functions_query)
+                cur.execute(self.functions_query)
+                seen: set[str] = set()
+                for row in cur.fetchall():
+                    name = row[0]
+                    if name not in seen:
+                        seen.add(name)
+                        yield (name,)
+        except OperationalError:
+            _logger.debug("PRAGMA function_list not supported by this SQLite version.")
 
     def server_type(self) -> tuple[str, str]:
         self._server_type = ("sqlite3", "3")
