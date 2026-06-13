@@ -1,0 +1,40 @@
+{
+  "version": "4",
+  "groupKey": "{}:{namespace=\"default\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "ntfy",
+  "groupLabels": {
+    "namespace": "default"
+  },
+  "commonLabels": {
+    "alertname": "PodRestarting",
+    "namespace": "default",
+    "severity": "warning"
+  },
+  "commonAnnotations": {
+    "description": "Pod paperless-0 in namespace default has restarted 5 times in the last hour.",
+    "summary": "Pod is crash-looping"
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "PodRestarting",
+        "namespace": "default",
+        "severity": "warning",
+        "pod": "paperless-0",
+        "prometheus": "monitoring-system/kube-prometheus-stack-prometheus"
+      },
+      "annotations": {
+        "description": "Pod paperless-0 in namespace default has restarted 5 times in the last hour.",
+        "summary": "Pod is crash-looping"
+      },
+      "startsAt": "2026-06-13T11:00:00.000Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=kube_pod_container_status_restarts_total+%3E+5",
+      "fingerprint": "b2c3d4e5f6a1"
+    }
+  ]
+}

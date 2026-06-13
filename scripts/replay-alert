@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Replay Alertmanager webhook fixtures through the Jsonnet→ntfy transformer.
+
+Usage examples:
+
+  # Preview the ntfy payload for a critical alert
+  ./scripts/replay-alert critical-firing
+
+  # Preview all fixtures at once
+  ./scripts/replay-alert --all
+
+  # Send the payload to a local ntfy instance for end-to-end testing
+  ./scripts/replay-alert critical-firing --send --ntfy-url http://localhost:8080
+
+  # Override the target topic
+  ./scripts/replay-alert warning-firing --send --topic my-debug-topic
+
+  # Use a custom fixture file outside the default directory
+  ./scripts/replay-alert /path/to/my-fixture.json
+
+Dependencies (optional):
+  pip install gojsonnet     # Python bindings for go-jsonnet (preferred)
+  # or
+  brew install jsonnet      # CLI fallback (macOS)
+  # or
+  apt install jsonnet       # CLI fallback (Debian/Ubuntu)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import textwrap
+import urllib.request
+import urllib.error
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+JSONNET_DIR = REPO_ROOT / "system" / "monitoring-system" / "files" / "webhook-transformer"
+FIXTURES_DIR = JSONNET_DIR / "fixtures"
+DEFAULT_JSONNET = JSONNET_DIR / "alertmanager-to-ntfy.jsonnet"
+
+# ANSI colors (degrade gracefully when stdout is not a TTY)
+_COLOR = sys.stdout.isatty()
+
+
+def _c(code: str, text: str) -> str:
+    return f"\033[{code}m{text}\033[0m" if _COLOR else text
+
+
+def _dim(t: str) -> str:
+    return _c("2", t)
+
+
+def _bold(t: str) -> str:
+    return _c("1", t)
+
+
+def _green(t: str) -> str:
+    return _c("32", t)
+
+
+def _yellow(t: str) -> str:
+    return _c("33", t)
+
+
+def _red(t: str) -> str:
+    return _c("31", t)
+
+
+def _cyan(t: str) -> str:
+    return _c("36", t)
+
+
+# ---------------------------------------------------------------------------
+# Jsonnet evaluation
+# ---------------------------------------------------------------------------
+
+def _evaluate_gojsonnet(jsonnet_src: str, body: dict, env: dict[str, str]) -> dict:
+    """Evaluate using the go-jsonnet Python bindings (_gojsonnet)."""
+    import _gojsonnet  # type: ignore[import-not-found]
+
+    snippet = (
+        "local body = std.parseJson(std.extVar('body'));\n"
+        "local env  = std.parseJson(std.extVar('env'));\n"
+        + jsonnet_src
+    )
+
+    result = _gojsonnet.evaluate_snippet(
+        "alertmanager-to-ntfy.jsonnet",
+        snippet,
+        ext_vars={
+            "body": json.dumps(body),
+            "env": json.dumps(env),
+        },
+    )
+    return json.loads(result)
+
+
+def _evaluate_cli(jsonnet_path: Path, body: dict, env: dict[str, str]) -> dict:
+    """Evaluate by shelling out to the ``jsonnet`` CLI binary."""
+    cmd = [
+        "jsonnet",
+        "--ext-var", f"body={json.dumps(body)}",
+        "--ext-var", f"env={json.dumps(env)}",
+        str(jsonnet_path),
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    except FileNotFoundError:
+        sys.exit(
+            f"{_red('error:')} no Jsonnet evaluator found.\n"
+            "Install one of:\n"
+            "  pip install gojsonnet\n"
+            "  brew install jsonnet      # macOS\n"
+            "  apt install jsonnet        # Debian/Ubuntu\n"
+        )
+    except subprocess.CalledProcessError as exc:
+        sys.exit(f"{_red('jsonnet error:')} {exc.stderr.strip()}")
+
+    return json.loads(proc.stdout)
+
+
+def evaluate(jsonnet_path: Path, body: dict, env: dict[str, str]) -> dict:
+    """Evaluate the Jsonnet transformer and return the ntfy payload dict."""
+    try:
+        return _evaluate_gojsonnet(jsonnet_path.read_text(), body, env)
+    except ImportError:
+        return _evaluate_cli(jsonnet_path, body, env)
+
+
+# ---------------------------------------------------------------------------
+# ntfy delivery
+# ---------------------------------------------------------------------------
+
+def send_to_ntfy(payload: dict, ntfy_url: str) -> None:
+    """POST the payload to the given ntfy base URL."""
+    url = ntfy_url.rstrip("/")
+    data = json.dumps(payload).encode()
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            status = resp.status
+            body = resp.read().decode(errors="replace")
+    except urllib.error.HTTPError as exc:
+        print(f"{_red('ntfy returned HTTP')} {exc.code}: {exc.reason}", file=sys.stderr)
+        print(exc.read().decode(errors="replace"), file=sys.stderr)
+        sys.exit(1)
+    except urllib.error.URLError as exc:
+        print(f"{_red('ntfy unreachable:')} {exc.reason}", file=sys.stderr)
+        sys.exit(1)
+
+    if 200 <= status < 300:
+        print(f"{_green('✓ sent')} (HTTP {status}) {_dim(body.strip())}")
+    else:
+        print(f"{_yellow('⚠ ntfy HTTP')} {status}: {body.strip()}", file=sys.stderr)
+
+
+# ---------------------------------------------------------------------------
+# Display helpers
+# ---------------------------------------------------------------------------
+
+_SEVERITY_COLOR = {
+    "critical": _red,
+    "warning": _yellow,
+    "info": _cyan,
+}
+
+
+def _print_summary(fixture_name: str, payload: dict, body: dict) -> None:
+    """Print a human-readable summary of the transformation."""
+    alert = body.get("alerts", [{}])[0]
+    severity = alert.get("labels", {}).get("severity", "?")
+    status = body.get("status", "?")
+    color = _SEVERITY_COLOR.get(severity, _dim)
+
+    print()
+    print(f"{_bold('fixture')}   {fixture_name}")
+    print(f"{_bold('alert')}     {alert.get('labels', {}).get('alertname', '?')}")
+    print(f"{_bold('severity')}  {color(severity)}    {_bold('status')} {status}")
+    print(f"{_bold('priority')}  {payload.get('priority', '?')}")
+    print(f"{_bold('tags')}      {', '.join(payload.get('tags', []))}")
+    print(f"{_bold('title')}     {payload.get('title', '')}")
+    msg = payload.get("message", "")
+    if len(msg) > 100:
+        msg = msg[:97] + "..."
+    print(f"{_bold('message')}   {msg}")
+    actions = payload.get("actions", [])
+    if actions:
+        for a in actions:
+            print(f"{_bold('action')}    {a.get('label', '')} → {_dim(a.get('url', ''))}")
+    print()
+    print(_dim("─" * 60))
+    print(json.dumps(payload, indent=2, ensure_ascii=False))
+    print(_dim("─" * 60))
+
+
+# ---------------------------------------------------------------------------
+# Fixture discovery
+# ---------------------------------------------------------------------------
+
+def resolve_fixture(name: str) -> Path:
+    """Resolve a fixture name or path to an absolute Path."""
+    # Absolute or relative path that exists
+    p = Path(name)
+    if p.exists():
+        return p.resolve()
+
+    # Try with .json suffix
+    p_json = Path(f"{name}.json")
+    if p_json.exists():
+        return p_json.resolve()
+
+    # Look in the default fixtures directory
+    for candidate in (
+        FIXTURES_DIR / name,
+        FIXTURES_DIR / f"{name}.json",
+    ):
+        if candidate.exists():
+            return candidate
+
+    sys.exit(
+        f"{_red('error:')} fixture not found: {name}\n"
+        f"Looked in: {FIXTURES_DIR}\n"
+        f"Available: {', '.join(f.stem for f in sorted(FIXTURES_DIR.glob('*.json')))}"
+    )
+
+
+def list_fixtures() -> list[Path]:
+    return sorted(FIXTURES_DIR.glob("*.json"))
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+
+def process_fixture(
+    fixture_path: Path,
+    jsonnet_path: Path,
+    topic: str | None,
+    send: bool,
+    ntfy_url: str | None,
+) -> None:
+    body = json.loads(fixture_path.read_text())
+    env_vars: dict[str, str] = {
+        "NTFY_TOPIC": topic or os.environ.get("NTFY_TOPIC", "homelab-alerts"),
+    }
+
+    payload = evaluate(jsonnet_path, body, env_vars)
+    _print_summary(fixture_path.stem, payload, body)
+
+    if send:
+        target = ntfy_url or os.environ.get("NTFY_URL", "https://ntfy.sh")
+        send_to_ntfy(payload, target)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Replay Alertmanager fixtures through the Jsonnet→ntfy transformer.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=textwrap.dedent("""\
+            examples:
+              %(prog)s critical-firing              Preview a single fixture
+              %(prog)s --all                        Preview all fixtures
+              %(prog)s critical-firing --send       Send to default ntfy topic
+              %(prog)s critical-firing --send --ntfy-url http://localhost:8080
+              %(prog)s /tmp/my-fixture.json         Use a custom fixture file
+
+            available fixtures:
+        """)
+        + "\n".join(f"  {f.stem}" for f in list_fixtures()),
+    )
+    parser.add_argument(
+        "fixture",
+        nargs="?",
+        help="Fixture name (without .json) or path to a JSON file.",
+    )
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Process every fixture in the fixtures directory.",
+    )
+    parser.add_argument(
+        "--jsonnet",
+        type=Path,
+        default=DEFAULT_JSONNET,
+        help=f"Path to the Jsonnet transformer (default: {DEFAULT_JSONNET.name}).",
+    )
+    parser.add_argument(
+        "--topic",
+        help="Override the ntfy topic (default: $NTFY_TOPIC or 'homelab-alerts').",
+    )
+    parser.add_argument(
+        "--send",
+        action="store_true",
+        help="Actually POST the payload to ntfy.",
+    )
+    parser.add_argument(
+        "--ntfy-url",
+        help="Override the ntfy base URL (default: $NTFY_URL or https://ntfy.sh).",
+    )
+
+    args = parser.parse_args()
+
+    if not args.fixture and not args.all:
+        parser.print_help()
+        sys.exit(0)
+
+    if args.all:
+        fixtures = list_fixtures()
+        if not fixtures:
+            sys.exit(f"{_red('error:')} no fixtures found in {FIXTURES_DIR}")
+        for f in fixtures:
+            process_fixture(f, args.jsonnet, args.topic, args.send, args.ntfy_url)
+    else:
+        fixture_path = resolve_fixture(args.fixture)
+        process_fixture(fixture_path, args.jsonnet, args.topic, args.send, args.ntfy_url)
+
+
+if __name__ == "__main__":
+    main()

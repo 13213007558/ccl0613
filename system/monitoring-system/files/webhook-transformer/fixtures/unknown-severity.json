@@ -1,0 +1,38 @@
+{
+  "version": "4",
+  "groupKey": "{}:{namespace=\"infra\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "ntfy",
+  "groupLabels": {
+    "namespace": "infra"
+  },
+  "commonLabels": {
+    "alertname": "CustomExporterDown",
+    "namespace": "infra",
+    "severity": "unknown"
+  },
+  "commonAnnotations": {
+    "description": "Custom metrics exporter on host db-1 has been unreachable for 10 minutes."
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "CustomExporterDown",
+        "namespace": "infra",
+        "severity": "unknown",
+        "instance": "db-1:9100",
+        "prometheus": "monitoring-system/kube-prometheus-stack-prometheus"
+      },
+      "annotations": {
+        "description": "Custom metrics exporter on host db-1 has been unreachable for 10 minutes."
+      },
+      "startsAt": "2026-06-13T12:30:00.000Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=up%7Bjob%3D%22custom-exporter%22%7D+%3D%3D+0",
+      "fingerprint": "d4e5f6a1b2c3"
+    }
+  ]
+}

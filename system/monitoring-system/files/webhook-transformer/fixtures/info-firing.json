@@ -1,0 +1,42 @@
+{
+  "version": "4",
+  "groupKey": "{}:{namespace=\"monitoring-system\"}",
+  "truncatedAlerts": 0,
+  "status": "firing",
+  "receiver": "ntfy",
+  "groupLabels": {
+    "namespace": "monitoring-system"
+  },
+  "commonLabels": {
+    "alertname": "CertExpiringSoon",
+    "namespace": "monitoring-system",
+    "severity": "info"
+  },
+  "commonAnnotations": {
+    "description": "TLS certificate for grafana.example.com expires in 14 days.",
+    "runbook_url": "https://runbooks.example.com/alerts/CertExpiringSoon",
+    "summary": "Certificate expiring soon"
+  },
+  "externalURL": "https://alertmanager.example.com",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "CertExpiringSoon",
+        "namespace": "monitoring-system",
+        "severity": "info",
+        "domain": "grafana.example.com",
+        "prometheus": "monitoring-system/kube-prometheus-stack-prometheus"
+      },
+      "annotations": {
+        "description": "TLS certificate for grafana.example.com expires in 14 days.",
+        "runbook_url": "https://runbooks.example.com/alerts/CertExpiringSoon",
+        "summary": "Certificate expiring soon"
+      },
+      "startsAt": "2026-06-13T08:00:00.000Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://prometheus.example.com/graph?g0.expr=certmanager_certificate_expiration_timestamp_seconds+-+time%28%29+%3C+1209600",
+      "fingerprint": "c3d4e5f6a1b2"
+    }
+  ]
+}
