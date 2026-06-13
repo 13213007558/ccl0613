@@ -32,4 +32,12 @@ describe('WidgetsBrandComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy();
   });
+
+  it('should render a trend summary per brand when charts are disabled', () => {
+    const native: HTMLElement = fixture.nativeElement;
+    expect(native.querySelector('c-chart')).toBeNull();
+    expect(native.querySelectorAll('.brand-trend').length).toBe(component.brandData.length);
+    expect(native.textContent).toContain('last 7 months');
+    expect(native.textContent).toContain('%');
+  });
 });

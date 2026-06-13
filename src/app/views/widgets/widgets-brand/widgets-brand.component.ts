@@ -4,6 +4,14 @@ import { IconDirective } from '@coreui/icons-angular';
 import { ColComponent, RowComponent, WidgetStatDComponent } from '@coreui/angular';
 import { ChartData } from 'chart.js';
 
+type BrandTrend = {
+  direction: 'up' | 'down' | 'flat'
+  icon: string
+  sign: string
+  percent: number
+  caption: string
+}
+
 type BrandData = {
   icon: string
   values: any[]
@@ -11,6 +19,7 @@ type BrandData = {
   color?: string
   labels?: string[]
   data: ChartData
+  trend?: BrandTrend
 }
 
 @Component({
@@ -102,8 +111,30 @@ export class WidgetsBrandComponent implements AfterContentInit {
     }
   ];
 
+  constructor() {
+    this.brandData.forEach((brand) => {
+      brand.trend = this.buildTrend(brand.data.datasets[0]?.data as unknown as number[]);
+    });
+  }
+
   capStyle(value: string) {
     return !!value ? { '--cui-card-cap-bg': value } : {};
+  }
+
+  private buildTrend(values: number[] = []): BrandTrend {
+    const first = values[0] ?? 0;
+    const last = values[values.length - 1] ?? 0;
+    const change = last - first;
+    const percent = first !== 0 ? Math.round((change / first) * 100) : 0;
+    const direction = change > 0 ? 'up' : change < 0 ? 'down' : 'flat';
+    const icon = direction === 'up' ? 'cilArrowTop' : direction === 'down' ? 'cilArrowBottom' : 'cilArrowRight';
+    return {
+      direction,
+      icon,
+      sign: change > 0 ? '+' : change < 0 ? '−' : '',
+      percent: Math.abs(percent),
+      caption: 'last 7 months'
+    };
   }
 
   ngAfterContentInit(): void {

@@ -17,6 +17,14 @@
           >
             {{ chart.id }}
           </c-chart>
+        } @else {
+          @if (widget.trend; as trend) {
+            <div class="brand-trend small text-white text-center pb-3">
+              <svg [name]="trend.icon" cIcon class="me-1" height="14"></svg>
+              <span class="fw-semibold">{{ trend.sign }}{{ trend.percent }}%</span>
+              <span class="opacity-75 ms-1">{{ trend.caption }}</span>
+            </div>
+          }
         }
       </c-widget-stat-d>
     </c-col>
