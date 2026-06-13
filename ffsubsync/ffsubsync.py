@@ -339,7 +339,19 @@ def make_reference_pipe(
         if args.vad is not None:
             logger.warning("Vad specified, but reference was not a movie")
         return Pipeline(
-            [("deserialize", DeserializeSpeechTransformer(args.non_speech_label))]
+            [
+                (
+                    "deserialize",
+                    DeserializeSpeechTransformer(
+                        non_speech_label=args.non_speech_label,
+                        expected_sample_rate=SAMPLE_RATE,
+                        expected_start_seconds=args.start_seconds,
+                        expected_vad=args.vad or DEFAULT_VAD,
+                        expected_frame_rate=args.frame_rate,
+                        expected_non_speech_label=args.non_speech_label,
+                    ),
+                )
+            ]
         )
     else:
         vad = args.vad or DEFAULT_VAD
@@ -638,8 +650,16 @@ def _run_impl(
     logger.info("...done")
     if args.make_test_case or args.serialize_speech:
         logger.info("serializing speech...")
+        vad = args.vad or DEFAULT_VAD
         np.savez_compressed(
-            _npy_savename(args), speech=reference_pipe.transform(args.reference)
+            _npy_savename(args),
+            speech=reference_pipe.transform(args.reference),
+            metadata_version=np.int32(1),
+            sample_rate=np.int32(SAMPLE_RATE),
+            start_seconds=np.int32(args.start_seconds),
+            frame_rate=np.int32(args.frame_rate),
+            non_speech_label=np.float64(args.non_speech_label),
+            vad=np.array(vad),
         )
         logger.info("...done")
         if not args.srtin:

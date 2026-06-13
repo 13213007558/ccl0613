@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 from datetime import timedelta
-from typing import cast, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
+from typing import Any, cast, Callable, Dict, List, NamedTuple, Optional, Tuple, Union
 
 import ffmpeg
 import numpy as np
@@ -848,16 +848,80 @@ class SubtitleSpeechTransformer(TransformerMixin, ComputeSpeechFrameBoundariesMi
         return self.subtitle_speech_results_
 
 
+# Metadata keys stored inside serialized .npz archives (v1).
+SERIALIZED_METADATA_KEYS: Tuple[str, ...] = (
+    "metadata_version",
+    "sample_rate",
+    "start_seconds",
+    "frame_rate",
+    "non_speech_label",
+    "vad",
+)
+
+
 class DeserializeSpeechTransformer(TransformerMixin):
-    def __init__(self, non_speech_label: float) -> None:
+    def __init__(
+        self,
+        non_speech_label: float,
+        expected_sample_rate: Optional[int] = None,
+        expected_start_seconds: Optional[int] = None,
+        expected_vad: Optional[str] = None,
+        expected_frame_rate: Optional[int] = None,
+        expected_non_speech_label: Optional[float] = None,
+    ) -> None:
         super(DeserializeSpeechTransformer, self).__init__()
         self._non_speech_label: float = non_speech_label
+        self._expected_sample_rate = expected_sample_rate
+        self._expected_start_seconds = expected_start_seconds
+        self._expected_vad = expected_vad
+        self._expected_frame_rate = expected_frame_rate
+        self._expected_non_speech_label = expected_non_speech_label
         self.deserialized_speech_results_: Optional[np.ndarray] = None
+
+    @staticmethod
+    def _read_metadata(npz) -> Dict[str, Any]:
+        """Extract metadata dict from an npz archive, ignoring unknown keys."""
+        meta: Dict[str, Any] = {}
+        for key in SERIALIZED_METADATA_KEYS:
+            if key in npz.files:
+                val = npz[key]
+                # numpy 0-d arrays / string arrays → plain Python objects
+                meta[key] = val.item() if val.ndim == 0 else str(val)
+        return meta
+
+    def _check_metadata(self, meta: Dict[str, Any], fname: str) -> None:
+        """Log warnings for any mismatches between stored and expected metadata."""
+        checks = [
+            ("sample_rate", self._expected_sample_rate),
+            ("start_seconds", self._expected_start_seconds),
+            ("vad", self._expected_vad),
+            ("frame_rate", self._expected_frame_rate),
+            ("non_speech_label", self._expected_non_speech_label),
+        ]
+        for key, expected in checks:
+            if expected is None or key not in meta:
+                continue
+            stored = meta[key]
+            if stored != expected:
+                logger.warning(
+                    "Cached speech '%s' was serialized with %s=%r, "
+                    "but the current run expects %s=%r. "
+                    "Re-serialize the reference to update the cache.",
+                    fname,
+                    key,
+                    stored,
+                    key,
+                    expected,
+                )
 
     def fit(self, fname, *_) -> "DeserializeSpeechTransformer":
         speech = np.load(fname)
         if hasattr(speech, "files"):
+            # .npz archive — may contain metadata alongside "speech"
             if "speech" in speech.files:
+                meta = self._read_metadata(speech)
+                if meta:
+                    self._check_metadata(meta, fname)
                 speech = speech["speech"]
             else:
                 raise ValueError(
