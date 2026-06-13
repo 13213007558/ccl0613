@@ -51,14 +51,14 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import log, UnknownError, support_msg_api, isList, validate_float, isFloat
+    from harisekhon.utils import log, UnknownError, support_msg_api, isList, validate_float, validate_regex, isFloat
     from harisekhon import RestNagiosPlugin
 except ImportError:
     print(traceback.format_exc(), end='')
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.3'
+__version__ = '0.4'
 
 
 class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
@@ -74,12 +74,17 @@ class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
         self.json = True
         self.path = '/v1/node'
         self.max_ratio = None
+        self.exclude = None
         self.msg = 'Presto msg not defined'
 
     def add_options(self):
         super(CheckPrestoWorkersFailureRatio, self).add_options()
         self.add_opt('-r', '--max-ratio', metavar='0.1', default=0.1,
                      help='Max failure ratio on each node (default: 0.1)')
+        self.add_opt('-e', '--exclude', metavar='regex',
+                     help='Exclude regex for worker node URIs to ignore'
+                          ' (nodes matching this regex are excluded from'
+                          ' the failure ratio threshold calculation)')
         self.add_thresholds(default_warning=0, default_critical=1)
 
     def process_options(self):
@@ -87,6 +92,10 @@ class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
         self.max_ratio = self.get_opt('max_ratio')
         validate_float(self.max_ratio, 'max recent failure ratio', 0, 1.0)
         self.max_ratio = float('{0:.2f}'.format(float(self.max_ratio)))
+        self.exclude = self.get_opt('exclude')
+        if self.exclude:
+            validate_regex(self.exclude, 'exclude')
+            self.exclude = re.compile(self.exclude)
         self.validate_thresholds()
 
     def parse_json(self, json_data):
@@ -95,8 +104,15 @@ class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
         nodes_failing = []
         max_ratio = 0.0
         re_protocol = re.compile('^https?://')
-        num_nodes = len(json_data)
+        num_excluded = 0
+        num_nodes = 0
         for node_item in json_data:
+            uri = node_item['uri']
+            if self.exclude and self.exclude.search(uri):
+                log.info("excluding node '%s' matching exclude regex", uri)
+                num_excluded += 1
+                continue
+            num_nodes += 1
             recent_failure_ratio = node_item['recentFailureRatio']
             if not isFloat(recent_failure_ratio):
                 raise UnknownError('recentFailureRatio is not a float! {0}'.format(support_msg_api()))
@@ -108,7 +124,6 @@ class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
             if recent_failure_ratio > max_ratio:
                 max_ratio = recent_failure_ratio
             if recent_failure_ratio > self.max_ratio:
-                uri = node_item['uri']
                 uri = re_protocol.sub('', uri)
                 nodes_failing += [uri]
                 log.info("node '%s' recent failure ratio %f > max ratio %f",
@@ -121,14 +136,16 @@ class CheckPrestoWorkersFailureRatio(RestNagiosPlugin):
                    .format(self.max_ratio, num_nodes_failing)
         self.check_thresholds(num_nodes_failing)
         self.msg += ' out of {0:d} nodes'.format(num_nodes)
+        if num_excluded:
+            self.msg += ' ({0:d} node{1} excluded)'.format(num_excluded, 's' if num_excluded != 1 else '')
         if num_nodes < 1:
             self.warning()
             self.msg += ' (< 1 worker found)'
         self.msg += ', max recent failure ratio = {0:.2f}'.format(max_ratio)
         if self.verbose and nodes_failing:
             self.msg += ' [{0}]'.format(','.join(nodes_failing))
-        self.msg += ' | num_nodes_failing={0}{1} max_ratio={2:.2f}'\
-                    .format(num_nodes_failing, self.get_perf_thresholds(), max_ratio)
+        self.msg += ' | num_nodes_failing={0}{1} max_ratio={2:.2f} num_nodes_excluded={3}'\
+                    .format(num_nodes_failing, self.get_perf_thresholds(), max_ratio, num_excluded)
 
 
 if __name__ == '__main__':
