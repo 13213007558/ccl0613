@@ -25,10 +25,52 @@
 
 === "For admin"
 
-    Run the following script:
+    ## Run the onboarding script
+
+    The `scripts/onboard-user` CLI creates the user account in Kanidm and generates
+    a delivery package you can send to a manager for confirmation.
 
     ```sh
     ./scripts/onboard-user johndoe "John Doe" "johndoe@example.com"
     ```
 
-    Let the user scan the QR code or follow the link to set up passkeys or password + TOTP.
+    ### Options
+
+    | Option | Description | Default |
+    |---|---|---|
+    | `--groups GROUPS` | Comma-separated list of groups | `editor` |
+    | `--format {terminal,markdown,json}` | Output format for the delivery package | `terminal` |
+    | `--output FILE` | Write the delivery package to a file | stdout |
+    | `--kanidm-host HOST` | Kanidm server hostname | auto-detected from cluster |
+    | `--dry-run` | Preview actions without executing | off |
+
+    ### Generate a delivery package
+
+    Produce a Markdown or JSON file to send to a manager:
+
+    ```sh
+    # Markdown delivery package
+    ./scripts/onboard-user --format markdown --output onboarding-johndoe.md \
+        johndoe "John Doe" "johndoe@example.com"
+
+    # JSON delivery package
+    ./scripts/onboard-user --format json --output onboarding-johndoe.json \
+        johndoe "John Doe" "johndoe@example.com"
+    ```
+
+    ### Assign custom groups
+
+    ```sh
+    ./scripts/onboard-user --groups "editor,developers" \
+        johndoe "John Doe" "johndoe@example.com"
+    ```
+
+    ### Preview without making changes
+
+    ```sh
+    ./scripts/onboard-user --dry-run johndoe "John Doe" "johndoe@example.com"
+    ```
+
+    ## Set up credentials
+
+    Let the user scan the QR code or follow the reset link to set up passkeys or password + TOTP.

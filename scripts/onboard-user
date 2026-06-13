@@ -1,14 +1,327 @@
-#!/bin/sh
+#!/usr/bin/env python
 
-username="${1}"
-fullname="${2}"
-mail="${3}"
+import argparse
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime, timezone
 
-export KUBECONFIG=./metal/kubeconfig.yaml
-host="$(kubectl get ingress --namespace kanidm kanidm --output jsonpath='{.spec.rules[0].host}')"
+from jinja2 import Template
+from rich.console import Console
+from rich.panel import Panel
+from rich.table import Table
 
-kanidm person create "${username}" "${fullname}" --url "https://${host}" --name idm_admin
-kanidm person update "${username}" --url "https://${host}" --name idm_admin --mail "${mail}"
-# TODO better group management
-kanidm group add-members "editor" "${username}" --url "https://${host}" --name idm_admin
-kanidm person credential create-reset-token "${username}" --url "https://${host}" --name idm_admin
+console = Console()
+error_console = Console(stderr=True)
+
+NEXT_STEPS = [
+    "Set up passkeys or password + TOTP via the credential reset link",
+    "Install a password manager (e.g. Bitwarden)",
+    "Install a Matrix chat client (optional)",
+    "For technical users: install Docker, Nix, and direnv",
+]
+
+
+def run_cmd(cmd, dry_run=False, description=None):
+    """Run a shell command and return its stdout.
+
+    In dry-run mode, print the command and return None.
+    On failure, print an error message and exit.
+    """
+    if dry_run:
+        error_console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
+        return None
+
+    try:
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            check=True,
+            env={**os.environ, "KUBECONFIG": "./metal/kubeconfig.yaml"},
+        )
+        return result.stdout.strip()
+    except FileNotFoundError:
+        error_console.print(f"[red]Error:[/red] command not found: {cmd[0]}")
+        sys.exit(1)
+    except subprocess.CalledProcessError as e:
+        error_console.print(f"[red]Error:[/red] {description or 'command failed'}")
+        error_console.print(f"[dim]$ {' '.join(cmd)}[/dim]")
+        if e.stderr:
+            error_console.print(f"[red]{e.stderr.strip()}[/red]")
+        sys.exit(1)
+
+
+def get_kanidm_host():
+    """Resolve the Kanidm host from the Kubernetes ingress."""
+    return run_cmd(
+        [
+            "kubectl",
+            "get",
+            "ingress",
+            "--namespace",
+            "kanidm",
+            "kanidm",
+            "--output",
+            "jsonpath={.spec.rules[0].host}",
+        ],
+        description="failed to get Kanidm host from cluster",
+    )
+
+
+def kanidm_cmd(host, *args):
+    """Build a kanidm CLI command with common flags."""
+    return list(args) + ["--url", f"https://{host}", "--name", "idm_admin"]
+
+
+def create_user(host, username, fullname, dry_run=False):
+    return run_cmd(
+        kanidm_cmd(host, "kanidm", "person", "create", username, fullname),
+        dry_run=dry_run,
+        description=f"failed to create user {username}",
+    )
+
+
+def update_user(host, username, mail, dry_run=False):
+    return run_cmd(
+        kanidm_cmd(host, "kanidm", "person", "update", username, "--mail", mail),
+        dry_run=dry_run,
+        description=f"failed to update user {username}",
+    )
+
+
+def add_user_to_groups(host, username, groups, dry_run=False):
+    for group in groups:
+        run_cmd(
+            kanidm_cmd(host, "kanidm", "group", "add-members", group, username),
+            dry_run=dry_run,
+            description=f"failed to add {username} to group {group}",
+        )
+
+
+def create_reset_token(host, username, dry_run=False):
+    """Create a credential reset token and return the raw output."""
+    return run_cmd(
+        kanidm_cmd(
+            host, "kanidm", "person", "credential", "create-reset-token", username
+        ),
+        dry_run=dry_run,
+        description=f"failed to create reset token for {username}",
+    )
+
+
+def parse_reset_token_output(raw_output):
+    """Extract token and URL from kanidm reset token output.
+
+    The kanidm CLI output typically contains a URL with the token embedded
+    in it, or the token on its own line. We try to extract both.
+    """
+    if raw_output is None:
+        return {"token": "<dry-run>", "url": "<dry-run>"}
+
+    token = None
+    url = None
+    for line in raw_output.splitlines():
+        line = line.strip()
+        if line.startswith("http://") or line.startswith("https://"):
+            url = line
+        elif len(line) > 10 and not line.startswith(("=", "-", "Token", "token")):
+            token = line
+
+    return {
+        "token": token or raw_output.strip(),
+        "url": url or "See kanidm output above",
+    }
+
+
+def build_delivery_package(
+    username, fullname, email, groups, kanidm_url, reset_token_info
+):
+    return {
+        "user": {
+            "username": username,
+            "fullname": fullname,
+            "email": email,
+        },
+        "groups": groups,
+        "kanidm_url": kanidm_url,
+        "credential_reset": reset_token_info,
+        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "next_steps": NEXT_STEPS,
+    }
+
+
+def render_terminal(package):
+    """Render the delivery package as rich terminal output."""
+    console.print()
+    console.print(
+        Panel(
+            f"[bold green]Onboarding complete[/bold green] for "
+            f"[bold]{package['user']['fullname']}[/bold]",
+            title="User Onboarded",
+            border_style="green",
+        )
+    )
+
+    table = Table(title="User Details", show_header=False, border_style="blue")
+    table.add_column("Field", style="bold")
+    table.add_column("Value")
+    user = package["user"]
+    table.add_row("Username", user["username"])
+    table.add_row("Full name", user["fullname"])
+    table.add_row("Email", user["email"])
+    table.add_row("Groups", ", ".join(package["groups"]))
+    table.add_row("Kanidm URL", package["kanidm_url"])
+    table.add_row("Generated at", package["generated_at"])
+    console.print(table)
+
+    reset = package["credential_reset"]
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]Token:[/bold]\n{reset['token']}\n\n"
+            f"[bold]Reset URL:[/bold]\n{reset['url']}",
+            title="Credential Reset",
+            border_style="yellow",
+        )
+    )
+
+    console.print()
+    console.print("[bold]Next steps for the user:[/bold]")
+    for i, step in enumerate(package["next_steps"], 1):
+        console.print(f"  {i}. {step}")
+    console.print()
+
+
+MARKDOWN_TEMPLATE = Template("""\
+# Onboarding Delivery Package
+
+## User Details
+
+| Field | Value |
+|---|---|
+| Username | `{{ user.username }}` |
+| Full name | {{ user.fullname }} |
+| Email | {{ user.email }} |
+| Groups | {{ groups | join(', ') }} |
+| Kanidm URL | {{ kanidm_url }} |
+| Generated at | {{ generated_at }} |
+
+## Credential Reset
+
+- **Token:** `{{ credential_reset.token }}`
+- **Reset URL:** {{ credential_reset.url }}
+
+> Send the reset URL to the user so they can set up passkeys or password + TOTP.
+
+## Next Steps
+
+{% for step in next_steps %}
+{{ loop.index }}. {{ step }}
+{% endfor %}
+""")
+
+
+def render_markdown(package):
+    """Render the delivery package as Markdown."""
+    return MARKDOWN_TEMPLATE.render(**package)
+
+
+def render_json(package):
+    """Render the delivery package as JSON."""
+    return json.dumps(package, indent=2)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Onboard a new user into the homelab identity system (Kanidm) "
+        "and generate a delivery package for admin confirmation.",
+    )
+    parser.add_argument("username", help="Username for the new user (e.g. johndoe)")
+    parser.add_argument("fullname", help="Full name of the new user (e.g. 'John Doe')")
+    parser.add_argument(
+        "email", help="Email address of the new user (e.g. johndoe@example.com)"
+    )
+    parser.add_argument(
+        "--groups",
+        default="editor",
+        help="Comma-separated list of groups to add the user to (default: editor)",
+    )
+    parser.add_argument(
+        "--format",
+        choices=["terminal", "markdown", "json"],
+        default="terminal",
+        dest="output_format",
+        help="Output format for the delivery package (default: terminal)",
+    )
+    parser.add_argument(
+        "--output",
+        metavar="FILE",
+        help="Write the delivery package to a file instead of stdout",
+    )
+    parser.add_argument(
+        "--kanidm-host",
+        help="Kanidm server hostname (auto-detected from cluster if omitted)",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Preview actions without executing kanidm commands",
+    )
+    args = parser.parse_args()
+
+    groups = [g.strip() for g in args.groups.split(",") if g.strip()]
+
+    # Resolve Kanidm host
+    if args.kanidm_host:
+        kanidm_host = args.kanidm_host
+    else:
+        kanidm_host = get_kanidm_host()
+    kanidm_url = f"https://{kanidm_host}"
+
+    if args.dry_run:
+        error_console.print("[bold yellow]Dry run mode[/bold yellow] — no changes will be made\n")
+
+    # Execute onboarding steps
+    create_user(kanidm_host, args.username, args.fullname, dry_run=args.dry_run)
+    update_user(kanidm_host, args.username, args.email, dry_run=args.dry_run)
+    add_user_to_groups(kanidm_host, args.username, groups, dry_run=args.dry_run)
+    reset_token_raw = create_reset_token(
+        kanidm_host, args.username, dry_run=args.dry_run
+    )
+
+    # Build delivery package
+    reset_token_info = parse_reset_token_output(reset_token_raw)
+    package = build_delivery_package(
+        username=args.username,
+        fullname=args.fullname,
+        email=args.email,
+        groups=groups,
+        kanidm_url=kanidm_url,
+        reset_token_info=reset_token_info,
+    )
+
+    # Render output
+    if args.output_format == "terminal":
+        render_terminal(package)
+    elif args.output_format == "markdown":
+        content = render_markdown(package)
+        if args.output:
+            with open(args.output, "w") as f:
+                f.write(content)
+            error_console.print(f"[green]Delivery package written to[/green] {args.output}")
+        else:
+            print(content)
+    elif args.output_format == "json":
+        content = render_json(package)
+        if args.output:
+            with open(args.output, "w") as f:
+                f.write(content)
+            error_console.print(f"[green]Delivery package written to[/green] {args.output}")
+        else:
+            print(content)
+
+
+if __name__ == "__main__":
+    main()
