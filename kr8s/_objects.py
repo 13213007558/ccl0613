@@ -31,6 +31,7 @@ import kr8s
 import kr8s.asyncio
 from kr8s._api import Api
 from kr8s._async_utils import as_sync_func, as_sync_generator
+from kr8s._constants import DEFAULT_CONTAINER_ANNOTATION
 from kr8s._data_utils import (
     dict_to_selector,
     dot_to_nested_dict,
@@ -1223,6 +1224,32 @@ class Pod(APIObject):
         """Check if the pod is ready."""
         return await self.async_ready()
 
+    def _resolve_container(self, container: str | None = None) -> str | None:
+        """Resolve which container ``exec`` and ``logs`` should target.
+
+        An explicit ``container`` always takes precedence. Otherwise the
+        ``kubectl.kubernetes.io/default-container`` annotation is honoured, mirroring
+        ``kubectl``, provided it names a container that exists in this Pod. When the
+        annotation is missing or points at a container that is not part of the Pod,
+        ``None`` is returned so callers fall back to the first container in the Pod.
+
+        Args:
+            container:
+                An explicitly requested container name, if any.
+
+        Returns:
+            The container name to use, or ``None`` to defer to the first container.
+        """
+        if container is not None:
+            return container
+        default = self.annotations.get(DEFAULT_CONTAINER_ANNOTATION)
+        if not default:
+            return None
+        containers = self.raw.get("spec", {}).get("containers", [])
+        if any(c.get("name") == default for c in containers):
+            return default
+        return None
+
     async def logs(
         self,
         container=None,
@@ -1267,7 +1294,9 @@ class Pod(APIObject):
 
         Args:
             container:
-                The container to get logs from. Defaults to the first container in the Pod.
+                The container to get logs from. If not set, the container named by the
+                ``kubectl.kubernetes.io/default-container`` annotation is used (if it
+                exists), otherwise the first container in the Pod.
             pretty:
                 If True, return pretty logs. Defaults to False.
             previous:
@@ -1310,6 +1339,7 @@ class Pod(APIObject):
 
         """
         params: dict[Any, Any] = {}
+        container = self._resolve_container(container)
         if follow:
             params["follow"] = "true"
         if container is not None:
@@ -1412,7 +1442,7 @@ class Pod(APIObject):
         ex = Exec(
             self,
             command,
-            container=container,
+            container=self._resolve_container(container),
             stdout=stdout,
             stderr=stderr,
             stdin=stdin,
@@ -1444,7 +1474,9 @@ class Pod(APIObject):
             command:
                 Command to execute.
             container:
-                Container to execute the command in.
+                Container to execute the command in. If not set, the container named by
+                the ``kubectl.kubernetes.io/default-container`` annotation is used (if it
+                exists), otherwise the first container in the Pod.
             stdin:
                 If set, read stdin to the container.
             stdout:
