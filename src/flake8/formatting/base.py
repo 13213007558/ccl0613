@@ -122,6 +122,21 @@ class BaseFormatter:
             count += sum(stat.count for stat in stats_for_error_code)
             self._write(f"{count:<5} {error_code} {statistic.message}")
 
+    def show_per_file_statistics(self, statistics: Statistics) -> None:
+        """Format and print per-file statistics."""
+        for filename in statistics.filenames():
+            total = 0
+            for error_code in statistics.error_codes():
+                for stat in statistics.statistics_for(
+                    error_code, filename=filename,
+                ):
+                    self._write(
+                        f"{stat.count:<5} {filename} "
+                        f"{stat.error_code} {stat.message}",
+                    )
+                    total += stat.count
+            self._write(f"{total:<5} {filename} TOTAL")
+
     def show_benchmarks(self, benchmarks: list[tuple[str, float]]) -> None:
         """Format and print the benchmarks."""
         # NOTE(sigmavirus24): The format strings are a little confusing, even

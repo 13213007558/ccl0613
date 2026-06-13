@@ -22,6 +22,14 @@ class Statistics:
         """
         return sorted({key.code for key in self._store})
 
+    def filenames(self) -> list[str]:
+        """Return all unique filenames stored.
+
+        :returns:
+            Sorted list of filenames.
+        """
+        return sorted({key.filename for key in self._store})
+
     def record(self, error: Violation) -> None:
         """Add the fact that the error was seen in the file.
 

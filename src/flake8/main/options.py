@@ -350,6 +350,13 @@ def register_default_options(option_manager: OptionManager) -> None:
         help="Count errors.",
     )
 
+    add_option(
+        "--per-file-statistics",
+        action="store_true",
+        parse_from_config=True,
+        help="Count errors per file.",
+    )
+
     # Flake8 options
 
     add_option(

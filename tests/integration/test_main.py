@@ -71,6 +71,52 @@ t.py:2:1: F401 'sys' imported but unused
     assert err == ""
 
 
+def test_per_file_statistics_option(tmpdir, capsys):
+    """Ensure that `flake8 --per-file-statistics` works."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\nimport sys\n")
+        tmpdir.join("b.py").write("import os\n")
+        assert cli.main(["--per-file-statistics", "./"]) == 1
+
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    # Per-file breakdown lines should be present
+    assert "2     ./a.py F401 'os' imported but unused" in lines
+    assert "2     ./a.py TOTAL" in lines
+    assert "1     ./b.py F401 'os' imported but unused" in lines
+    assert "1     ./b.py TOTAL" in lines
+    assert err == ""
+
+
+def test_per_file_statistics_with_statistics(tmpdir, capsys):
+    """Ensure --per-file-statistics and --statistics work together."""
+    with tmpdir.as_cwd():
+        tmpdir.join("a.py").write("import os\nimport sys\n")
+        assert cli.main(
+            ["--statistics", "--per-file-statistics", "a.py"],
+        ) == 1
+
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    # Global statistics line
+    assert "2     F401 'os' imported but unused" in lines
+    # Per-file lines
+    assert "2     a.py F401 'os' imported but unused" in lines
+    assert "2     a.py TOTAL" in lines
+    assert err == ""
+
+
+def test_per_file_statistics_no_errors(tmpdir, capsys):
+    """Ensure --per-file-statistics produces nothing when there are no errors."""
+    with tmpdir.as_cwd():
+        tmpdir.join("clean.py").write("x = 1\n")
+        assert cli.main(["--per-file-statistics", "clean.py"]) == 0
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == ""
+
+
 def test_show_source_option(tmpdir, capsys):
     """Ensure that --show-source and --no-show-source work."""
     with tmpdir.as_cwd():

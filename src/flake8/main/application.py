@@ -156,6 +156,16 @@ class Application:
         assert self.guide is not None
         self.formatter.show_statistics(self.guide.stats)
 
+    def report_per_file_statistics(self) -> None:
+        """Aggregate and report per-file statistics from this run."""
+        assert self.options is not None
+        if not self.options.per_file_statistics:
+            return
+
+        assert self.formatter is not None
+        assert self.guide is not None
+        self.formatter.show_per_file_statistics(self.guide.stats)
+
     def initialize(self, argv: Sequence[str]) -> None:
         """Initialize the application to be run.
 
@@ -179,6 +189,7 @@ class Application:
         self.formatter.start()
         self.report_errors()
         self.report_statistics()
+        self.report_per_file_statistics()
         self.report_benchmarks()
         self.formatter.stop()
 
