@@ -161,6 +161,22 @@ def test_alternate_stdin_name_is_filtered():
     assert ret == set()
 
 
+def test_stdin_display_name_included_when_matching_filename():
+    ret = _expand_paths(paths=("-",), stdin_display_name="example.py")
+    assert ret == {"-"}
+
+
+def test_stdin_display_name_excluded_when_not_matching_filename():
+    ret = _expand_paths(paths=("-",), stdin_display_name="example.txt")
+    assert ret == set()
+
+
+def test_empty_stdin_display_name_is_not_filtered():
+    # an empty display name behaves like the default stdin name
+    ret = _expand_paths(paths=("-",), stdin_display_name="")
+    assert ret == {"-"}
+
+
 def test_filename_included_even_if_not_matching_include(tmp_path):
     some_file = str(tmp_path.joinpath("some/file"))
     assert _expand_paths(paths=(some_file,)) == {some_file}

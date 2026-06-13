@@ -60,12 +60,17 @@ def expand_paths(
     if not paths:
         paths = ["."]
 
+    # an empty (or unset) stdin display name behaves like the default and
+    # means "just read from stdin" -- this mirrors processor.FileProcessor
+    stdin_name = stdin_display_name or "stdin"
+
     def is_excluded(arg: str) -> bool:
         if arg == "-":
-            # if the stdin_display_name is the default, always include it
-            if stdin_display_name == "stdin":
+            # if the stdin display name is the default, always include it
+            if stdin_name == "stdin":
                 return False
-            arg = stdin_display_name
+            # otherwise filter the display name like a real filename
+            arg = stdin_name
 
         return utils.matches_filename(
             arg,
@@ -74,16 +79,22 @@ def expand_paths(
             logger=LOG,
         )
 
+    def is_included(path: str, filename: str) -> bool:
+        if filename == "-":
+            # the default stdin display name is always linted
+            if stdin_name == "stdin":
+                return True
+            # otherwise filter the display name against `--filename`
+            return utils.fnmatch(stdin_name, filename_patterns)
+        # always lint explicitly passed (even if not matching filter)
+        if path == filename:
+            return True
+        # otherwise, check the file against filtered patterns
+        return utils.fnmatch(filename, filename_patterns)
+
     return (
         filename
         for path in paths
         for filename in _filenames_from(path, predicate=is_excluded)
-        if (
-            # always lint `-`
-            filename == "-"
-            # always lint explicitly passed (even if not matching filter)
-            or path == filename
-            # otherwise, check the file against filtered patterns
-            or utils.fnmatch(filename, filename_patterns)
-        )
+        if is_included(path, filename)
     )
