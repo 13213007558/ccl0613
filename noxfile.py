@@ -14,6 +14,8 @@ nox.needs_version = ">=2025.10.16"
 
 if True:
     sys.path.insert(0, ".")
+    from tools.tox_env import split_env_opts
+    from tools.tox_env import tox_database_opts
     from tools.toxnox import tox_parameters
     from tools.toxnox import apply_pytest_opts
 
@@ -131,26 +133,17 @@ def _tests(
             ],
         )
 
-    cmd.extend(os.environ.get("TOX_WORKERS", "-n4").split())
-
-    # for all sqlalchemy-custom options, use equals sign so that we avoid
-    # https://github.com/pytest-dev/pytest/issues/13913
+    cmd.extend(split_env_opts(os.environ.get("TOX_WORKERS", "-n4")))
 
     match database:
-        case "sqlite":
-            cmd.extend(os.environ.get("TOX_SQLITE", "--db=sqlite").split())
         case "postgresql":
             session.install(
                 *nox.project.dependency_groups(pyproject, "tests_postgresql")
-            )
-            cmd.extend(
-                os.environ.get("TOX_POSTGRESQL", "--db=postgresql").split()
             )
         case "mysql":
             session.install(
                 *nox.project.dependency_groups(pyproject, "tests_mysql")
             )
-            cmd.extend(os.environ.get("TOX_MYSQL", "--db=mysql").split())
         case "oracle":
             # we'd like to use oracledb but SQLAlchemy 1.4 does not have
             # oracledb support...
@@ -161,14 +154,16 @@ def _tests(
                 session.env["ORACLE_HOME"] = os.environ.get("ORACLE_HOME")
             if "NLS_LANG" in os.environ:
                 session.env["NLS_LANG"] = os.environ.get("NLS_LANG")
-            cmd.extend(os.environ.get("TOX_ORACLE", "--db=oracle").split())
-            cmd.append("--write-idents=db_idents.txt")
         case "mssql":
             session.install(
                 *nox.project.dependency_groups(pyproject, "tests_mssql")
             )
-            cmd.extend(os.environ.get("TOX_MSSQL", "--db=mssql").split())
-            cmd.append("--write-idents=db_idents.txt")
+
+    # database selection / --dburi options come from the TOX_<DB> override,
+    # tokenized with shlex so that quoted values containing spaces survive.
+    # defaults use the equals form to avoid
+    # https://github.com/pytest-dev/pytest/issues/13913
+    cmd.extend(tox_database_opts(database))
 
     if backendonly:
         cmd.append("--backend-only")
@@ -244,7 +239,7 @@ def test_pyoptimize(session: nox.Session) -> None:
         "-m",
         "pytest",
     ]
-    cmd.extend(os.environ.get("TOX_WORKERS", "-n4").split())
+    cmd.extend(split_env_opts(os.environ.get("TOX_WORKERS", "-n4")))
     cmd.append("tests/test_script_consumption.py")
 
     posargs = apply_pytest_opts(
