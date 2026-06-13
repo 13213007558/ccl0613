@@ -406,6 +406,8 @@ class Api:
         params: dict | None = None,
         watch: bool = False,
         allow_unknown_type: bool = True,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[tuple[type[APIObject], httpx.Response]]:
         """Get a Kubernetes resource."""
@@ -425,6 +427,10 @@ class Api:
             if isinstance(field_selector, dict):
                 field_selector = dict_to_selector(field_selector)
             params["fieldSelector"] = field_selector
+        if resource_version is not None:
+            params["resourceVersion"] = resource_version
+        if resource_version_match is not None:
+            params["resourceVersionMatch"] = resource_version_match
         if watch:
             params["watch"] = "true" if watch else "false"
             kwargs["stream"] = True
@@ -475,6 +481,10 @@ class Api:
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
+        continue_token: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[APIObject | dict]:
         """Get Kubernetes resources.
@@ -488,6 +498,15 @@ class Api:
             as_object: The object to return the resources as.
             allow_unknown_type: Automatically create a class for the resource if none exists, default True.
             raw: If True, return raw dictionaries instead of APIObject instances, default False.
+            limit: Maximum number of results per page. Defaults to 100 for list queries.
+                Set to ``None`` to let the server decide.
+            resource_version: The resource version to use for consistent reads.
+                Maps to the ``resourceVersion`` query parameter.
+            resource_version_match: How to interpret the resourceVersion.
+                Maps to the ``resourceVersionMatch`` query parameter
+                (e.g. ``"Exact"`` or ``"NotOlderThan"``).
+            continue_token: A continue token from a previous paginated result
+                to resume listing from. Maps to the ``continue`` query parameter.
             **kwargs: Additional keyword arguments to pass to the API call.
 
         Returns:
@@ -502,6 +521,10 @@ class Api:
             as_object=as_object,
             allow_unknown_type=allow_unknown_type,
             raw=raw,
+            limit=limit,
+            resource_version=resource_version,
+            resource_version_match=resource_version_match,
+            continue_token=continue_token,
             **kwargs,
         ):
             yield resource
@@ -516,6 +539,10 @@ class Api:
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
+        continue_token: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[APIObject | dict]:
         names_list = [None] if not names else names
@@ -529,6 +556,10 @@ class Api:
                 as_object=as_object,
                 allow_unknown_type=allow_unknown_type,
                 raw=raw,
+                limit=limit,
+                resource_version=resource_version,
+                resource_version_match=resource_version_match,
+                continue_token=continue_token,
                 **kwargs,
             ):
                 yield resource
@@ -543,6 +574,10 @@ class Api:
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
+        continue_token: str | None = None,
         **kwargs,
     ) -> AsyncGenerator[APIObject | dict]:
 
@@ -559,14 +594,32 @@ class Api:
 
         headers = {}
         params = {}
+
+        # Pagination: use user-provided limit, or default to 100 for
+        # non-as_object queries. When as_object is set the server returns
+        # the collection in the requested format, so we leave limit unset
+        # unless the caller explicitly provides one.
+        if limit is not None:
+            params["limit"] = limit
+        elif not as_object:
+            params["limit"] = 100
+
+        # Consistent reads: resourceVersion + resourceVersionMatch
+        if resource_version is not None:
+            params["resourceVersion"] = resource_version
+        if resource_version_match is not None:
+            params["resourceVersionMatch"] = resource_version_match
+
+        # Resume pagination from a previous page
+        if continue_token is not None:
+            params["continue"] = continue_token
+
         continue_paging = True
         if as_object:
             group, version = as_object.version.split("/")
             headers["Accept"] = (
                 f"application/json;as={as_object.kind};v={version};g={group}"
             )
-        else:
-            params["limit"] = 100
         while continue_paging:
             async with self.async_get_kind(
                 kind,

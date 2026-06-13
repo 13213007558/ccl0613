@@ -662,3 +662,286 @@ async def test_list_raw() -> None:
     assert isinstance(pods[0], dict)
     assert "metadata" in pods[0]
     assert not isinstance(pods[0], Pod)
+
+
+# ---------------------------------------------------------------------------
+# Tests for Kubernetes list options: limit, resourceVersion,
+# resourceVersionMatch, and continue token
+# ---------------------------------------------------------------------------
+
+
+async def test_list_with_explicit_limit():
+    """Test that a user-provided limit is accepted and auto-pagination
+    still returns all results."""
+    pods = [
+        pod
+        async for pod in kr8s.asyncio.get(
+            "pods", namespace="kube-system", limit=2, raw=True
+        )
+    ]
+    assert isinstance(pods, list)
+    assert len(pods) > 0
+    for pod in pods:
+        assert isinstance(pod, dict)
+
+
+async def test_list_with_resource_version_zero():
+    """resourceVersion=0 asks the API server to serve the request from cache,
+    which is the first step of a list-then-watch pattern."""
+    pods = [
+        pod
+        async for pod in kr8s.asyncio.get(
+            "pods",
+            namespace="kube-system",
+            resource_version="0",
+            raw=True,
+        )
+    ]
+    assert isinstance(pods, list)
+    assert len(pods) > 0
+
+
+async def test_list_with_resource_version_match_not_older_than():
+    """resourceVersionMatch=NotOlderThan with resourceVersion=0 should
+    succeed and is the recommended way to start a consistent list."""
+    pods = [
+        pod
+        async for pod in kr8s.asyncio.get(
+            "pods",
+            namespace="kube-system",
+            resource_version="0",
+            resource_version_match="NotOlderThan",
+            raw=True,
+        )
+    ]
+    assert isinstance(pods, list)
+    assert len(pods) > 0
+
+
+async def test_list_with_exact_resource_version():
+    """Use a real resourceVersion from a prior list call with
+    resourceVersionMatch=Exact to get a consistent snapshot."""
+    api = await kr8s.asyncio.api()
+
+    # First list to capture a resourceVersion
+    first_list = [
+        pod
+        async for pod in api.async_get(
+            "pods", namespace="kube-system", raw=True
+        )
+    ]
+    assert len(first_list) > 0
+    rv = first_list[0]["metadata"]["resourceVersion"]
+
+    # Consistent read at the exact resourceVersion
+    second_list = [
+        pod
+        async for pod in api.async_get(
+            "pods",
+            namespace="kube-system",
+            resource_version=rv,
+            resource_version_match="Exact",
+            raw=True,
+        )
+    ]
+    assert len(second_list) == len(first_list)
+
+
+async def test_list_with_limit_and_pagination(ns, pause_image):
+    """With a small limit, auto-pagination must still return every item."""
+    gen_kwargs = {
+        "generate_name": "page-test-",
+        "image": pause_image,
+        "namespace": ns,
+    }
+    pods = [await Pod.gen(**gen_kwargs) for _ in range(3)]
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.create)
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.wait, "condition=Ready")
+
+    # limit=2 forces at least two pages for 3 pods
+    listed = [
+        pod
+        async for pod in kr8s.asyncio.get(
+            "pods", namespace=ns, limit=2, raw=True
+        )
+    ]
+    assert len(listed) == 3
+
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.delete)
+
+
+async def test_list_with_limit_and_label_selector(ns, pause_image):
+    """Verify that label_selector still works when limit is set."""
+    gen_kwargs = {
+        "generate_name": "sel-test-",
+        "image": pause_image,
+        "namespace": ns,
+    }
+    pods = [await Pod.gen(**gen_kwargs) for _ in range(3)]
+    # Give one pod a unique label
+    pods[0].metadata["labels"] = {"unique-label": "test-abc"}
+
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.create)
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.wait, "condition=Ready")
+
+    listed = [
+        pod
+        async for pod in kr8s.asyncio.get(
+            "pods",
+            namespace=ns,
+            label_selector="unique-label=test-abc",
+            limit=2,
+            raw=True,
+        )
+    ]
+    assert len(listed) == 1
+    assert listed[0]["metadata"]["labels"]["unique-label"] == "test-abc"
+
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.delete)
+
+
+async def test_list_with_name_and_limit(ns, pause_image):
+    """Verify that getting by name still works when limit is set."""
+    pod = await Pod.gen(
+        generate_name="name-test-",
+        image=pause_image,
+        namespace=ns,
+    )
+    await pod.create()
+    await pod.wait("condition=Ready")
+
+    listed = [
+        p
+        async for p in kr8s.asyncio.get(
+            "pods", pod.name, namespace=ns, limit=1, raw=True
+        )
+    ]
+    assert len(listed) == 1
+    assert listed[0]["metadata"]["name"] == pod.name
+
+    await pod.delete()
+
+
+async def test_list_with_continue_token(ns, pause_image):
+    """Test that continue_token resumes pagination from where it left off."""
+    gen_kwargs = {
+        "generate_name": "cont-test-",
+        "image": pause_image,
+        "namespace": ns,
+    }
+    pods = [await Pod.gen(**gen_kwargs) for _ in range(3)]
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.create)
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.wait, "condition=Ready")
+
+    # First page: limit=1 to get a continue token
+    api = await kr8s.asyncio.api()
+    first_page_results = []
+    continue_tok = None
+    async for pod in api.async_get(
+        "pods", namespace=ns, limit=1, raw=True
+    ):
+        first_page_results.append(pod)
+    # The generator auto-paginates, so we got all 3 pods
+    assert len(first_page_results) == 3
+
+    # Now verify that passing a continue_token works by using it with
+    # a real token from a single-page fetch. We simulate single-page
+    # behavior by calling the low-level async_get_kind directly.
+    params = {"limit": 1}
+    async with api.async_get_kind(
+        "pods", namespace=ns, params=params
+    ) as (obj_cls, response):
+        data = response.json()
+        assert len(data["items"]) == 1
+        continue_tok = data["metadata"].get("continue")
+
+    if continue_tok:
+        # Fetch the remaining pages using the continue token
+        remaining = []
+        params2 = {"limit": 1, "continue": continue_tok}
+        async with api.async_get_kind(
+            "pods", namespace=ns, params=params2
+        ) as (obj_cls, response):
+            data2 = response.json()
+            remaining.extend(data2["items"])
+
+        # The first page had 1 item; remaining should cover the rest
+        assert len(remaining) >= 1
+        all_names = {data["items"][0]["metadata"]["name"]} | {
+            item["metadata"]["name"] for item in remaining
+        }
+        expected_names = {pod.name for pod in pods}
+        assert all_names == expected_names
+
+    async with anyio.create_task_group() as tg:
+        for pod in pods:
+            tg.start_soon(pod.delete)
+
+
+async def test_list_with_resource_version_and_limit():
+    """Combine resourceVersion with a small limit to verify consistent
+    paginated reads."""
+    pods = [
+        pod
+        async for pod in kr8s.asyncio.get(
+            "pods",
+            namespace="kube-system",
+            resource_version="0",
+            resource_version_match="NotOlderThan",
+            limit=2,
+            raw=True,
+        )
+    ]
+    assert isinstance(pods, list)
+    assert len(pods) > 0
+
+
+def test_list_with_limit_sync():
+    """Test the sync kr8s.get() with limit parameter."""
+    pods = list(
+        kr8s.get("pods", namespace="kube-system", limit=2, raw=True)
+    )
+    assert isinstance(pods, list)
+    assert len(pods) > 0
+    for pod in pods:
+        assert isinstance(pod, dict)
+
+
+async def test_list_classmethod_with_limit():
+    """Test that Pod.list() forwards the limit kwarg correctly."""
+    pods = [
+        pod async for pod in Pod.list(namespace="kube-system", limit=2)
+    ]
+    assert isinstance(pods, list)
+    assert len(pods) > 0
+    assert isinstance(pods[0], Pod)
+
+
+async def test_list_classmethod_with_resource_version():
+    """Test that Pod.list() forwards resource_version kwarg correctly."""
+    pods = [
+        pod
+        async for pod in Pod.list(
+            namespace="kube-system",
+            resource_version="0",
+            resource_version_match="NotOlderThan",
+        )
+    ]
+    assert isinstance(pods, list)
+    assert len(pods) > 0

@@ -84,6 +84,10 @@ class Api(_AsyncApi):
         as_object: type[APIObject] | None = None,
         allow_unknown_type: bool = True,
         raw: bool = False,
+        limit: int | None = None,
+        resource_version: str | None = None,
+        resource_version_match: str | None = None,
+        continue_token: str | None = None,
         **kwargs,
     ) -> Generator[objects.APIObject | dict]:
         yield from cast(
@@ -97,6 +101,10 @@ class Api(_AsyncApi):
                 as_object=as_object,
                 allow_unknown_type=allow_unknown_type,
                 raw=raw,
+                limit=limit,
+                resource_version=resource_version,
+                resource_version_match=resource_version_match,
+                continue_token=continue_token,
                 **kwargs,
             ),
         )
@@ -141,6 +149,10 @@ def get(
     as_object: type | None = None,
     allow_unknown_type: bool = True,
     raw: bool = False,
+    limit: int | None = None,
+    resource_version: str | None = None,
+    resource_version_match: str | None = None,
+    continue_token: str | None = None,
     api=None,
     **kwargs,
 ):
@@ -155,6 +167,15 @@ def get(
         as_object: The object to populate with the resource data
         allow_unknown_type: Whether to allow unknown types
         raw: If True, return raw dictionaries instead of APIObject instances, default False
+        limit: Maximum number of results per page. Defaults to 100 for list queries.
+            Set to ``None`` to let the server decide.
+        resource_version: The resource version to use for consistent reads.
+            Maps to the ``resourceVersion`` query parameter.
+        resource_version_match: How to interpret the resourceVersion.
+            Maps to the ``resourceVersionMatch`` query parameter
+            (e.g. ``"Exact"`` or ``"NotOlderThan"``).
+        continue_token: A continue token from a previous paginated result
+            to resume listing from. Maps to the ``continue`` query parameter.
         api: The api to use to get the resource
         **kwargs: Additional arguments to pass to the API
 
@@ -178,6 +199,10 @@ def get(
         >>> # Get raw dictionaries for better performance
         >>> pods = list(kr8s.get("pods", raw=True))
         >>> print(pods[0]["metadata"]["name"])
+        >>>
+        >>> # Consistent list-then-watch: first get the resourceVersion
+        >>> pods = list(kr8s.get("pods", raw=True,
+        ...     resource_version="0", resource_version_match="NotOlderThan"))
     """
     return _as_sync_generator(_get)(
         kind,
@@ -188,6 +213,10 @@ def get(
         as_object=as_object,
         allow_unknown_type=allow_unknown_type,
         raw=raw,
+        limit=limit,
+        resource_version=resource_version,
+        resource_version_match=resource_version_match,
+        continue_token=continue_token,
         api=api,
         _asyncio=False,
         **kwargs,

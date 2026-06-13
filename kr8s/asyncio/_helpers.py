@@ -17,6 +17,10 @@ async def get(
     as_object: Optional[type[APIObject]] = None,
     allow_unknown_type: bool = True,
     raw: bool = False,
+    limit: Optional[int] = None,
+    resource_version: Optional[str] = None,
+    resource_version_match: Optional[str] = None,
+    continue_token: Optional[str] = None,
     api=None,
     _asyncio=True,
     **kwargs,
@@ -35,6 +39,15 @@ async def get(
         as_object: The object to populate with the resource data.
         allow_unknown_type: Automatically create a class for the resource if none exists.
         raw: If True, return raw dictionaries instead of APIObject instances, default False.
+        limit: Maximum number of results per page. Defaults to 100 for list queries.
+            Set to ``None`` to let the server decide.
+        resource_version: The resource version to use for consistent reads.
+            Maps to the ``resourceVersion`` query parameter.
+        resource_version_match: How to interpret the resourceVersion.
+            Maps to the ``resourceVersionMatch`` query parameter
+            (e.g. ``"Exact"`` or ``"NotOlderThan"``).
+        continue_token: A continue token from a previous paginated result
+            to resume listing from. Maps to the ``continue`` query parameter.
         api: The api to use to get the resource.
         **kwargs: Additional keyword arguments to pass to the `httpx` API call.
 
@@ -58,6 +71,11 @@ async def get(
         >>> # Get raw dictionaries for better performance
         >>> pods = [pod async for pod in kr8s.asyncio.get("pods", raw=True)]
         >>> print(pods[0]["metadata"]["name"])
+        >>>
+        >>> # Consistent list with resourceVersion
+        >>> pods = [pod async for pod in kr8s.asyncio.get(
+        ...     "pods", resource_version="12345", resource_version_match="Exact"
+        ... )]
     """
     if api is None:
         api = await _api(_asyncio=_asyncio)
@@ -70,6 +88,10 @@ async def get(
         as_object=as_object,
         allow_unknown_type=allow_unknown_type,
         raw=raw,
+        limit=limit,
+        resource_version=resource_version,
+        resource_version_match=resource_version_match,
+        continue_token=continue_token,
         **kwargs,
     ):
         yield resource
