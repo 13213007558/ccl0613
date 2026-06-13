@@ -29,6 +29,8 @@ __copyright__ = "Copyright (C) 2016-2022 Sergree"
 __version__ = "2.0.6"
 
 from .log.handlers import set_handlers as log
+from .log.codes import Code
+from .log.event import LogEvent, Level, progress_codes, warning_codes, is_progress, is_warning
 from .results import Result, pcm16, pcm24
 from .defaults import Config
 from .core import process
