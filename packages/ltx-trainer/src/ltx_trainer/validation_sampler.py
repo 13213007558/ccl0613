@@ -31,6 +31,7 @@ from ltx_core.model.video_vae import SpatialTilingConfig, TemporalTilingConfig, 
 from ltx_core.tools import AudioLatentTools, VideoLatentTools
 from ltx_core.types import AudioLatentShape, LatentState, SpatioTemporalScaleFactors, VideoLatentShape, VideoPixelShape
 from ltx_trainer.progress import SamplingContext
+from ltx_trainer.reference_downscale import validate_downscale_factor
 
 if TYPE_CHECKING:
     from ltx_core.model.audio_vae import AudioDecoder, Vocoder
@@ -399,16 +400,18 @@ class ValidationSampler:
         ref_video = config.reference_video  # [F, C, H, W] in [0, 1]
         scale_factor = config.reference_downscale_factor
 
+        # Validate that the downscale factor is compatible with the generation dimensions.
+        # This catches mismatches early with an actionable error message.
+        validate_downscale_factor(
+            config.height,
+            config.width,
+            scale_factor,
+            context=f"generation config ({config.width}x{config.height})",
+        )
+
         # Target dimensions for reference (scaled down if scale_factor > 1)
         target_height = config.height // scale_factor
         target_width = config.width // scale_factor
-
-        # Validate scaled dimensions
-        if target_height % 32 != 0 or target_width % 32 != 0:
-            raise ValueError(
-                f"Scaled reference dimensions ({target_height}x{target_width}) must be divisible by 32. "
-                f"Original: {config.height}x{config.width}, scale_factor: {scale_factor}"
-            )
 
         current_height, current_width = ref_video.shape[2:]
 

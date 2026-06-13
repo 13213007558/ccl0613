@@ -47,6 +47,7 @@ from ltx_core.model.audio_vae import AudioProcessor
 from ltx_core.types import Audio
 from ltx_trainer import logger
 from ltx_trainer.model_loader import load_audio_vae_encoder, load_video_vae_encoder
+from ltx_trainer.reference_downscale import validate_downscale_factor
 from ltx_trainer.utils import open_image_as_srgb
 from ltx_trainer.video_utils import get_video_frame_count, read_video
 
@@ -921,36 +922,14 @@ def compute_scaled_resolution_buckets(
 
     scaled_buckets = []
     for frames, height, width in resolution_buckets:
-        # Validate that scale factor evenly divides the dimensions
-        if height % scale_factor != 0:
-            raise ValueError(
-                f"Height {height} is not evenly divisible by scale factor {scale_factor}. "
-                f"Choose a scale factor that divides {height} evenly."
-            )
-        if width % scale_factor != 0:
-            raise ValueError(
-                f"Width {width} is not evenly divisible by scale factor {scale_factor}. "
-                f"Choose a scale factor that divides {width} evenly."
-            )
+        validate_downscale_factor(
+            height,
+            width,
+            scale_factor,
+            context=f"resolution bucket ({width}x{height}x{frames})",
+        )
 
-        scaled_height = height // scale_factor
-        scaled_width = width // scale_factor
-
-        # Validate scaled dimensions are divisible by VAE spatial factor
-        if scaled_height % VAE_SPATIAL_FACTOR != 0:
-            raise ValueError(
-                f"Scaled height {scaled_height} (from {height} / {scale_factor}) "
-                f"is not divisible by {VAE_SPATIAL_FACTOR}. "
-                f"Choose a different scale factor or adjust your resolution buckets."
-            )
-        if scaled_width % VAE_SPATIAL_FACTOR != 0:
-            raise ValueError(
-                f"Scaled width {scaled_width} (from {width} / {scale_factor}) "
-                f"is not divisible by {VAE_SPATIAL_FACTOR}. "
-                f"Choose a different scale factor or adjust your resolution buckets."
-            )
-
-        scaled_buckets.append((frames, scaled_height, scaled_width))
+        scaled_buckets.append((frames, height // scale_factor, width // scale_factor))
 
     return scaled_buckets
 
