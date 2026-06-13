@@ -45,6 +45,29 @@ def is_http_url(url: URL) -> bool:
     return url.scheme in {"https", "http"}
 
 
+def validate_base_url(base_url: str) -> None:
+    """Validate *base_url* while it is still a string.
+
+    Raises ``ValueError`` with a descriptive message when the value is not a
+    valid HTTP(S) URL.  This is called **before** converting to ``yarl.URL``
+    so that users get a clear error at client-construction time instead of a
+    cryptic failure later.
+    """
+    if not isinstance(base_url, str) or not base_url:
+        raise ValueError(
+            "base_url must be a non-empty string containing a valid HTTP or HTTPS URL"
+        )
+    parsed = urlparse(base_url)
+    if parsed.scheme not in {"http", "https"}:
+        raise ValueError(
+            f"base_url must start with 'http://' or 'https://', got {base_url!r}"
+        )
+    if not parsed.hostname:
+        raise ValueError(
+            f"base_url must include a hostname, got {base_url!r}"
+        )
+
+
 TBaseModel = TypeVar("TBaseModel", bound=BaseModel)
 
 

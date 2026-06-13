@@ -15,6 +15,7 @@ from ..constants import (
     DEFAULT_POSTGREST_CLIENT_TIMEOUT,
 )
 from ..types import CountMethod
+from ..utils import validate_base_url
 from ..version import __version__
 from .request_builder import (
     RequestConfig,
@@ -37,6 +38,7 @@ class SyncPostgrestClient(BasePostgrestClient):
         proxy: Optional[str] = None,
         http_client: Optional[Client] = None,
     ) -> None:
+        validate_base_url(base_url)
         headers = {
             "X-Client-Info": (
                 f"supabase-py/postgrest-py v{__version__}"

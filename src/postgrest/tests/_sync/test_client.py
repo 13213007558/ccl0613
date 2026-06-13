@@ -88,6 +88,40 @@ class TestHttpxClientConstructor:
             assert isinstance(client.session, Client)
 
 
+class TestBaseURLValidation:
+    """Ensure that illegal *base_url* values fail fast at construction time."""
+
+    @pytest.mark.parametrize(
+        "valid_url",
+        [
+            "http://example.com",
+            "https://example.com",
+            "http://localhost:8080",
+            "https://example.com/api/v1",
+            "http://127.0.0.1:3000",
+        ],
+    )
+    def test_valid_urls(self, valid_url: str) -> None:
+        with SyncPostgrestClient(valid_url) as client:
+            assert str(client.base_url).rstrip("/") == valid_url.rstrip("/")
+
+    @pytest.mark.parametrize(
+        "invalid_url",
+        [
+            "ftp://example.com",
+            "not-a-url",
+            "",
+            None,
+            "file:///etc/passwd",
+            "http://",  # scheme but no hostname
+            "just/a/path",
+        ],
+    )
+    def test_invalid_urls(self, invalid_url) -> None:
+        with pytest.raises(ValueError):
+            SyncPostgrestClient(invalid_url)
+
+
 class TestAuth:
     def test_auth_token(self, postgrest_client: SyncPostgrestClient):
         postgrest_client.auth("s3cr3t")
