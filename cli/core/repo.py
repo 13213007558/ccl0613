@@ -374,6 +374,89 @@ def _fallback_template_root(path: Path) -> Path | None:
     return None
 
 
+def _validate_static_library_path(
+    raw_path: str,
+    config_dir: Path,
+) -> tuple[Path | None, str | None]:
+    """Validate that *raw_path* resolves to a usable template-library root.
+
+    Resolution rules match the runtime behaviour:
+
+    * ``~`` is expanded.
+    * Relative paths are anchored to the configuration directory.
+    * The old-style ``<repo>/library/`` suffix is redirected to the parent
+      directory when the parent looks like a template root
+      (see :func:`_fallback_template_root`).
+
+    A directory is considered a valid template root when at least one
+    immediate subdirectory contains a ``template.json`` manifest.
+
+    Returns:
+        ``(resolved_path, None)`` on success, ``(None, error_message)`` on failure.
+    """
+    library_path = Path(raw_path).expanduser()
+    if not library_path.is_absolute():
+        library_path = (config_dir / library_path).resolve()
+
+    if library_path.is_dir():
+        # Apply the same backward-compat fallback used at runtime.
+        fallback = _fallback_template_root(library_path)
+
+        if fallback is None:
+            # The directory exists but is neither a template root nor
+            # recoverable via the old-style library/ convention.
+            try:
+                if not any(library_path.iterdir()):
+                    return None, (
+                        f"'{raw_path}' is an empty directory and cannot be used as a template library."
+                    )
+            except OSError:
+                pass
+            return None, (
+                f"'{raw_path}' does not look like a template library root: "
+                f"no subdirectories found."
+            )
+
+        resolved = fallback
+    else:
+        # Path does not exist on disk.  The only recovery path is the
+        # old-style ``library/`` suffix whose parent *does* exist.
+        if library_path.name == "library" and _looks_like_template_root(library_path.parent):
+            resolved = library_path.parent
+        else:
+            return None, f"Path '{raw_path}' does not exist."
+
+    # Final check: the resolved directory must contain at least one
+    # module subdirectory that holds a template.json manifest.
+    #
+    # Expected layout:
+    #   <root>/<module>/<template>/template.json
+    has_templates = False
+    try:
+        for module_dir in resolved.iterdir():
+            if not module_dir.is_dir():
+                continue
+            try:
+                for tpl_dir in module_dir.iterdir():
+                    if tpl_dir.is_dir() and (tpl_dir / "template.json").exists():
+                        has_templates = True
+                        break
+            except OSError:
+                continue
+            if has_templates:
+                break
+    except OSError:
+        pass
+
+    if not has_templates:
+        return None, (
+            f"'{raw_path}' is not a valid template library root: "
+            f"no <module>/<template>/template.json structure was found."
+        )
+
+    return resolved, None
+
+
 def _get_library_info(lib: dict, config: ConfigManager, libraries_path: Path) -> tuple[str, str, str, str, str, str]:
     """Extract library information based on type."""
     name = lib.get("name", "")
@@ -494,6 +577,12 @@ def add(
             if not path:
                 display.error("--path is required for static libraries")
                 return
+            resolved_path, error = _validate_static_library_path(
+                path, config.config_path.parent
+            )
+            if error:
+                display.error(error)
+                return
             lib_config = LibraryConfig(
                 name=name,
                 library_type="static",
@@ -511,7 +600,17 @@ def add(
             display.text(f"\nSyncing library '{name}'...")
             update(library_name=name, verbose=True)
         elif library_type == "static":
-            display.info(f"Static library points to: {path}")
+            expanded_input_path = Path(path).expanduser()
+            if not expanded_input_path.is_absolute():
+                expanded_input_path = (
+                    config.config_path.parent / expanded_input_path
+                ).resolve()
+            if resolved_path != expanded_input_path:
+                display.info(
+                    f"Static library points to: {path} (resolved to {resolved_path})"
+                )
+            else:
+                display.info(f"Static library points to: {path}")
     except ConfigError as e:
         display.error(str(e))
 
