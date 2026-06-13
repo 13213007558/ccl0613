@@ -18,7 +18,6 @@ console = Console()
 # TODO -k, --kustomize=''
 # TODO -o, --output=''
 # TODO --raw='false'
-# TODO -R, --recursive='false'
 # TODO --save-config='false'
 # TODO -l, --selector=''
 # TODO --show-managed-fields='false'
@@ -34,10 +33,16 @@ async def create(
         "-f",
         help="Filename, directory, or URL to files identifying the resources to create",
     ),
+    recursive: bool = typer.Option(
+        False,
+        "--recursive",
+        "-R",
+        help="Process the directory used in -f, --filename recursively.",
+    ),
 ):
     api = await kr8s.asyncio.api()
     try:
-        objs = await objects_from_files(filename, api)
+        objs = await objects_from_files(filename, api, recursive=recursive)
     except Exception as e:
         console.print(f"[red]Error loading objects from {filename}[/red]: {e}")
         raise typer.Exit(1)

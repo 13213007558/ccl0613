@@ -1,0 +1,17 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: multidoc-one
+data:
+  key: value-one
+---
+# This document is intentionally empty and should be skipped.
+---
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: multidoc-two
+data:
+  key: value-two

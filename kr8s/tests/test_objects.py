@@ -997,6 +997,104 @@ async def test_custom_object_from_file():
     assert len(objects) == 1
 
 
+async def test_objects_from_file_with_empty_documents():
+    objects = await objects_from_files(
+        CURRENT_DIR / "resources" / "multidoc_with_empty.yaml"
+    )
+    # The empty/comment-only documents in the file must be skipped.
+    assert len(objects) == 2
+    assert all(isinstance(o, ConfigMap) for o in objects)
+    assert {o.name for o in objects} == {"multidoc-one", "multidoc-two"}
+
+
+async def test_objects_from_file_load_failure():
+    with pytest.raises(FileNotFoundError):
+        await objects_from_files(CURRENT_DIR / "resources" / "does-not-exist.yaml")
+
+
+@pytest.mark.parametrize("scheme", ["http", "https"])
+async def test_objects_from_url(monkeypatch, scheme):
+    manifest = (
+        CURRENT_DIR / "resources" / "simple" / "nginx_pod_service.yaml"
+    ).read_text()
+    requested = []
+
+    async def fake_fetch(url):
+        requested.append(url)
+        return manifest
+
+    monkeypatch.setattr("kr8s._objects._fetch_url", fake_fetch)
+
+    api = await kr8s.asyncio.api()
+    url = f"{scheme}://example.com/nginx_pod_service.yaml"
+    objects = await objects_from_files(url, api=api)
+    assert requested == [url]
+    assert len(objects) == 2
+    assert isinstance(objects[0], Pod)
+    assert isinstance(objects[1], Service)
+
+
+async def test_objects_from_url_with_empty_documents(monkeypatch):
+    manifest = """
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: url-one
+data:
+  key: value
+---
+# intentionally empty
+---
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: url-two
+data:
+  key: value
+"""
+
+    async def fake_fetch(url):
+        return manifest
+
+    monkeypatch.setattr("kr8s._objects._fetch_url", fake_fetch)
+
+    objects = await objects_from_files("https://example.com/cm.yaml")
+    assert len(objects) == 2
+    assert all(isinstance(o, ConfigMap) for o in objects)
+    assert {o.name for o in objects} == {"url-one", "url-two"}
+
+
+def test_objects_from_url_sync(monkeypatch):
+    manifest = (
+        CURRENT_DIR / "resources" / "simple" / "nginx_pod_service.yaml"
+    ).read_text()
+
+    async def fake_fetch(url):
+        return manifest
+
+    monkeypatch.setattr("kr8s._objects._fetch_url", fake_fetch)
+
+    objects = sync_objects_from_files(
+        "https://example.com/nginx_pod_service.yaml"
+    )
+    assert len(objects) == 2
+    assert isinstance(objects[0], SyncPod)
+    assert isinstance(objects[1], SyncService)
+    assert not objects[0]._asyncio
+
+
+async def test_objects_from_url_load_failure(monkeypatch):
+    async def fake_fetch(url):
+        raise httpx.ConnectError("simulated connection failure")
+
+    monkeypatch.setattr("kr8s._objects._fetch_url", fake_fetch)
+
+    with pytest.raises(httpx.ConnectError):
+        await objects_from_files("https://example.com/nginx_pod_service.yaml")
+
+
 async def test_pod_to_dict(example_pod_spec):
     pod = Pod(example_pod_spec)
     assert dict(pod) == example_pod_spec

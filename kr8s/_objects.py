@@ -2343,18 +2343,55 @@ async def object_from_name_type(
     return await cls.get(name, namespace=namespace, api=api)
 
 
-async def objects_from_files(
-    path: str | pathlib.Path,
-    api: Api | None = None,
-    recursive: bool = False,
-    _asyncio: bool = True,
-) -> list[APIObject]:
-    """Create APIObjects from Kubernetes resource files.
+def _is_url(path: str | pathlib.Path) -> bool:
+    """Check whether a path is an HTTP(S) URL.
+
+    URLs must be passed as strings; ``pathlib.Path`` collapses the ``//`` in a
+    scheme and so is never treated as a URL.
 
     Args:
-        path: A path to a Kubernetes resource file or directory of resource files.
-        api: An optional API instance to use.
-        recursive: Whether to recursively search for resource files in subdirectories.
+        path: A path to a Kubernetes resource file, directory or URL.
+
+    Returns:
+        True if the path is an ``http://`` or ``https://`` URL.
+    """
+    return isinstance(path, str) and path.lower().startswith(
+        ("http://", "https://")
+    )
+
+
+async def _fetch_url(url: str) -> str:
+    """Fetch the contents of a URL.
+
+    Args:
+        url: An ``http://`` or ``https://`` URL to fetch.
+
+    Returns:
+        The body of the response as text.
+
+    Raises:
+        httpx.HTTPError: If the request fails or returns an error status code.
+    """
+    async with httpx.AsyncClient() as client:
+        response = await client.get(url, follow_redirects=True)
+        response.raise_for_status()
+        return response.text
+
+
+async def _objects_from_yaml(
+    source: str | BinaryIO,
+    api: Api,
+    _asyncio: bool = True,
+) -> list[APIObject]:
+    """Create APIObjects from a stream or string of (multi-document) YAML.
+
+    Empty documents (for example a ``---`` separator with no content) are
+    skipped.
+
+    Args:
+        source: YAML text or an open file object containing one or more
+            Kubernetes resource documents.
+        api: An API instance to use.
         _asyncio: Whether to use asyncio or not.
 
     Returns:
@@ -2363,25 +2400,63 @@ async def objects_from_files(
     Raises:
         ValueError: If the resource kind or API version is not supported.
     """
+    objects = []
+    for doc in yaml.safe_load_all(source):
+        if doc is not None:
+            obj = object_from_spec(
+                doc, api=api, allow_unknown_type=True, _asyncio=_asyncio
+            )
+            if _asyncio:
+                await obj
+            objects.append(obj)
+    return objects
+
+
+async def objects_from_files(
+    path: str | pathlib.Path,
+    api: Api | None = None,
+    recursive: bool = False,
+    _asyncio: bool = True,
+) -> list[APIObject]:
+    """Create APIObjects from Kubernetes resource files.
+
+    The ``path`` may be a single resource file, a directory of resource files
+    or an ``http(s)`` URL pointing at a resource file. Directories are searched
+    for ``*.yaml`` files and the matches are loaded in sorted order; pass
+    ``recursive=True`` to also search subdirectories. URLs must be passed as
+    strings.
+
+    Args:
+        path: A path to a Kubernetes resource file, a directory of resource
+            files or an ``http(s)`` URL to a resource file.
+        api: An optional API instance to use.
+        recursive: Whether to recursively search for resource files in
+            subdirectories. Only applies when ``path`` is a directory.
+        _asyncio: Whether to use asyncio or not.
+
+    Returns:
+        A list of APIObject subclass instances.
+
+    Raises:
+        ValueError: If the resource kind or API version is not supported.
+        httpx.HTTPError: If ``path`` is a URL and the request fails.
+        OSError: If ``path`` is a file or directory that cannot be read.
+    """
+    if not api:
+        api = await kr8s.asyncio.api(_asyncio=_asyncio)
+    if _is_url(path):
+        content = await _fetch_url(str(path))
+        return await _objects_from_yaml(content, api, _asyncio=_asyncio)
     path = pathlib.Path(path)
     if path.is_dir():
         pattern = "**/*.yaml" if recursive else "*.yaml"
-        files = [f for f in path.glob(pattern) if f.is_file()]
+        files = sorted(f for f in path.glob(pattern) if f.is_file())
     else:
         files = [path]
-    if not api:
-        api = await kr8s.asyncio.api(_asyncio=_asyncio)
     objects = []
     for file in files:
         with open(file) as f:
-            for doc in yaml.safe_load_all(f):
-                if doc is not None:
-                    obj = object_from_spec(
-                        doc, api=api, allow_unknown_type=True, _asyncio=_asyncio
-                    )
-                    if _asyncio:
-                        await obj
-                    objects.append(obj)
+            objects.extend(await _objects_from_yaml(f, api, _asyncio=_asyncio))
     return objects
 
 
