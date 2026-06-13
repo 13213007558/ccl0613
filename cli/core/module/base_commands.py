@@ -69,6 +69,7 @@ class ValidationConfig:
     matrix_max_combinations: int = 100
     kind_validator: object | None = None
     quiet_success: bool = False
+    report_path: str | None = None
 
 
 def list_templates(module_instance, raw: bool = False) -> list:

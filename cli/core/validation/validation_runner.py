@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..exceptions import TemplateRenderError, TemplateSyntaxError, TemplateValidationError
@@ -151,3 +153,112 @@ class ValidationRunner:
                     message=failure.message,
                 )
             )
+
+
+# ---------------------------------------------------------------------------
+# JSON report helpers
+# ---------------------------------------------------------------------------
+
+
+def build_matrix_report(
+    *,
+    template_id: str,
+    cases: list[ValidationCase],
+    summary: MatrixValidationSummary,
+    kind_requested: bool,
+) -> dict:
+    """Build a structured JSON-serializable report from matrix validation results.
+
+    The report captures which dependency case, which file, and which validation
+    stage failed — suitable for persisting as a CI artifact.
+    """
+    failures_by_case: dict[str, dict[str, list[ValidationFailure]]] = {}
+    for failure in summary.failures:
+        case_failures = failures_by_case.setdefault(failure.case_name, {})
+        case_failures.setdefault(failure.stage, []).append(failure)
+
+    case_results = []
+    for case in cases:
+        failed_stages = failures_by_case.get(case.name, {})
+        case_entry: dict = {
+            "name": case.name,
+            "stages": {
+                "tpl": "fail" if "tpl" in failed_stages else "pass",
+                "sem": "fail" if "sem" in failed_stages else "pass",
+                "kind": _report_kind_status(
+                    failed_stages,
+                    requested=kind_requested,
+                    available=summary.kind_available,
+                    skipped=case.name in summary.kind_skipped_cases,
+                ),
+            },
+        }
+        case_failures = (
+            failed_stages.get("tpl", [])
+            + failed_stages.get("sem", [])
+            + failed_stages.get("kind", [])
+        )
+        if case_failures:
+            case_entry["failures"] = [
+                {
+                    "stage": f.stage,
+                    "file": f.file_path or None,
+                    "validator": f.validator or None,
+                    "message": f.message,
+                }
+                for f in case_failures
+            ]
+        case_results.append(case_entry)
+
+    return {
+        "version": 1,
+        "template": template_id,
+        "total_cases": summary.total_cases,
+        "passed": sum(1 for c in case_results if "failures" not in c),
+        "failed": sum(1 for c in case_results if "failures" in c),
+        "cases": case_results,
+    }
+
+
+def _report_kind_status(
+    failed_stages: dict[str, list[ValidationFailure]],
+    *,
+    requested: bool,
+    available: bool,
+    skipped: bool,
+) -> str:
+    if not requested:
+        return "skip"
+    if not available:
+        return "missing"
+    if any(
+        "not available" in f.message or "unavailable" in f.message
+        for f in failed_stages.get("kind", [])
+    ):
+        return "missing"
+    if "kind" in failed_stages:
+        return "fail"
+    if skipped:
+        return "skip"
+    return "pass"
+
+
+def write_matrix_report(
+    report_path: str | Path,
+    *,
+    template_id: str,
+    cases: list[ValidationCase],
+    summary: MatrixValidationSummary,
+    kind_requested: bool,
+) -> None:
+    """Build the matrix report and write it as JSON to *report_path*."""
+    report = build_matrix_report(
+        template_id=template_id,
+        cases=cases,
+        summary=summary,
+        kind_requested=kind_requested,
+    )
+    Path(report_path).write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
