@@ -540,12 +540,16 @@ class OplogThread(threading.Thread):
             if not db_list:
                 # Only use listDatabases when the configured databases are not
                 # explicit.
-                db_list = retry_until_ok(self.primary_client.database_names)
+                db_list = retry_until_ok(
+                    lambda: util.list_database_names(self.primary_client)
+                )
             for database in db_list:
                 if database == "config" or database == "local":
                     continue
                 coll_list = retry_until_ok(
-                    self.primary_client[database].collection_names
+                    lambda: util.list_collection_names(
+                        self.primary_client[database]
+                    )
                 )
                 for coll in coll_list:
                     # ignore system collections
@@ -607,7 +611,9 @@ class OplogThread(threading.Thread):
             for namespace in dump_set:
                 from_coll = self.get_collection(namespace)
                 mapped_ns = self.namespace_config.map_namespace(namespace)
-                total_docs = retry_until_ok(from_coll.count)
+                total_docs = retry_until_ok(
+                    lambda: util.estimated_document_count(from_coll)
+                )
                 num = None
                 for num, doc in enumerate(docs_to_dump(from_coll)):
                     try:
@@ -641,7 +647,9 @@ class OplogThread(threading.Thread):
             try:
                 for namespace in dump_set:
                     from_coll = self.get_collection(namespace)
-                    total_docs = retry_until_ok(from_coll.count)
+                    total_docs = retry_until_ok(
+                    lambda: util.estimated_document_count(from_coll)
+                )
                     mapped_ns = self.namespace_config.map_namespace(namespace)
                     LOG.info(
                         "Bulk upserting approximately %d docs from " "collection '%s'",

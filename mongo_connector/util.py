@@ -110,3 +110,72 @@ def log_fatal_exceptions(func):
             raise
 
     return wrapped
+
+
+# ---------------------------------------------------------------------------
+# PyMongo compatibility helpers
+#
+# PyMongo 3.7+ deprecated several commonly-used methods and PyMongo 4.x
+# removed some of them entirely.  The helpers below try the modern API
+# first and fall back to the legacy equivalent so the codebase keeps
+# working with both old (>=2.9) and new PyMongo versions.
+# ---------------------------------------------------------------------------
+
+
+def list_database_names(client):
+    """Return a list of database names from a MongoClient.
+
+    Uses ``list_database_names()`` (PyMongo 3.6+) when available and
+    falls back to the deprecated ``database_names()`` for older drivers.
+    """
+    fn = getattr(client, "list_database_names", None)
+    if fn is not None:
+        return fn()
+    return client.database_names()
+
+
+def list_collection_names(database, include_system_collections=False):
+    """Return a list of collection names from a Database.
+
+    Uses ``list_collection_names()`` (PyMongo 3.7+) when available and
+    falls back to the deprecated ``collection_names()`` for older
+    drivers.
+
+    When using the new API (which does not support
+    *include_system_collections*), ``system.``-prefixed names are
+    filtered out manually to preserve legacy behaviour.
+    """
+    fn = getattr(database, "list_collection_names", None)
+    if fn is not None:
+        names = fn()
+        if not include_system_collections:
+            names = [n for n in names if not n.startswith("system.")]
+        return names
+    return database.collection_names(
+        include_system_collections=include_system_collections
+    )
+
+
+def estimated_document_count(collection):
+    """Return an approximate document count for a collection.
+
+    Uses ``estimated_document_count()`` (PyMongo 3.7+) when available
+    and falls back to the deprecated ``count()`` for older drivers.
+    """
+    fn = getattr(collection, "estimated_document_count", None)
+    if fn is not None:
+        return fn()
+    return collection.count()
+
+
+def count_documents(collection, query):
+    """Return the number of documents matching *query*.
+
+    Uses ``count_documents()`` (PyMongo 3.7+) when available and falls
+    back to the deprecated ``Collection.find(query).count()`` for older
+    drivers.
+    """
+    fn = getattr(collection, "count_documents", None)
+    if fn is not None:
+        return fn(query)
+    return collection.find(query).count()

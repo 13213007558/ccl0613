@@ -23,6 +23,7 @@ from mongo_connector.locking_dict import LockingDict
 from mongo_connector.oplog_manager import OplogThread
 from mongo_connector.namespace_config import NamespaceConfig
 from mongo_connector.test_utils import assert_soon, close_client, ReplicaSetSingle
+from mongo_connector.util import estimated_document_count
 from tests import unittest
 
 
@@ -74,7 +75,7 @@ class TestFilterFields(unittest.TestCase):
         doc = {"a": 1, "b": 2, "c": 3, "d": 4, "e": 5, "f": 6, "_id": 1}
         db = conn["test"]["test"]
         db.insert_one(doc)
-        assert_soon(lambda: db.count() == 1)
+        assert_soon(lambda: estimated_document_count(db) == 1)
         self.opman.dump_collection()
 
         result = docman._search()[0]

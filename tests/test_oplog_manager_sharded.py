@@ -34,7 +34,12 @@ from mongo_connector.test_utils import (
     ShardedCluster,
     ShardedClusterSingle,
 )
-from mongo_connector.util import retry_until_ok, bson_ts_to_long
+from mongo_connector.util import (
+    retry_until_ok,
+    bson_ts_to_long,
+    estimated_document_count,
+    count_documents,
+)
 from tests import unittest, SkipTest
 
 
@@ -201,8 +206,12 @@ class TestOplogManagerShardedSingle(ShardedClusterTestCase):
 
         # oplogs should have records for inserts performed, plus
         # various other messages
-        oplog1_count = oplog1.count()
-        oplog2_count = oplog2.count()
+        oplog1_count = count_documents(
+            self.shard1_conn["local"]["oplog.rs"], {}
+        )
+        oplog2_count = count_documents(
+            self.shard2_conn["local"]["oplog.rs"], {}
+        )
         self.assertGreaterEqual(oplog1_count, 998)
         self.assertGreaterEqual(oplog2_count, 1002)
         pivot1 = oplog1.skip(400).limit(-1)[0]
@@ -210,8 +219,8 @@ class TestOplogManagerShardedSingle(ShardedClusterTestCase):
 
         cursor1 = self.opman1.get_oplog_cursor(pivot1["ts"])
         cursor2 = self.opman2.get_oplog_cursor(pivot2["ts"])
-        self.assertEqual(cursor1.count(), oplog1_count - 400)
-        self.assertEqual(cursor2.count(), oplog2_count - 400)
+        self.assertEqual(len(list(cursor1)), oplog1_count - 400)
+        self.assertEqual(len(list(cursor2)), oplog2_count - 400)
 
     def test_get_last_oplog_timestamp(self):
         """Test the get_last_oplog_timestamp method"""
@@ -379,8 +388,12 @@ class TestOplogManagerShardedSingle(ShardedClusterTestCase):
         for i in range(1000):
             collection.insert_one({"i": i + 500})
         # Assert current state of the mongoverse
-        self.assertEqual(self.shard1_conn["test"]["mcsharded"].find().count(), 500)
-        self.assertEqual(self.shard2_conn["test"]["mcsharded"].find().count(), 500)
+        self.assertEqual(
+            count_documents(self.shard1_conn["test"]["mcsharded"], {}), 500
+        )
+        self.assertEqual(
+            count_documents(self.shard2_conn["test"]["mcsharded"], {}), 500
+        )
         assert_soon(lambda: len(self.opman1.doc_managers[0]._search()) == 1000)
 
         # Test successful chunk move from shard 1 to shard 2
@@ -467,8 +480,12 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
         collection = self.mongos_conn["test"]["mcsharded"]
         collection.insert_many([{"i": i + 500} for i in range(1000)])
         # Assert current state of the mongoverse
-        self.assertEqual(self.shard1_conn["test"]["mcsharded"].find().count(), 500)
-        self.assertEqual(self.shard2_conn["test"]["mcsharded"].find().count(), 500)
+        self.assertEqual(
+            count_documents(self.shard1_conn["test"]["mcsharded"], {}), 500
+        )
+        self.assertEqual(
+            count_documents(self.shard2_conn["test"]["mcsharded"], {}), 500
+        )
         assert_soon(lambda: len(self.opman1.doc_managers[0]._search()) == 1000)
 
         # Stop replication using the 'rsSyncApplyStop' failpoint.
@@ -492,7 +509,10 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
         mover.start()
 
         # wait for documents to start moving to shard 1
-        assert_soon(lambda: self.shard1_conn.test.mcsharded.count() > 500)
+        assert_soon(
+            lambda: estimated_document_count(self.shard1_conn.test.mcsharded)
+            > 500
+        )
 
         # Get opid for moveChunk command
         operations = self.mongos_conn.test.current_op()
@@ -539,8 +559,12 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
         db_main2 = db_main.with_options(write_concern=WriteConcern(w=2))
         db_main2.insert_one({"i": 0})
         db_main2.insert_one({"i": 1000})
-        self.assertEqual(self.shard1_conn["test"]["mcsharded"].count(), 1)
-        self.assertEqual(self.shard2_conn["test"]["mcsharded"].count(), 1)
+        self.assertEqual(
+            estimated_document_count(self.shard1_conn["test"]["mcsharded"]), 1
+        )
+        self.assertEqual(
+            estimated_document_count(self.shard2_conn["test"]["mcsharded"]), 1
+        )
 
         # Case 1: only one primary goes down, shard1 in this case
         self.cluster.shards[0].primary.stop(destroy=False)
@@ -561,7 +585,7 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
         )
         db_secondary1 = self.shard1_secondary_conn["test"]["mcsharded"]
         db_secondary2 = self.shard2_secondary_conn["test"]["mcsharded"]
-        self.assertEqual(db_secondary1.count(), 2)
+        self.assertEqual(estimated_document_count(db_secondary1), 2)
 
         # Wait for replication on the doc manager
         # Note that both OplogThreads share the same doc manager
@@ -589,10 +613,12 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
 
         assert_soon(c)
         query = {"i": {"$lt": 1000}}
-        assert_soon(lambda: retry_until_ok(db_main.find(query).count) > 0)
+        assert_soon(
+            lambda: retry_until_ok(count_documents, db_main, query) > 0
+        )
 
         # Only first document should exist in MongoDB
-        self.assertEqual(db_main.find(query).count(), 1)
+        self.assertEqual(count_documents(db_main, query), 1)
         self.assertEqual(db_main.find_one(query)["i"], 0)
 
         def check_docman_rollback():
@@ -610,8 +636,12 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
         db_main.delete_one({"i": -1})
 
         def rollback_done():
-            secondary1_count = retry_until_ok(db_secondary1.count)
-            secondary2_count = retry_until_ok(db_secondary2.count)
+            secondary1_count = retry_until_ok(
+                estimated_document_count, db_secondary1
+            )
+            secondary2_count = retry_until_ok(
+                estimated_document_count, db_secondary2
+            )
             return (1, 1) == (secondary1_count, secondary2_count)
 
         assert_soon(
@@ -635,12 +665,12 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
             lambda: retry_until_ok(insert_one, {"i": 1}),
             "could not insert into shard1 with one node down",
         )
-        self.assertEqual(db_secondary1.count(), 2)
+        self.assertEqual(estimated_document_count(db_secondary1), 2)
         assert_soon(
             lambda: retry_until_ok(insert_one, {"i": 1001}),
             "could not insert into shard2 with one node down",
         )
-        self.assertEqual(db_secondary2.count(), 2)
+        self.assertEqual(estimated_document_count(db_secondary2), 2)
 
         # Wait for replication on the doc manager
 
@@ -684,14 +714,18 @@ class TestOplogManagerSharded(ShardedClusterTestCase):
         assert_soon(c)
 
         # Wait for the shards to come online
-        assert_soon(lambda: retry_until_ok(db_main.find(query).count) > 0)
+        assert_soon(
+            lambda: retry_until_ok(count_documents, db_main, query) > 0
+        )
         query2 = {"i": {"$gte": 1000}}
-        assert_soon(lambda: retry_until_ok(db_main.find(query2).count) > 0)
+        assert_soon(
+            lambda: retry_until_ok(count_documents, db_main, query2) > 0
+        )
 
         # Only first documents should exist in MongoDB
-        self.assertEqual(db_main.find(query).count(), 1)
+        self.assertEqual(count_documents(db_main, query), 1)
         self.assertEqual(db_main.find_one(query)["i"], 0)
-        self.assertEqual(db_main.find(query2).count(), 1)
+        self.assertEqual(count_documents(db_main, query2), 1)
         self.assertEqual(db_main.find_one(query2)["i"], 1000)
 
         # Same should hold for the doc manager

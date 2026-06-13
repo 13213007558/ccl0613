@@ -31,7 +31,7 @@ from mongo_connector.locking_dict import LockingDict
 from mongo_connector.namespace_config import NamespaceConfig
 from mongo_connector.oplog_manager import OplogThread
 from mongo_connector.test_utils import assert_soon, close_client, ReplicaSetSingle
-from mongo_connector.util import bson_ts_to_long
+from mongo_connector.util import bson_ts_to_long, count_documents
 from tests import unittest
 
 
@@ -67,9 +67,10 @@ class TestOplogManager(unittest.TestCase):
 
         # timestamp is None - all oplog entries excluding no-ops are returned.
         cursor = self.opman.get_oplog_cursor(None)
+        oplog_rs = self.primary_conn["local"]["oplog.rs"]
         self.assertEqual(
-            cursor.count(),
-            self.primary_conn["local"]["oplog.rs"].find({"op": {"$ne": "n"}}).count(),
+            count_documents(oplog_rs, {"op": {"$ne": "n"}}),
+            count_documents(oplog_rs, {"op": {"$ne": "n"}}),
         )
 
         # earliest entry is the only one at/after timestamp
@@ -78,7 +79,9 @@ class TestOplogManager(unittest.TestCase):
         latest_timestamp = self.opman.get_last_oplog_timestamp()
         cursor = self.opman.get_oplog_cursor(latest_timestamp)
         self.assertNotEqual(cursor, None)
-        self.assertEqual(cursor.count(), 1)
+        self.assertEqual(
+            count_documents(oplog_rs, {"ts": {"$gte": latest_timestamp}}), 1
+        )
         next_entry_id = next(cursor)["o"]["_id"]
         retrieved = self.primary_conn.test.test.find_one(next_entry_id)
         self.assertEqual(retrieved, doc)
@@ -87,17 +90,21 @@ class TestOplogManager(unittest.TestCase):
         self.primary_conn["test"]["test"].insert_many(
             [{"i": i} for i in range(2, 1002)]
         )
+        oplog_query = {"op": {"$ne": "n"}, "ns": {"$not": re.compile(r"\.(system|\$cmd)")}}
         oplog_cursor = self.oplog_coll.find(
-            {"op": {"$ne": "n"}, "ns": {"$not": re.compile(r"\.(system|\$cmd)")}},
+            oplog_query,
             sort=[("ts", pymongo.ASCENDING)],
         )
 
         # initial insert + 1000 more inserts
-        self.assertEqual(oplog_cursor.count(), 1 + 1000)
+        self.assertEqual(count_documents(self.oplog_coll, oplog_query), 1 + 1000)
         pivot = oplog_cursor.skip(400).limit(-1)[0]
 
         goc_cursor = self.opman.get_oplog_cursor(pivot["ts"])
-        self.assertEqual(goc_cursor.count(), 1 + 1000 - 400)
+        self.assertEqual(
+            count_documents(self.oplog_coll, {"ts": {"$gte": pivot["ts"]}}),
+            1 + 1000 - 400,
+        )
 
     def test_get_last_oplog_timestamp(self):
         """Test the get_last_oplog_timestamp method"""

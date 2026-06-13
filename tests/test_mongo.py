@@ -27,7 +27,7 @@ sys.path[0:0] = [""]  # noqa
 
 from mongo_connector.doc_managers.mongo_doc_manager import DocManager
 from mongo_connector.connector import Connector
-from mongo_connector.util import retry_until_ok
+from mongo_connector.util import list_collection_names, list_database_names, retry_until_ok
 from mongo_connector.test_utils import (
     ReplicaSet,
     ReplicaSetSingle,
@@ -76,7 +76,7 @@ class MongoTestCase(unittest.TestCase):
                     yield doc
 
     def _remove(self):
-        for db in self.mongo_conn.database_names():
+        for db in list_database_names(self.mongo_conn):
             if db not in ["local", "admin"]:
                 self.mongo_conn.drop_database(db)
 
@@ -107,10 +107,10 @@ class MongoReplicaSetTestCase(MongoTestCase):
         assert_soon(lambda: sum(1 for _ in self._search()) == 0)
 
     def drop_all_databases(self):
-        for name in self.mongo_conn.database_names():
+        for name in list_database_names(self.mongo_conn):
             if name not in ["local", "admin"]:
                 self.mongo_conn.drop_database(name)
-        for name in self.conn.database_names():
+        for name in list_database_names(self.conn):
             if name not in ["local", "admin"]:
                 self.conn.drop_database(name)
 
@@ -254,8 +254,8 @@ class TestMongoReplicaSetSingle(MongoReplicaSetTestCase):
         self.create_renamed_collection("rename.me2", "new2.target2")
         # test that drop database removes target databases
         self.conn.drop_database("rename")
-        assert_soon(lambda: "new" not in self.mongo_conn.database_names())
-        assert_soon(lambda: "new2" not in self.mongo_conn.database_names())
+        assert_soon(lambda: "new" not in list_database_names(self.mongo_conn))
+        assert_soon(lambda: "new2" not in list_database_names(self.mongo_conn))
 
     def test_drop_collection_renamed(self):
         """Test the drop collection command on a renamed collection."""
@@ -263,9 +263,9 @@ class TestMongoReplicaSetSingle(MongoReplicaSetTestCase):
         self.create_renamed_collection("rename.me2", "new2.target2")
         # test that drop collection removes target collection
         self.conn.rename.drop_collection("me")
-        assert_soon(lambda: "target" not in self.mongo_conn.new.collection_names())
+        assert_soon(lambda: "target" not in list_collection_names(self.mongo_conn.new))
         self.conn.rename.drop_collection("me2")
-        assert_soon(lambda: "target2" not in self.mongo_conn.new2.collection_names())
+        assert_soon(lambda: "target2" not in list_collection_names(self.mongo_conn.new2))
 
     def test_rename_collection_renamed(self):
         """Test the renameCollection command on a renamed collection to a
@@ -274,7 +274,7 @@ class TestMongoReplicaSetSingle(MongoReplicaSetTestCase):
         self.create_renamed_collection("rename.me", "new.target")
         self.conn.admin.command("renameCollection", "rename.me", to="rename.me2")
         # In the target, 'new.target' should be renamed to 'new2.target2'
-        assert_soon(lambda: "target" not in self.mongo_conn.new.collection_names())
+        assert_soon(lambda: "target" not in list_collection_names(self.mongo_conn.new))
         self.check_renamed_insert("new2.target2")
 
 

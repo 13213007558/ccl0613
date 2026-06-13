@@ -23,6 +23,7 @@ from mongo_connector.namespace_config import NamespaceConfig
 from mongo_connector.command_helper import CommandHelper
 from mongo_connector.doc_managers.mongo_doc_manager import DocManager
 from mongo_connector.test_utils import TESTARGS, MockGridFSFile
+from mongo_connector.util import list_collection_names, list_database_names
 from tests import unittest
 from tests.test_mongo import MongoTestCase
 
@@ -240,29 +241,29 @@ class TestMongoDocManager(MongoTestCase):
 
         try:
             self.choosy_docman.handle_command({"create": "test"}, *TESTARGS)
-            self.assertIn("othertest", self.mongo_conn["test"].collection_names())
+            self.assertIn("othertest", list_collection_names(self.mongo_conn["test"]))
             self.choosy_docman.handle_command(
                 {"renameCollection": "test.test", "to": "test.test2"}, "admin.$cmd", 1
             )
-            self.assertNotIn("othertest", self.mongo_conn["test"].collection_names())
-            self.assertIn("test2", self.mongo_conn["test"].collection_names())
+            self.assertNotIn("othertest", list_collection_names(self.mongo_conn["test"]))
+            self.assertIn("test2", list_collection_names(self.mongo_conn["test"]))
 
             self.choosy_docman.handle_command({"drop": "test2"}, "test.$cmd", 1)
-            self.assertNotIn("test2", self.mongo_conn["test"].collection_names())
+            self.assertNotIn("test2", list_collection_names(self.mongo_conn["test"]))
 
             # WiredTiger drops the database when the last collection is
             # dropped.
-            if "test" not in self.mongo_conn.database_names():
+            if "test" not in list_database_names(self.mongo_conn):
                 self.choosy_docman.handle_command({"create": "test"}, *TESTARGS)
-            self.assertIn("test", self.mongo_conn.database_names())
+            self.assertIn("test", list_database_names(self.mongo_conn))
             self.choosy_docman.handle_command({"dropDatabase": 1}, "test.$cmd", 1)
-            self.assertNotIn("test", self.mongo_conn.database_names())
+            self.assertNotIn("test", list_database_names(self.mongo_conn))
 
             # Briefly test mapped database name with dropDatabase command.
             self.mongo_conn.dropped.collection.insert_one({"a": 1})
-            self.assertIn("dropped", self.mongo_conn.database_names())
+            self.assertIn("dropped", list_database_names(self.mongo_conn))
             self.choosy_docman.handle_command({"dropDatabase": 1}, "test.$cmd", 1)
-            self.assertNotIn("dropped", self.mongo_conn.database_names())
+            self.assertNotIn("dropped", list_database_names(self.mongo_conn))
         finally:
             self.mongo_conn.drop_database("test")
 

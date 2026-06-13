@@ -26,9 +26,10 @@ import pymongo
 
 from bson import SON
 from gridfs import GridFS
+from pymongo import ReplaceOne
 
 from mongo_connector import errors, constants
-from mongo_connector.util import exception_wrapper
+from mongo_connector.util import exception_wrapper, list_collection_names
 from mongo_connector.doc_managers.doc_manager_base import DocManagerBase
 
 wrap_exceptions = exception_wrapper(
@@ -92,7 +93,9 @@ class DocManager(DocManagerBase):
         # Create the meta collection as capped if a single meta collection is
         # preferred
         if self.use_single_meta_collection:
-            if self.meta_collection_name not in self.meta_database.collection_names():
+            if self.meta_collection_name not in list_collection_names(
+                self.meta_database
+            ):
                 self.meta_database.create_collection(
                     self.meta_collection_name,
                     capped=True,
@@ -118,8 +121,8 @@ class DocManager(DocManagerBase):
         if self.use_single_meta_collection:
             yield self.meta_collection_name
         else:
-            for name in self.meta_database.collection_names(
-                include_system_collections=False
+            for name in list_collection_names(
+                self.meta_database, include_system_collections=False
             ):
                 yield name
 
@@ -211,33 +214,39 @@ class DocManager(DocManagerBase):
             meta_collection = self.meta_database[meta_collection_name]
             more_chunks = True
             while more_chunks:
-                bulk = collection.initialize_ordered_bulk_op()
-                bulk_meta = meta_collection.initialize_ordered_bulk_op()
+                ops = []
+                meta_ops = []
                 for i in range(self.chunk_size):
                     try:
                         doc = next(docs)
-                        selector = {"_id": doc["_id"]}
-                        bulk.find(selector).upsert().replace_one(doc)
-                        meta_selector = {self.id_field: doc["_id"]}
-                        bulk_meta.find(meta_selector).upsert().replace_one(
-                            {
-                                self.id_field: doc["_id"],
-                                "ns": namespace,
-                                "_ts": timestamp,
-                            }
+                        ops.append(
+                            ReplaceOne({"_id": doc["_id"]}, doc, upsert=True)
+                        )
+                        meta_ops.append(
+                            ReplaceOne(
+                                {self.id_field: doc["_id"]},
+                                {
+                                    self.id_field: doc["_id"],
+                                    "ns": namespace,
+                                    "_ts": timestamp,
+                                },
+                                upsert=True,
+                            )
                         )
                     except StopIteration:
                         more_chunks = False
                         if i > 0:
-                            yield bulk, bulk_meta
+                            yield collection, meta_collection, ops, meta_ops
                         break
                 if more_chunks:
-                    yield bulk, bulk_meta
+                    yield collection, meta_collection, ops, meta_ops
 
-        for bulk_op, meta_bulk_op in iterate_chunks():
+        for collection, meta_collection, ops, meta_ops in iterate_chunks():
             try:
-                bulk_op.execute()
-                meta_bulk_op.execute()
+                if ops:
+                    collection.bulk_write(ops, ordered=True)
+                if meta_ops:
+                    meta_collection.bulk_write(meta_ops, ordered=True)
             except pymongo.errors.DuplicateKeyError as e:
                 LOG.warn("Continuing after DuplicateKeyError: " + str(e))
             except pymongo.errors.BulkWriteError as bwe:

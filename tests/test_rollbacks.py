@@ -36,7 +36,10 @@ from mongo_connector.test_utils import (
     ReplicaSet,
     STRESS_COUNT,
 )
-from mongo_connector.util import retry_until_ok
+from mongo_connector.util import (
+    estimated_document_count,
+    retry_until_ok,
+)
 from tests import unittest
 
 
@@ -90,12 +93,12 @@ class TestRollbacks(unittest.TestCase):
 
         # Insert first document with primary up
         self.main_conn["test"]["mc"].insert_one({"i": 0})
-        self.assertEqual(self.primary_conn["test"]["mc"].find().count(), 1)
+        self.assertEqual(estimated_document_count(self.primary_conn["test"]["mc"]), 1)
 
         # Make sure the insert is replicated
         secondary = self.secondary_conn
         assert_soon(
-            lambda: secondary["test"]["mc"].count() == 1,
+            lambda: estimated_document_count(secondary["test"]["mc"]) == 1,
             "first write didn't replicate to secondary",
         )
 
@@ -107,7 +110,7 @@ class TestRollbacks(unittest.TestCase):
 
         # Insert another document. This will be rolled back later
         retry_until_ok(self.main_conn["test"]["mc"].insert_one, {"i": 1})
-        self.assertEqual(secondary["test"]["mc"].count(), 2)
+        self.assertEqual(estimated_document_count(secondary["test"]["mc"]), 2)
 
         # Wait for replication to doc manager
         assert_soon(
@@ -134,12 +137,12 @@ class TestRollbacks(unittest.TestCase):
             "restarted secondary never resumed secondary status",
         )
         assert_soon(
-            lambda: retry_until_ok(self.main_conn.test.mc.find().count) > 0,
+            lambda: retry_until_ok(estimated_document_count, self.main_conn.test.mc) > 0,
             "documents not found after primary/secondary restarted",
         )
 
         # Only first document should exist in MongoDB
-        self.assertEqual(self.main_conn["test"]["mc"].count(), 1)
+        self.assertEqual(estimated_document_count(self.main_conn["test"]["mc"]), 1)
         self.assertEqual(self.main_conn["test"]["mc"].find_one()["i"], 0)
 
         # Same case should hold for the doc manager
@@ -164,12 +167,12 @@ class TestRollbacks(unittest.TestCase):
 
         # Insert a document into each namespace
         self.main_conn["test"]["mc"].insert_one({"i": 0})
-        self.assertEqual(self.primary_conn["test"]["mc"].count(), 1)
+        self.assertEqual(estimated_document_count(self.primary_conn["test"]["mc"]), 1)
 
         # Make sure the insert is replicated
         secondary = self.secondary_conn
         assert_soon(
-            lambda: secondary["test"]["mc"].count() == 1,
+            lambda: estimated_document_count(secondary["test"]["mc"]) == 1,
             "first write didn't replicate to secondary",
         )
 
@@ -193,7 +196,7 @@ class TestRollbacks(unittest.TestCase):
                     self.main_conn["test"]["mc"].insert_one, {"i": i}
                 ).inserted_id
             )
-        self.assertEqual(self.secondary_conn["test"]["mc"].count(), 10)
+        self.assertEqual(estimated_document_count(self.secondary_conn["test"]["mc"]), 10)
 
         # Wait for replication to the doc managers
         def docmans_done():
@@ -231,12 +234,12 @@ class TestRollbacks(unittest.TestCase):
             "restarted secondary never resumed secondary status",
         )
         assert_soon(
-            lambda: retry_until_ok(self.primary_conn.test.mc.find().count) > 0,
+            lambda: retry_until_ok(estimated_document_count, self.primary_conn.test.mc) > 0,
             "documents not found after primary/secondary restarted",
         )
 
         # Only first document should exist in MongoDB
-        self.assertEqual(self.primary_conn["test"]["mc"].count(), 1)
+        self.assertEqual(estimated_document_count(self.primary_conn["test"]["mc"]), 1)
         self.assertEqual(self.primary_conn["test"]["mc"].find_one()["i"], 0)
 
         # Give OplogThread some time to catch up
@@ -257,9 +260,9 @@ class TestRollbacks(unittest.TestCase):
         # Insert a document, wait till it replicates to secondary
         self.main_conn["test"]["mc"].insert_one({"i": 0})
         self.main_conn["test"]["mc"].insert_one({"i": 1})
-        self.assertEqual(self.primary_conn["test"]["mc"].find().count(), 2)
+        self.assertEqual(estimated_document_count(self.primary_conn["test"]["mc"]), 2)
         assert_soon(
-            lambda: self.secondary_conn["test"]["mc"].count() == 2,
+            lambda: estimated_document_count(self.secondary_conn["test"]["mc"]) == 2,
             "first write didn't replicate to secondary",
         )
 
@@ -271,7 +274,7 @@ class TestRollbacks(unittest.TestCase):
 
         # Delete first document
         retry_until_ok(self.main_conn["test"]["mc"].delete_one, {"i": 0})
-        self.assertEqual(self.secondary_conn["test"]["mc"].count(), 1)
+        self.assertEqual(estimated_document_count(self.secondary_conn["test"]["mc"]), 1)
 
         # Wait for replication to doc manager
         assert_soon(
@@ -299,7 +302,7 @@ class TestRollbacks(unittest.TestCase):
         )
 
         # Both documents should exist in mongo
-        assert_soon(lambda: retry_until_ok(self.main_conn["test"]["mc"].count) == 2)
+        assert_soon(lambda: retry_until_ok(estimated_document_count, self.main_conn["test"]["mc"]) == 2)
 
         # Both document should exist in doc manager
         doc_manager = self.opman.doc_managers[0]
@@ -318,7 +321,7 @@ class TestRollbacks(unittest.TestCase):
         docman = self.opman.doc_managers[0]
         c2 = c.with_options(write_concern=WriteConcern(w=2))
         c2.insert_many([{"i": i} for i in range(STRESS_COUNT)])
-        assert_soon(lambda: c2.count() == STRESS_COUNT)
+        assert_soon(lambda: estimated_document_count(c2) == STRESS_COUNT)
 
         def condition():
             return len(docman._search()) == STRESS_COUNT
@@ -349,7 +352,7 @@ class TestRollbacks(unittest.TestCase):
         assert_soon(lambda: retry_until_ok(admin.command, "isMaster")["ismaster"])
         self.repl_set.secondary.start()
 
-        assert_soon(lambda: retry_until_ok(c.count) == STRESS_COUNT)
+        assert_soon(lambda: retry_until_ok(estimated_document_count, c) == STRESS_COUNT)
         assert_soon(
             condition,
             (

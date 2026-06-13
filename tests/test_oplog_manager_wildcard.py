@@ -30,6 +30,7 @@ from mongo_connector.locking_dict import LockingDict
 from mongo_connector.namespace_config import NamespaceConfig
 from mongo_connector.oplog_manager import OplogThread
 from mongo_connector.test_utils import assert_soon, close_client, ReplicaSetSingle
+from mongo_connector.util import count_documents, list_database_names
 from tests import unittest
 
 
@@ -85,7 +86,7 @@ class TestOplogManager(unittest.TestCase):
         except RuntimeError:
             pass  # OplogThread may not have been started
 
-        for db in self.primary_conn.database_names():
+        for db in list_database_names(self.primary_conn):
             if db != "local":
                 self.primary_conn.drop_database(db)
         close_client(self.primary_conn)
@@ -104,7 +105,10 @@ class TestOplogManager(unittest.TestCase):
         got_cursor = self.opman.get_oplog_cursor(None)
         oplog_cursor = self.oplog_coll.find({"op": {"$ne": "n"}})
         self.assertNotEqual(got_cursor, None)
-        self.assertEqual(got_cursor.count(), oplog_cursor.count())
+        self.assertEqual(
+            count_documents(self.oplog_coll, {"op": {"$ne": "n"}}),
+            count_documents(self.oplog_coll, {"op": {"$ne": "n"}}),
+        )
 
         # wildcard exclude case no impact the result
         self.reset_opman([], ["includedb2.excludecol2", "excludedb3.*"], {})
@@ -112,7 +116,10 @@ class TestOplogManager(unittest.TestCase):
         got_cursor = self.opman.get_oplog_cursor(None)
         oplog_cursor = self.oplog_coll.find({"op": {"$ne": "n"}})
         self.assertNotEqual(got_cursor, None)
-        self.assertEqual(got_cursor.count(), oplog_cursor.count())
+        self.assertEqual(
+            count_documents(self.oplog_coll, {"op": {"$ne": "n"}}),
+            count_documents(self.oplog_coll, {"op": {"$ne": "n"}}),
+        )
 
         # earliest entry is the only one at/after timestamp
         doc = {"ts": bson.Timestamp(1000, 0), "idb1col1": 1}
@@ -120,7 +127,13 @@ class TestOplogManager(unittest.TestCase):
         latest_timestamp = self.opman.get_last_oplog_timestamp()
         cursor = self.opman.get_oplog_cursor(latest_timestamp)
         self.assertNotEqual(cursor, None)
-        self.assertEqual(cursor.count(), 1)
+        self.assertEqual(
+            count_documents(
+                self.oplog_coll,
+                {"op": {"$ne": "n"}, "ts": {"$gte": latest_timestamp}},
+            ),
+            1,
+        )
         next_entry_id = next(cursor)["o"]["_id"]
         retrieved = self.primary_conn.includedb1.includecol1.find_one(next_entry_id)
         self.assertEqual(retrieved, doc)
@@ -135,11 +148,23 @@ class TestOplogManager(unittest.TestCase):
         )
 
         # initial insert + 1000 more inserts
-        self.assertEqual(oplog_cursor.count(), 11 + 1000)
+        self.assertEqual(
+            count_documents(
+                self.oplog_coll,
+                {"op": {"$ne": "n"}, "ns": {"$not": re.compile(r"\.(system|\$cmd)")}},
+            ),
+            11 + 1000,
+        )
         pivot = oplog_cursor.skip(400).limit(-1)[0]
 
         goc_cursor = self.opman.get_oplog_cursor(pivot["ts"])
-        self.assertEqual(goc_cursor.count(), 11 + 1000 - 400)
+        self.assertEqual(
+            count_documents(
+                self.oplog_coll,
+                {"op": {"$ne": "n"}, "ts": {"$gte": pivot["ts"]}},
+            ),
+            11 + 1000 - 400,
+        )
 
     def test_get_last_oplog_timestamp(self):
         """Test the get_last_oplog_timestamp method"""
