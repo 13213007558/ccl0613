@@ -380,6 +380,19 @@ elasticsearch_tests(){
 
     run ./check_elasticsearch_tasks_slow.py --warning 0.1 --critical 0.1 --search-tasks
 
+    # excluding planned maintenance tasks by action / description regex
+    run ./check_elasticsearch_tasks_slow.py --exclude-action 'cluster:.*'
+
+    run ./check_elasticsearch_tasks_slow.py --exclude-description 'snapshot.*'
+
+    run ./check_elasticsearch_tasks_slow.py --exclude-action 'snapshot.*' --exclude-description 'reindex.*'
+
+    # exclude options must not break the warning threshold path
+    run_fail 1 ./check_elasticsearch_tasks_slow.py --warning 0.1 --exclude-action 'no-such-action'
+
+    # listing still works alongside an exclude option
+    run_fail 3 ./check_elasticsearch_tasks_slow.py --list-tasks --exclude-action 'snapshot.*'
+
     run_conn_refused ./check_elasticsearch_tasks_slow.py
 }
 

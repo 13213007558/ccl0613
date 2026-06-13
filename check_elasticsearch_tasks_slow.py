@@ -21,6 +21,13 @@ Nagios Plugin to check Elasticsearch for slow tasks via the API
 
 Thresholds apply to the number of seconds a task has been runnning for
 
+Use the --exclude-action regex to exclude expected long-running tasks by their action (eg. planned
+tasks during a maintenance window) so that they are not counted towards the warning/critical thresholds
+
+Use the --exclude-description regex to exclude expected long-running tasks by their description (eg. a
+planned snapshot or reindex). This automatically requests the detailed task info needed to populate the
+description field
+
 Tested on Elasticsearch 6.0, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6
 
 """
@@ -31,6 +38,7 @@ from __future__ import print_function
 from __future__ import unicode_literals
 
 import os
+import re
 import sys
 import traceback
 srcdir = os.path.abspath(os.path.dirname(__file__))
@@ -38,14 +46,14 @@ libdir = os.path.join(srcdir, 'pylib')
 sys.path.append(libdir)
 try:
     # pylint: disable=wrong-import-position
-    from harisekhon.utils import ERRORS
+    from harisekhon.utils import ERRORS, log, validate_regex
     from harisekhon import RestNagiosPlugin
 except ImportError:
     print(traceback.format_exc(), end='')
     sys.exit(4)
 
 __author__ = 'Hari Sekhon'
-__version__ = '0.2'
+__version__ = '0.3'
 
 
 class CheckElasticsearchTasksSlow(RestNagiosPlugin):
@@ -62,6 +70,8 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         self.auth = 'optional'
         self.json = True
         self.msg = 'Elasticsearch msg not defined yet'
+        self.exclude_action = None
+        self.exclude_description = None
 
     def add_options(self):
         super(CheckElasticsearchTasksSlow, self).add_options()
@@ -69,6 +79,12 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
                                           '. Careful, getting this wrong will return zero results')
         self.add_opt('-s', '--search-tasks', action='store_true', help='Check only search tasks')
         self.add_opt('-C', '--cluster-tasks', action='store_true', help='Check only cluster tasks')
+        self.add_opt('--exclude-action',
+                     help='Exclude tasks whose action matches this regex from the warning/critical counts ' +
+                     '(eg. planned tasks during a maintenance window). Case insensitive')
+        self.add_opt('--exclude-description',
+                     help='Exclude tasks whose description matches this regex from the warning/critical counts ' +
+                     '(eg. a planned snapshot or reindex). Implies detailed task info. Case insensitive')
         self.add_thresholds(default_warning=10, default_critical=100)
         self.add_opt('-l', '--list-tasks', action='store_true', help='List tasks')
 
@@ -84,7 +100,17 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         if search_tasks:
             self.path += 'actions=search:*'
             self.search_type = 'search '
-        if self.get_opt('list_tasks'):
+        exclude_action = self.get_opt('exclude_action')
+        exclude_description = self.get_opt('exclude_description')
+        if exclude_action:
+            validate_regex(exclude_action, 'exclude action')
+            self.exclude_action = re.compile(exclude_action, re.I)
+        if exclude_description:
+            validate_regex(exclude_description, 'exclude description')
+            self.exclude_description = re.compile(exclude_description, re.I)
+        # the _tasks API returns each task's action by default but only populates the description field
+        # in detailed mode, so request detailed output when listing tasks or excluding by description
+        if self.get_opt('list_tasks') or self.exclude_description is not None:
             if self.path[-1] != '?':
                 self.path += '&'
             self.path += 'detailed'
@@ -104,6 +130,7 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
         selected_node = self.get_opt('node')
         #found_node = 0
         num_tasks = 0
+        num_excluded = 0
         for node_id in nodes:
             node = nodes[node_id]
             if selected_node:
@@ -111,9 +138,12 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
                     continue
                 #found_node = 1
             tasks = node['tasks']
-            num_tasks += len(tasks)
             for task_id in tasks:
                 task = tasks[task_id]
+                if self.is_excluded(task):
+                    num_excluded += 1
+                    continue
+                num_tasks += 1
                 running_time_in_nanos = task['running_time_in_nanos']
                 if running_time_in_nanos > crit_nanos:
                     num_critical += 1
@@ -130,6 +160,8 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
                    .format(search_type=self.search_type,
                            num_tasks=num_tasks,
                            for_node_only=for_node_only)
+        if self.exclude_action is not None or self.exclude_description is not None:
+            self.msg += ', {num_excluded} excluded'.format(num_excluded=num_excluded)
         self.msg += ', warning {num_warning} tasks > {warning_threshold} secs'\
                     .format(num_warning=num_warning,
                             warning_threshold=warning_threshold)
@@ -137,6 +169,21 @@ class CheckElasticsearchTasksSlow(RestNagiosPlugin):
                     .format(num_critical=num_critical,
                             critical_threshold=critical_threshold)
         self.msg += ' | num_tasks={} warning_tasks={} critical_tasks={}'.format(num_tasks, num_warning, num_critical)
+        if self.exclude_action is not None or self.exclude_description is not None:
+            self.msg += ' excluded_tasks={}'.format(num_excluded)
+
+    def is_excluded(self, task):
+        if self.exclude_action is not None:
+            action = task.get('action', '')
+            if self.exclude_action.search(action):
+                log.info("excluding task with action '%s' (matched --exclude-action)", action)
+                return True
+        if self.exclude_description is not None:
+            description = task.get('description', '')
+            if self.exclude_description.search(description):
+                log.info("excluding task with description '%s' (matched --exclude-description)", description)
+                return True
+        return False
 
     def list_tasks(self, json_data):
         print('Elasticsearch {}tasks:\n'.format(self.search_type))
