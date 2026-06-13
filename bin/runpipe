@@ -26,8 +26,7 @@ except ImportError:
         io_error = FileNotFoundError
 
         def load_file(name, src):
-            location = 'examples/%s.py' % src
-            spec = spec_from_file_location(name, location)
+            spec = spec_from_file_location(name, src)
             module = module_from_spec(spec)
             spec.loader.exec_module(module)
             return module
@@ -64,18 +63,26 @@ def file2name(path):
 def run():
     """CLI runner"""
     try:
-        pipeid = args.pipeid.read()
+        pipeid = args.pipeid.read().strip()
     except AttributeError:
         pipeid = args.pipeid
 
-    try:
-        name = file2name('%s.py' % pipeid)
-        module = load_file(name, pipeid)
-    except io_error:
+    filepath = pipeid if pipeid.endswith('.py') else '%s.py' % pipeid
+
+    if p.isfile(filepath):
+        try:
+            name = file2name(filepath)
+            module = load_file(name, filepath)
+        except io_error:
+            try:
+                module = import_module('examples.%s' % pipeid)
+            except ImportError:
+                exit('Pipe examples.%s not found!' % pipeid)
+    else:
         try:
             module = import_module('examples.%s' % pipeid)
         except ImportError:
-            exit('Pipe examples.%s not found!' % pipeid)
+            exit('Pipe %s not found!' % pipeid)
 
     if args.isasync:
         pipeline = getattr(module, 'async_pipe')
