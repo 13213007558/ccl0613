@@ -242,6 +242,38 @@ def test_replay_checkpoint_file_rejects_open_errors(monkeypatch, tmp_path: Path)
             batch_mode.replay_checkpoint_file(batch_path, checkpoint, resume=True)
 
 
+def test_replay_checkpoint_file_matches_statements_semantically(tmp_path: Path) -> None:
+    # The batch file carries a leading comment, a blank line between statements,
+    # and whitespace before the delimiter; the checkpoint has none of these. They
+    # are nonetheless the same statements, so the whole prefix should be skipped.
+    batch_path = write_batch_file(tmp_path, '-- migrate users\nselect 1 ;\n\nselect 2;\n')
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        assert batch_mode.replay_checkpoint_file(batch_path, checkpoint, resume=True) == 2
+
+
+def test_replay_checkpoint_file_counts_only_matching_prefix_despite_formatting(tmp_path: Path) -> None:
+    # Here the drift lives on the checkpoint side (block comment, extra internal
+    # whitespace, delimiter whitespace), proving normalization is applied to both
+    # operands. Only the first statement is completed.
+    batch_path = write_batch_file(tmp_path, 'select 1;\nselect 2;\nselect 3;\n')
+
+    with open_checkpoint_file(tmp_path, '/* done */\nselect  1 ;\n') as checkpoint:
+        assert batch_mode.replay_checkpoint_file(batch_path, checkpoint, resume=True) == 1
+
+
+def test_replay_checkpoint_file_keeps_string_literal_whitespace_significant(tmp_path: Path) -> None:
+    # Whitespace inside a string literal is meaningful, so these statements differ.
+    # The error must still name the raw checkpoint statement, unchanged.
+    batch_path = write_batch_file(tmp_path, "insert into t values ('a  b');\n")
+
+    with open_checkpoint_file(tmp_path, "insert into t values ('a b');\n") as checkpoint:
+        with pytest.raises(batch_mode.CheckpointReplayError) as excinfo:
+            batch_mode.replay_checkpoint_file(batch_path, checkpoint, resume=True)
+
+    assert str(excinfo.value) == "Statement mismatch: insert into t values ('a b');."
+
+
 @pytest.mark.parametrize(
     ('format_name', 'batch_counter', 'expected'),
     (
@@ -581,6 +613,26 @@ def test_main_batch_without_progress_bar_succeeds_when_checkpoint_skips_all(monk
 
     assert result == 0
     assert dispatch_calls == []
+
+
+def test_main_batch_without_progress_bar_skips_checkpoint_prefix_with_formatting_drift(monkeypatch, tmp_path: Path) -> None:
+    batch_path = write_batch_file(tmp_path, '-- setup comment\nselect 1 ;\n\nselect 2;\nselect 3;\n')
+    dispatch_calls: list[tuple[str, int]] = []
+
+    monkeypatch.setattr(
+        batch_mode,
+        'dispatch_batch_statements',
+        lambda _mycli, _cli_args, statement, counter: dispatch_calls.append((statement, counter)),
+    )
+    monkeypatch.setattr(batch_mode, 'sys', make_fake_sys(stdin_tty=True))
+
+    with open_checkpoint_file(tmp_path, 'select 1;\nselect 2;\n') as checkpoint:
+        cli_args = DummyCliArgs(batch=batch_path, checkpoint=checkpoint, resume=True)
+
+        result = main_batch_without_progress_bar(DummyMyCli(), cli_args)
+
+    assert result == 0
+    assert dispatch_calls == [('select 3;', 2)]
 
 
 def test_main_batch_with_progress_bar_skips_checkpoint_prefix_and_counts_all_statements(monkeypatch, tmp_path: Path) -> None:

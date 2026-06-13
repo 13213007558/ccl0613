@@ -11,6 +11,7 @@ import prompt_toolkit
 from prompt_toolkit.shortcuts import ProgressBar
 from prompt_toolkit.shortcuts.progress_bar import formatters as progress_bar_formatters
 import pymysql
+import sqlparse
 
 from mycli.packages.batch_utils import statements_from_filehandle
 from mycli.packages.interactive_utils import confirm_destructive_query
@@ -23,6 +24,17 @@ if TYPE_CHECKING:
 
 class CheckpointReplayError(Exception):
     pass
+
+
+def _normalize_statement(statement: str) -> str:
+    """Reduce a SQL statement to its semantic form for checkpoint matching.
+
+    Strips comments, collapses insignificant whitespace, and drops the trailing
+    statement delimiter so that statements differing only in comments, blank
+    lines, or whitespace around the delimiter compare as equal. Whitespace inside
+    string literals is preserved, so genuinely different statements still differ.
+    """
+    return sqlparse.format(statement, strip_comments=True, strip_whitespace=True).rstrip(';').strip()
 
 
 def replay_checkpoint_file(
@@ -55,7 +67,7 @@ def replay_checkpoint_file(
                     raise CheckpointReplayError('Checkpoint script longer than batch script.') from None
                 except ValueError as e:
                     raise CheckpointReplayError(f'Error reading --batch file: {batch_path}: {e}') from None
-                if checkpoint_statement != batch_statement:
+                if _normalize_statement(checkpoint_statement) != _normalize_statement(batch_statement):
                     raise CheckpointReplayError(f'Statement mismatch: {checkpoint_statement}.')
                 completed_count += 1
     except ValueError as e:
