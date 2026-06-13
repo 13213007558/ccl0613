@@ -11,11 +11,8 @@ import yaml
 from kr8s._data_utils import dict_list_pack, list_dict_unpack
 from kr8s._types import PathType
 
-# TODO Implement set cluster
 # TODO Implement delete cluster
-# TODO Implement set context
 # TODO Implement delete context
-# TODO Implement set user
 # TODO Implement delete user
 
 
@@ -154,6 +151,42 @@ class KubeConfigSet(KubeConfigMixin):
             if user["name"] == user_name:
                 return user["user"]
         raise ValueError(f"User {user_name} not found")
+
+    async def set_cluster(self, name: str, cluster: Optional[dict] = None) -> None:
+        """Create or update a cluster entry.
+
+        The entry is updated in whichever kubeconfig already defines it,
+        otherwise it is added to the first kubeconfig.
+        """
+        for config in self._configs:
+            if name in [c["name"] for c in config.clusters]:
+                await config.set_cluster(name, cluster)
+                return
+        await self._configs[0].set_cluster(name, cluster)
+
+    async def set_user(self, name: str, user: Optional[dict] = None) -> None:
+        """Create or update a user entry.
+
+        The entry is updated in whichever kubeconfig already defines it,
+        otherwise it is added to the first kubeconfig.
+        """
+        for config in self._configs:
+            if name in [u["name"] for u in config.users]:
+                await config.set_user(name, user)
+                return
+        await self._configs[0].set_user(name, user)
+
+    async def set_context(self, name: str, context: Optional[dict] = None) -> None:
+        """Create or update a context entry.
+
+        The entry is updated in whichever kubeconfig already defines it,
+        otherwise it is added to the first kubeconfig.
+        """
+        for config in self._configs:
+            if name in [c["name"] for c in config.contexts]:
+                await config.set_context(name, context)
+                return
+        await self._configs[0].set_context(name, context)
 
     async def set(self, pointer: str, value) -> None:
         """Replace a value using a JSON Pointer.
@@ -311,6 +344,39 @@ class KubeConfig(KubeConfigMixin):
             if user["name"] == user_name:
                 return user["user"]
         raise ValueError(f"User {user_name} not found")
+
+    def _upsert(self, list_key: str, value_key: str, name: str, value: dict) -> None:
+        """Merge ``value`` into the entry called ``name``, appending if new."""
+        entries = self._raw.setdefault(list_key, [])
+        for entry in entries:
+            if entry["name"] == name:
+                entry[value_key] = {**entry.get(value_key, {}), **value}
+                return
+        entries.append({"name": name, value_key: value})
+
+    async def set_cluster(self, name: str, cluster: Optional[dict] = None) -> None:
+        """Create or update a cluster entry.
+
+        Existing keys are preserved and the provided keys are merged in.
+        """
+        self._upsert("clusters", "cluster", name, cluster or {})
+        await self.save()
+
+    async def set_user(self, name: str, user: Optional[dict] = None) -> None:
+        """Create or update a user entry.
+
+        Existing keys are preserved and the provided keys are merged in.
+        """
+        self._upsert("users", "user", name, user or {})
+        await self.save()
+
+    async def set_context(self, name: str, context: Optional[dict] = None) -> None:
+        """Create or update a context entry.
+
+        Existing keys are preserved and the provided keys are merged in.
+        """
+        self._upsert("contexts", "context", name, context or {})
+        await self.save()
 
     async def set(
         self, pointer: str, value: Optional[Any] = None, strict: bool = False

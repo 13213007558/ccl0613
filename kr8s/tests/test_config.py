@@ -181,3 +181,78 @@ async def test_unset(temp_kubeconfig, cls):
     await config.unset(pointer="/contexts/0/context/foo")
     with pytest.raises(JSONPointerKeyError):
         config.get(pointer="/contexts/0/context/foo")
+
+
+@pytest.mark.parametrize("cls", [KubeConfig, KubeConfigSet])
+async def test_set_cluster(temp_kubeconfig, cls):
+    config = await cls(temp_kubeconfig)
+    with pytest.raises(ValueError):
+        config.get_cluster("new-cluster")
+
+    # Create a new cluster
+    await config.set_cluster("new-cluster", {"server": "https://example.com:6443"})
+    config = await cls(temp_kubeconfig)  # reload to confirm it was saved
+    assert config.get_cluster("new-cluster")["server"] == "https://example.com:6443"
+
+    # Update with merge: provided keys are added, existing keys preserved
+    await config.set_cluster("new-cluster", {"tls-server-name": "example"})
+    config = await cls(temp_kubeconfig)
+    cluster = config.get_cluster("new-cluster")
+    assert cluster["server"] == "https://example.com:6443"
+    assert cluster["tls-server-name"] == "example"
+
+    # Overwrite an existing key
+    await config.set_cluster("new-cluster", {"server": "https://changed:6443"})
+    config = await cls(temp_kubeconfig)
+    assert config.get_cluster("new-cluster")["server"] == "https://changed:6443"
+
+
+@pytest.mark.parametrize("cls", [KubeConfig, KubeConfigSet])
+async def test_set_user(temp_kubeconfig, cls):
+    config = await cls(temp_kubeconfig)
+    with pytest.raises(ValueError):
+        config.get_user("new-user")
+
+    # Create a new user
+    await config.set_user("new-user", {"token": "abc"})
+    config = await cls(temp_kubeconfig)  # reload to confirm it was saved
+    assert config.get_user("new-user")["token"] == "abc"
+
+    # Update with merge: provided keys are added, existing keys preserved
+    await config.set_user("new-user", {"username": "alice"})
+    config = await cls(temp_kubeconfig)
+    user = config.get_user("new-user")
+    assert user["token"] == "abc"
+    assert user["username"] == "alice"
+
+    # Overwrite an existing key
+    await config.set_user("new-user", {"token": "xyz"})
+    config = await cls(temp_kubeconfig)
+    assert config.get_user("new-user")["token"] == "xyz"
+
+
+@pytest.mark.parametrize("cls", [KubeConfig, KubeConfigSet])
+async def test_set_context(temp_kubeconfig, cls):
+    config = await cls(temp_kubeconfig)
+    with pytest.raises(ValueError):
+        config.get_context("new-context")
+
+    # Create a new context
+    await config.set_context("new-context", {"cluster": "c", "user": "u"})
+    config = await cls(temp_kubeconfig)  # reload to confirm it was saved
+    context = config.get_context("new-context")
+    assert context["cluster"] == "c"
+    assert context["user"] == "u"
+
+    # Update with merge: provided keys are added, existing keys preserved
+    await config.set_context("new-context", {"namespace": "ns"})
+    config = await cls(temp_kubeconfig)
+    context = config.get_context("new-context")
+    assert context["cluster"] == "c"
+    assert context["user"] == "u"
+    assert context["namespace"] == "ns"
+
+    # Overwrite an existing key
+    await config.set_context("new-context", {"cluster": "other"})
+    config = await cls(temp_kubeconfig)
+    assert config.get_context("new-context")["cluster"] == "other"
