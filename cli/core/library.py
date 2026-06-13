@@ -14,6 +14,51 @@ logger = logging.getLogger(__name__)
 QUALIFIED_ID_PARTS = 2
 TEMPLATE_MANIFEST_FILENAME = "template.json"
 
+# Old-style libraries kept their templates under a "library/" subdirectory.
+LEGACY_LIBRARY_SUBDIR = "library"
+
+
+def is_template_library_root(path: Path) -> bool:
+    """Return True when *path* is the root of a template library.
+
+    A template library root contains at least one module directory (e.g.
+    ``compose``, ``terraform``) that holds at least one template -- a
+    subdirectory containing a ``template.json`` manifest. This deliberately
+    rejects empty directories and single template directories, which are the
+    most common ways a static library is misconfigured.
+    """
+    if not path.is_dir():
+        return False
+
+    try:
+        module_dirs = [entry for entry in path.iterdir() if entry.is_dir()]
+    except OSError:
+        return False
+
+    for module_dir in module_dirs:
+        try:
+            for template_dir in module_dir.iterdir():
+                if template_dir.is_dir() and (template_dir / TEMPLATE_MANIFEST_FILENAME).exists():
+                    return True
+        except OSError:
+            continue
+
+    return False
+
+
+def resolve_static_library_root(base_path: Path) -> Path | None:
+    """Resolve a static library base path to its actual template root.
+
+    Accepts either the base directory itself (modern layout, where module
+    directories live directly under it) or an old-style ``library/``
+    subdirectory. Returns the resolved root, or ``None`` when neither location
+    holds usable templates.
+    """
+    for candidate in (base_path, base_path / LEGACY_LIBRARY_SUBDIR):
+        if is_template_library_root(candidate):
+            return candidate
+    return None
+
 
 class Library:
     """Represents a single library with a specific path."""
@@ -190,6 +235,14 @@ class LibraryManager:
         library_path = Path(path_str).expanduser()
         if not library_path.is_absolute():
             library_path = (self.config.config_path.parent / library_path).resolve()
+
+        # Prefer a strictly validated root (handles modern layouts and the
+        # old-style "library/" subdirectory); fall back to the looser resolver
+        # so existing checkouts keep loading even before they are repopulated.
+        resolved_root = resolve_static_library_root(library_path)
+        if resolved_root is not None:
+            return resolved_root
+
         fallback_path = self._fallback_template_root(library_path)
         return fallback_path or library_path
 

@@ -14,6 +14,7 @@ from typer import Argument, Option, Typer
 from ..core.config import ConfigManager, LibraryConfig, normalize_git_url
 from ..core.display import DisplayManager, IconManager
 from ..core.exceptions import ConfigError
+from ..core.library import TEMPLATE_MANIFEST_FILENAME, resolve_static_library_root
 
 logger = logging.getLogger(__name__)
 display = DisplayManager()
@@ -339,14 +340,25 @@ def _get_library_path_for_git(lib: dict, libraries_path: Path, name: str) -> Pat
     return library_base
 
 
+def _resolve_static_base_path(raw_path: str, config: ConfigManager) -> Path:
+    """Resolve a static library's configured path to an absolute base path.
+
+    Relative paths are resolved against the directory containing the config file.
+    """
+    base_path = Path(raw_path).expanduser()
+    if not base_path.is_absolute():
+        base_path = (config.config_path.parent / base_path).resolve()
+    return base_path
+
+
 def _get_library_path_for_static(lib: dict, config: ConfigManager) -> Path:
     """Get library path for static library type."""
-    url_or_path = lib.get("path", "")
-    library_path = Path(url_or_path).expanduser()
-    if not library_path.is_absolute():
-        library_path = (config.config_path.parent / library_path).resolve()
-    fallback_path = _fallback_template_root(library_path)
-    return fallback_path or library_path
+    base_path = _resolve_static_base_path(lib.get("path", ""), config)
+    resolved_root = resolve_static_library_root(base_path)
+    if resolved_root is not None:
+        return resolved_root
+    fallback_path = _fallback_template_root(base_path)
+    return fallback_path or base_path
 
 
 def _looks_like_template_root(path: Path) -> bool:
@@ -494,6 +506,18 @@ def add(
             if not path:
                 display.error("--path is required for static libraries")
                 return
+            base_path = _resolve_static_base_path(path, config)
+            if not base_path.exists():
+                display.error(f"Static library path does not exist: {base_path}")
+                return
+            resolved_root = resolve_static_library_root(base_path)
+            if resolved_root is None:
+                display.error(
+                    f"'{base_path}' is not a template library root. Expected a directory containing module "
+                    f"folders whose templates each have a '{TEMPLATE_MANIFEST_FILENAME}' "
+                    "(an old-style 'library/' subdirectory is also accepted)."
+                )
+                return
             lib_config = LibraryConfig(
                 name=name,
                 library_type="static",
@@ -511,7 +535,7 @@ def add(
             display.text(f"\nSyncing library '{name}'...")
             update(library_name=name, verbose=True)
         elif library_type == "static":
-            display.info(f"Static library points to: {path}")
+            display.info(f"Static library points to: {resolved_root}")
     except ConfigError as e:
         display.error(str(e))
 
