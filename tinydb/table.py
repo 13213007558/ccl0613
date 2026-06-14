@@ -3,6 +3,7 @@ This module implements tables, the central place for accessing and manipulating
 data in TinyDB.
 """
 
+import copy
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import (
     NoReturn,
@@ -808,8 +809,14 @@ class Table:
         # This is required as the rest of TinyDB expects the document IDs
         # to be an instance of ``self.document_id_class`` but the storage
         # might convert dict keys to strings.
+        #
+        # Deep copy each document so that the updater works on independent
+        # copies rather than the dicts held by the storage backend.  Without
+        # this, a callable updater that mutates documents in place would
+        # corrupt the storage's internal state if it raises an exception
+        # partway through, leaving the database in an inconsistent state.
         table = {
-            self.document_id_class(doc_id): doc
+            self.document_id_class(doc_id): copy.deepcopy(doc)
             for doc_id, doc in raw_table.items()
         }
 

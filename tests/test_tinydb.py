@@ -761,3 +761,161 @@ def test_lambda_query():
     query.is_cacheable = lambda: False
     assert db.search(query) == [{'foo': 'bar'}]
     assert not db._query_cache
+
+
+# ---------------------------------------------------------------------------
+# Regression tests: callable updater must not leave partial updates on failure
+# ---------------------------------------------------------------------------
+
+
+class _UpdaterError(Exception):
+    """Raised by test callables to simulate a mid-update failure."""
+    pass
+
+
+def test_update_callable_failure_rollback_memory():
+    """When a callable updater raises mid-way, MemoryStorage must not be left
+    with partially updated documents."""
+    db = TinyDB(storage=MemoryStorage)
+    db.insert_multiple([
+        {'idx': 0, 'val': 'original'},
+        {'idx': 1, 'val': 'original'},
+        {'idx': 2, 'val': 'original'},
+    ])
+
+    original = db.all()
+
+    call_count = 0
+
+    def flaky_updater(doc):
+        nonlocal call_count
+        call_count += 1
+        doc['val'] = 'MUTATED'
+        if call_count >= 2:
+            raise _UpdaterError('simulated failure')
+
+    with pytest.raises(_UpdaterError):
+        db.update(flaky_updater)
+
+    # All documents must remain in their original state
+    assert db.all() == original
+
+
+def test_update_callable_failure_rollback_caching_json(tmp_path):
+    """Same scenario with CachingMiddleware(JSONStorage): no partial updates
+    should be visible through the cache or on disk."""
+    storage = CachingMiddleware(JSONStorage)
+    db = TinyDB(str(tmp_path / 'test.json'), storage=storage)
+    db.insert_multiple([
+        {'idx': 0, 'val': 'original'},
+        {'idx': 1, 'val': 'original'},
+        {'idx': 2, 'val': 'original'},
+    ])
+
+    original = db.all()
+
+    call_count = 0
+
+    def flaky_updater(doc):
+        nonlocal call_count
+        call_count += 1
+        doc['val'] = 'MUTATED'
+        if call_count >= 2:
+            raise _UpdaterError('simulated failure')
+
+    with pytest.raises(_UpdaterError):
+        db.update(flaky_updater)
+
+    # Cache must reflect the pre-failure state
+    assert db.all() == original
+
+    # Flush to disk and re-open — the file on disk must also be unmodified
+    db.storage.flush()
+    db.close()
+
+    db2 = TinyDB(str(tmp_path / 'test.json'), storage=CachingMiddleware(JSONStorage))
+    assert db2.all() == original
+    db2.close()
+
+
+def test_update_callable_failure_rollback_by_cond(db: TinyDB):
+    """When a callable updater raises during a conditional update, no matching
+    documents should be left partially updated."""
+    db.drop_tables()
+    db.insert_multiple([
+        {'idx': 0, 'val': 'original'},
+        {'idx': 1, 'val': 'original'},
+        {'idx': 2, 'val': 'original'},
+    ])
+
+    original = db.all()
+
+    call_count = 0
+
+    def flaky_updater(doc):
+        nonlocal call_count
+        call_count += 1
+        doc['val'] = 'MUTATED'
+        if call_count >= 2:
+            raise _UpdaterError('simulated failure')
+
+    with pytest.raises(_UpdaterError):
+        db.update(flaky_updater, where('idx') >= 0)
+
+    assert db.all() == original
+
+
+def test_update_callable_failure_rollback_by_doc_ids(db: TinyDB):
+    """When a callable updater raises during an update-by-doc_ids, no
+    documents should be left partially updated."""
+    db.drop_tables()
+    db.insert_multiple([
+        {'idx': 0, 'val': 'original'},
+        {'idx': 1, 'val': 'original'},
+        {'idx': 2, 'val': 'original'},
+    ])
+
+    original = db.all()
+
+    call_count = 0
+
+    def flaky_updater(doc):
+        nonlocal call_count
+        call_count += 1
+        doc['val'] = 'MUTATED'
+        if call_count >= 2:
+            raise _UpdaterError('simulated failure')
+
+    with pytest.raises(_UpdaterError):
+        db.update(flaky_updater, doc_ids=[1, 2, 3])
+
+    assert db.all() == original
+
+
+def test_update_multiple_callable_failure_rollback(db: TinyDB):
+    """When one of the callable updaters in update_multiple raises mid-way,
+    the database must not contain partial updates from earlier callables."""
+    db.drop_tables()
+    db.insert_multiple([
+        {'idx': 0, 'val': 'original', 'extra': 'keep'},
+        {'idx': 1, 'val': 'original', 'extra': 'keep'},
+        {'idx': 2, 'val': 'original', 'extra': 'keep'},
+    ])
+
+    original = db.all()
+
+    call_count = 0
+
+    def flaky_updater(doc):
+        nonlocal call_count
+        call_count += 1
+        doc['val'] = 'MUTATED'
+        if call_count >= 2:
+            raise _UpdaterError('simulated failure')
+
+    with pytest.raises(_UpdaterError):
+        db.update_multiple([
+            (flaky_updater, where('idx') >= 0),
+        ])
+
+    assert db.all() == original
