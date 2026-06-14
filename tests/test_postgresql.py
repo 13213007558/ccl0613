@@ -135,6 +135,51 @@ class PostgresqlOpTest(TestBase):
         op.create_index("i", "t", ["c1", "c2"], unique=False)
         context.assert_("CREATE INDEX i ON t (c1, c2)")
 
+    def test_create_index_postgresql_include_no_side_effect(self):
+        context = op_fixture("postgresql")
+        m = MetaData()
+        t = Table("t", m, Column("c1", Integer), Column("c2", Integer))
+        idx = Index("i", t.c.c1, t.c.c2, postgresql_include=["inc"])
+        original_cols = list(t.c.keys())
+        context.impl.create_index(idx)
+        context.assert_("CREATE INDEX i ON t (c1, c2) INCLUDE (inc)")
+        eq_(list(t.c.keys()), original_cols)
+
+    def test_create_index_postgresql_include_repeated_call(self):
+        context = op_fixture("postgresql")
+        m = MetaData()
+        t = Table("t", m, Column("c1", Integer), Column("c2", Integer))
+        idx = Index("i", t.c.c1, t.c.c2, postgresql_include=["inc"])
+        original_cols = list(t.c.keys())
+
+        # first call
+        context.impl.create_index(idx)
+        context.assert_("CREATE INDEX i ON t (c1, c2) INCLUDE (inc)")
+        eq_(list(t.c.keys()), original_cols)
+
+        # second call should produce the same SQL and still not
+        # leave any temporary columns on the table
+        context.clear_assertions()
+        context.impl.create_index(idx)
+        context.assert_("CREATE INDEX i ON t (c1, c2) INCLUDE (inc)")
+        eq_(list(t.c.keys()), original_cols)
+
+    def test_create_index_postgresql_include_col_already_in_table(self):
+        context = op_fixture("postgresql")
+        m = MetaData()
+        t = Table(
+            "t",
+            m,
+            Column("c1", Integer),
+            Column("c2", Integer),
+            Column("inc", Integer),
+        )
+        idx = Index("i", t.c.c1, t.c.c2, postgresql_include=["inc"])
+        original_cols = list(t.c.keys())
+        context.impl.create_index(idx)
+        context.assert_("CREATE INDEX i ON t (c1, c2) INCLUDE (inc)")
+        eq_(list(t.c.keys()), original_cols)
+
     def test_create_index_if_not_exists(self):
         context = op_fixture("postgresql")
         op.create_index("i", "t", ["c1", "c2"], if_not_exists=True)
