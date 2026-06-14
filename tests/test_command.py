@@ -620,6 +620,115 @@ finally:
         eq_(rev3.dependencies, rev2.revision)
         eq_(rev3._resolved_dependencies, (rev2.revision,))
 
+    def test_create_rev_depends_on_branch_label_prefix_of_revid(self):
+        """Test that branch labels are preserved even when they match
+        a prefix of another revision's ID.
+
+        Regression test for: branch label vs revision ID prefix ambiguity.
+        """
+        self._env_fixture()
+        # Create a revision whose ID starts with "aabb"
+        rev1 = command.revision(self.cfg, rev_id="aabb11223344")
+        # Create a revision with branch label "aabb" (same as rev1's ID prefix)
+        rev2 = command.revision(
+            self.cfg,
+            rev_id="ff0011223344",
+            branch_label="aabb",
+            head="base",
+            splice=True,
+        )
+        # Use depends_on with the branch label - should be preserved as-is
+        rev3 = command.revision(
+            self.cfg,
+            rev_id="111111111111",
+            depends_on="aabb",
+            head="aabb11223344",
+        )
+        # Branch label should be preserved, not converted to revision ID
+        eq_(rev3.dependencies, "aabb")
+        # But should resolve to the correct revision (the one with the label)
+        eq_(rev3._resolved_dependencies, (rev2.revision,))
+
+    def test_create_rev_depends_on_partial_revid_not_branch_label(self):
+        """Test that partial revision IDs are resolved to full IDs
+        when they are NOT branch labels.
+        """
+        self._env_fixture()
+        rev1 = command.revision(self.cfg, rev_id="aabb11223344")
+        # Use a partial revision ID (not a branch label)
+        rev2 = command.revision(
+            self.cfg,
+            rev_id="222222222222",
+            depends_on="aabb11",
+            head="aabb11223344",
+        )
+        # Partial ID should be resolved to full revision ID
+        eq_(rev2.dependencies, "aabb11223344")
+        eq_(rev2._resolved_dependencies, ("aabb11223344",))
+
+    def test_create_rev_depends_on_branch_label_same_as_own_prefix(self):
+        """Test that a branch label is preserved even when it's a prefix
+        of the same revision's ID.
+        """
+        self._env_fixture()
+        # Create revision with branch label that's a prefix of its own ID
+        rev1 = command.revision(
+            self.cfg, rev_id="aabbccddee11", branch_label="aabb"
+        )
+        rev2 = command.revision(self.cfg, rev_id="ff0011223344")
+        # Use depends_on with the branch label
+        rev3 = command.revision(
+            self.cfg,
+            rev_id="111111111111",
+            depends_on="aabb",
+            head="ff0011223344",
+        )
+        # Branch label should be preserved
+        eq_(rev3.dependencies, "aabb")
+        # Should resolve to the revision with that branch label
+        eq_(rev3._resolved_dependencies, ("aabbccddee11",))
+
+    def test_create_rev_depends_on_multiple_branch_labels(self):
+        """Test depends_on with multiple branch labels."""
+        self._env_fixture()
+        rev1 = command.revision(self.cfg, branch_label="branch_a")
+        rev2 = command.revision(
+            self.cfg, branch_label="branch_b", head="base", splice=True
+        )
+        # Use depends_on with both branch labels, specifying a head
+        rev3 = command.revision(
+            self.cfg,
+            depends_on=["branch_a", "branch_b"],
+            head="branch_a",
+        )
+        # Both branch labels should be preserved
+        eq_(
+            util.to_tuple(rev3.dependencies),
+            ("branch_a", "branch_b"),
+        )
+        eq_(
+            rev3._resolved_dependencies,
+            (rev1.revision, rev2.revision),
+        )
+
+    def test_create_rev_depends_on_ambiguous_partial_revid(self):
+        """Test that ambiguous partial revision IDs raise an error."""
+        self._env_fixture()
+        # Create two revisions with IDs that share a common prefix
+        command.revision(self.cfg, rev_id="aabb11223344")
+        command.revision(
+            self.cfg, rev_id="aabb55667788", head="base", splice=True
+        )
+        # Try to use a partial ID that matches both revisions
+        assert_raises_message(
+            util.CommandError,
+            "Can't locate revision identified by 'aabb'",
+            command.revision,
+            self.cfg,
+            depends_on="aabb",
+            head="aabb11223344",
+        )
+
     def test_create_rev_invalid_depends_on(self):
         self._env_fixture()
         command.revision(self.cfg)

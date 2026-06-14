@@ -721,17 +721,28 @@ class ScriptDirectory:
         resolved_depends_on: Optional[List[str]]
         if depends_on:
             with self._catch_revision_errors():
-                resolved_depends_on = [
-                    (
-                        dep
-                        if dep in rev.branch_labels  # maintain branch labels
-                        else rev.revision
-                    )  # resolve partial revision identifiers
-                    for rev, dep in [
-                        (not_none(self.revision_map.get_revision(dep)), dep)
-                        for dep in util.to_list(depends_on)
-                    ]
-                ]
+                resolved_depends_on = []
+                for dep in util.to_list(depends_on):
+                    rev = not_none(self.revision_map.get_revision(dep))
+
+                    # Check if dep is explicitly a branch label in the
+                    # revision map (i.e., it's a key that maps to a revision
+                    # whose ID is different from dep)
+                    map_ = self.revision_map._revision_map
+                    is_branch_label = (
+                        dep in map_
+                        and map_[dep] is not None
+                        and map_[dep].revision != dep
+                    )
+
+                    if is_branch_label:
+                        # Preserve branch labels as-is to maintain their
+                        # semantic meaning
+                        resolved_depends_on.append(dep)
+                    else:
+                        # Resolve partial revision identifiers to full
+                        # revision IDs
+                        resolved_depends_on.append(rev.revision)
         else:
             resolved_depends_on = None
 
