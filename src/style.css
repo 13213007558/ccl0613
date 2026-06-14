@@ -22,3 +22,113 @@
     --font-body: 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'system-ui', 'Segoe UI', 'Roboto', 'Helvetica Neue', 'Arial', 'Noto Sans', 'sans-serif', 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'Liberation Mono', 'Courier New', 'monospace';
 }
+
+/* simple-datatables controls themed to match Flowbite / Tailwind */
+.datatable-wrapper .datatable-top,
+.datatable-wrapper .datatable-bottom {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 1rem;
+    background-color: #fff;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.datatable-wrapper .datatable-bottom {
+    border-top: 1px solid #e5e7eb;
+    border-bottom: 0;
+}
+
+.dark .datatable-wrapper .datatable-top,
+.dark .datatable-wrapper .datatable-bottom {
+    background-color: #1f2937;
+    border-color: #374151;
+}
+
+.datatable-input,
+.datatable-selector {
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    color: #111827;
+    background-color: #f9fafb;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+}
+
+.datatable-input:focus,
+.datatable-selector:focus {
+    outline: none;
+    border-color: var(--color-primary-500);
+    box-shadow: 0 0 0 1px var(--color-primary-500);
+}
+
+.dark .datatable-input,
+.dark .datatable-selector {
+    color: #fff;
+    background-color: #374151;
+    border-color: #4b5563;
+}
+
+.datatable-info {
+    font-size: 0.875rem;
+    color: #6b7280;
+}
+
+.dark .datatable-info {
+    color: #9ca3af;
+}
+
+.datatable-pagination-list {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.datatable-pagination-list li a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2rem;
+    height: 2rem;
+    padding: 0 0.5rem;
+    font-size: 0.875rem;
+    color: #374151;
+    background-color: #fff;
+    border: 1px solid #d1d5db;
+    border-radius: 0.5rem;
+}
+
+.datatable-pagination-list li a:hover {
+    color: #111827;
+    background-color: #f3f4f6;
+}
+
+.datatable-pagination-list li.datatable-active a,
+.datatable-pagination-list li.active a {
+    color: #fff;
+    background-color: var(--color-primary-700);
+    border-color: var(--color-primary-700);
+}
+
+.dark .datatable-pagination-list li a {
+    color: #9ca3af;
+    background-color: #1f2937;
+    border-color: #4b5563;
+}
+
+.dark .datatable-pagination-list li a:hover {
+    color: #fff;
+    background-color: #374151;
+}
+
+.dark .datatable-pagination-list li.datatable-active a,
+.dark .datatable-pagination-list li.active a {
+    color: #fff;
+    background-color: var(--color-primary-600);
+    border-color: var(--color-primary-600);
+}
