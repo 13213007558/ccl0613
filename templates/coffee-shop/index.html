@@ -164,6 +164,56 @@
         </h1>
       </div>
 
+      <!-- Filter Bar -->
+      <div class="mb-8 lg:mb-12">
+        <!-- Roast Level -->
+        <div class="mb-4">
+          <span class="text-sm font-medium text-muted-foreground-1 block mb-3">Roast</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-primary border border-primary-line text-primary-foreground hover:bg-primary-hover focus:outline-hidden focus:bg-primary-focus transition" aria-pressed="true">
+              All
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Light
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Medium
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Dark
+            </button>
+          </div>
+        </div>
+        <!-- End Roast Level -->
+
+        <!-- Flavor -->
+        <div>
+          <span class="text-sm font-medium text-muted-foreground-1 block mb-3">Flavor</span>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-primary border border-primary-line text-primary-foreground hover:bg-primary-hover focus:outline-hidden focus:bg-primary-focus transition" aria-pressed="true">
+              All
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Chocolate
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Nutty
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Fruity
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Caramel
+            </button>
+            <button type="button" class="py-1.5 px-3.5 text-sm font-medium rounded-xl bg-layer border border-line-2 text-foreground hover:bg-muted-hover focus:outline-hidden focus:bg-muted-focus transition" aria-pressed="false">
+              Floral
+            </button>
+          </div>
+        </div>
+        <!-- End Flavor -->
+      </div>
+      <!-- End Filter Bar -->
+
       <!-- Card Grid -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 lg:gap-12">
         <!-- Card -->
@@ -623,6 +673,35 @@
         <!-- End Card -->
       </div>
       <!-- End Card Grid -->
+
+      <!-- Subscribe -->
+      <div class="mt-12 lg:mt-20">
+        <div class="relative overflow-hidden bg-primary-100 dark:bg-primary-500/20 rounded-2xl px-6 py-10 sm:px-12 sm:py-14 text-center">
+          <!-- Decorative SVG -->
+          <svg class="absolute -top-12 -end-12 w-48 h-48 text-primary-200 dark:text-primary-500/10" width="192" height="192" viewBox="0 0 192 192" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="96" cy="96" r="96" fill="currentColor" />
+          </svg>
+          <svg class="absolute -bottom-8 -start-8 w-32 h-32 text-primary-200 dark:text-primary-500/10" width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <circle cx="64" cy="64" r="64" fill="currentColor" />
+          </svg>
+
+          <div class="relative z-10 max-w-md mx-auto">
+            <h2 class="font-medium text-foreground text-xl sm:text-2xl mb-3">
+              Subscribe &amp; Save
+            </h2>
+            <p class="text-sm sm:text-base text-muted-foreground-1 mb-6">
+              Get freshly roasted beans delivered to your door every month. Save 15% on every order and never run out of your favorites.
+            </p>
+            <form class="flex flex-col sm:flex-row gap-3" onsubmit="event.preventDefault();">
+              <input type="email" placeholder="Your email address" class="flex-1 py-2.5 px-4 text-sm rounded-xl bg-background border border-line-2 text-foreground placeholder:text-muted-foreground-1 focus:outline-hidden focus:ring-2 focus:ring-primary" aria-label="Email address">
+              <button type="submit" class="py-2.5 px-5 text-sm font-medium rounded-xl bg-primary border border-primary-line text-primary-foreground hover:bg-primary-hover focus:outline-hidden focus:bg-primary-focus transition whitespace-nowrap">
+                Subscribe
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <!-- End Subscribe -->
 
       <div class="mt-10 lg:mt-20 text-center">
         <a class="relative inline-block font-medium md:text-lg text-foreground before:absolute before:bottom-0.5 before:inset-s-0 before:-z-1 before:w-full before:h-1 before:bg-primary hover:before:bg-secondary-hover focus:outline-hidden focus:before:bg-secondary-focus" href="../../pro/coffee-shop/listings.html">
