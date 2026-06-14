@@ -13,6 +13,7 @@ The Overlay Tailwind plugin is an unstyled JavaScript utility for creating modal
 - [JavaScript API](#javascript-api)
 - [Events](#events)
 - [Common Patterns](#common-patterns)
+- [Notification Center Drawer](#notification-center-drawer)
 - [License](#license)
 
 ## Overview
@@ -370,6 +371,245 @@ Control overlay from external buttons.
     });
   }
 </script>
+```
+
+## Notification Center Drawer
+
+A right-side drawer that displays unread messages and notifications. This example demonstrates three key overlay features working together:
+
+- **Static backdrop** (`[--overlay-backdrop:static]`) — prevents the drawer from closing when users click outside it, keeping the notification center visible until explicitly dismissed.
+- **Scrollable content** (`overflow-y-auto`) — the notification list scrolls independently when messages exceed the available height.
+- **Unread message indicators** — visual badges and unread/read styling driven entirely by Tailwind utility classes.
+
+### Trigger Button
+
+Add a bell icon with an unread-count badge to signal pending notifications.
+
+```html
+<button type="button"
+  class="relative inline-flex justify-center items-center size-9 rounded-lg border border-gray-200 bg-white text-gray-800 shadow-xs hover:bg-gray-50 focus:outline-hidden focus:bg-gray-50 disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-800 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-700 dark:focus:bg-neutral-700"
+  aria-haspopup="dialog" aria-expanded="false" aria-controls="hs-notification-drawer"
+  data-hs-overlay="#hs-notification-drawer">
+  <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+  </svg>
+  <span class="absolute -top-1 -end-1 flex justify-center items-center size-4 bg-blue-600 text-white rounded-full text-[10px]">
+    3
+  </span>
+</button>
+```
+
+### Drawer Markup
+
+The outer container spans the full viewport (`size-full fixed top-0 start-0 pointer-events-none`) and carries the `hs-overlay` class plus all configuration modifiers. The inner wrapper (`pointer-events-auto`) is the visible drawer panel that slides in from the right edge.
+
+```html
+<div id="hs-notification-drawer"
+  class="hs-overlay [--overlay-backdrop:static]
+    hs-overlay-open:opacity-100 hs-overlay-open:duration-500 opacity-0 transition-all
+    size-full fixed top-0 start-0 z-80 overflow-x-hidden overflow-y-auto pointer-events-none"
+  data-hs-overlay-options='{"emulateScrollbarSpace":true}'
+  role="dialog" tabindex="-1" aria-label="Notifications">
+
+  <div class="hs-overlay-open:translate-x-0 translate-x-full transition-transform duration-300
+    m-3 ms-auto w-full max-w-sm pointer-events-auto
+    bg-white rounded-xl shadow-lg
+    dark:bg-neutral-800 dark:border dark:border-neutral-700">
+
+    <!-- Header -->
+    <div class="flex justify-between items-center py-3 px-4 border-b border-gray-200 dark:border-neutral-700">
+      <h3 class="font-semibold text-gray-800 dark:text-neutral-200">
+        Notifications
+        <span class="ms-1 inline-flex items-center gap-x-1.5 py-0.5 px-2 rounded-full bg-blue-100 text-blue-800 text-xs dark:bg-blue-800/30 dark:text-blue-400">
+          3 new
+        </span>
+      </h3>
+      <button type="button"
+        class="flex justify-center items-center size-7 rounded-full border border-transparent text-gray-800 hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 disabled:opacity-50 disabled:pointer-events-none dark:text-neutral-200 dark:hover:bg-neutral-700 dark:focus:bg-neutral-700"
+        data-hs-overlay="#hs-notification-drawer">
+        <span class="sr-only">Close</span>
+        <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable notification list -->
+    <div class="max-h-[70vh] overflow-y-auto [&::-webkit-scrollbar]:w-2
+      [&::-webkit-scrollbar-thumb]:rounded-full
+      [&::-webkit-scrollbar-track]:bg-gray-100
+      [&::-webkit-scrollbar-thumb]:bg-gray-300
+      dark:[&::-webkit-scrollbar-track]:bg-neutral-700
+      dark:[&::-webkit-scrollbar-thumb]:bg-neutral-500">
+
+      <!-- Unread item (blue dot + bold text) -->
+      <div class="py-4 px-5 border-b border-gray-200 hover:bg-gray-50 focus:outline-hidden dark:border-neutral-700 dark:hover:bg-neutral-700/50">
+        <div class="flex gap-x-3">
+          <div class="shrink-0 mt-0.5">
+            <span class="block size-2 rounded-full bg-blue-600"></span>
+          </div>
+          <div class="grow">
+            <div class="flex justify-between items-center gap-x-2">
+              <h5 class="font-semibold text-sm text-gray-800 dark:text-neutral-200">New order received</h5>
+              <span class="text-xs text-gray-500 dark:text-neutral-500">2m ago</span>
+            </div>
+            <p class="text-sm text-gray-600 dark:text-neutral-400">
+              Order #4821 has been placed by John Doe. Please review and confirm.
+            </p>
+            <a class="mt-1.5 inline-flex items-center gap-x-1 text-sm font-medium text-blue-600 decoration-2 hover:underline focus:outline-hidden focus:underline dark:text-blue-500" href="#">
+              View order
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Unread item (avatar) -->
+      <div class="py-4 px-5 border-b border-gray-200 hover:bg-gray-50 focus:outline-hidden dark:border-neutral-700 dark:hover:bg-neutral-700/50">
+        <div class="flex gap-x-3">
+          <img class="shrink-0 mt-0.5 size-8 rounded-full"
+            src="https://i.pravatar.cc/40?img=11" alt="Avatar">
+          <div class="grow">
+            <div class="flex justify-between items-center gap-x-2">
+              <h5 class="font-semibold text-sm text-gray-800 dark:text-neutral-200">Sarah left a comment</h5>
+              <span class="text-xs text-gray-500 dark:text-neutral-500">15m ago</span>
+            </div>
+            <p class="text-sm text-gray-600 dark:text-neutral-400">
+              "Looks great! Can we schedule a quick review call for tomorrow?"
+            </p>
+            <a class="mt-1.5 inline-flex items-center gap-x-1 text-sm font-medium text-blue-600 decoration-2 hover:underline focus:outline-hidden focus:underline dark:text-blue-500" href="#">
+              Reply
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Unread item (system notification) -->
+      <div class="py-4 px-5 border-b border-gray-200 hover:bg-gray-50 focus:outline-hidden dark:border-neutral-700 dark:hover:bg-neutral-700/50">
+        <div class="flex gap-x-3">
+          <div class="shrink-0 mt-0.5 flex justify-center items-center size-8 rounded-full bg-amber-100 dark:bg-amber-800/30">
+            <svg class="shrink-0 size-4 text-amber-600 dark:text-amber-500" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+              <path d="M12 9v4"/><path d="M12 17h.01"/>
+            </svg>
+          </div>
+          <div class="grow">
+            <div class="flex justify-between items-center gap-x-2">
+              <h5 class="font-semibold text-sm text-gray-800 dark:text-neutral-200">Server alert</h5>
+              <span class="text-xs text-gray-500 dark:text-neutral-500">1h ago</span>
+            </div>
+            <p class="text-sm text-gray-600 dark:text-neutral-400">
+              CPU usage exceeded 90% on production server us-east-1.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Read item (no indicator, muted text) -->
+      <div class="py-4 px-5 border-b border-gray-200 hover:bg-gray-50 focus:outline-hidden dark:border-neutral-700 dark:hover:bg-neutral-700/50">
+        <div class="flex gap-x-3">
+          <img class="shrink-0 mt-0.5 size-8 rounded-full"
+            src="https://i.pravatar.cc/40?img=32" alt="Avatar">
+          <div class="grow">
+            <div class="flex justify-between items-center gap-x-2">
+              <h5 class="text-sm text-gray-500 dark:text-neutral-500">Invoice paid</h5>
+              <span class="text-xs text-gray-400 dark:text-neutral-600">2d ago</span>
+            </div>
+            <p class="text-sm text-gray-400 dark:text-neutral-600">
+              Invoice #1024 from Acme Inc. has been successfully processed.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Read item -->
+      <div class="py-4 px-5 border-b border-gray-200 hover:bg-gray-50 focus:outline-hidden dark:border-neutral-700 dark:hover:bg-neutral-700/50">
+        <div class="flex gap-x-3">
+          <div class="shrink-0 mt-0.5 flex justify-center items-center size-8 rounded-full bg-gray-100 dark:bg-neutral-700">
+            <svg class="shrink-0 size-4 text-gray-500 dark:text-neutral-500" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+              <circle cx="9" cy="7" r="4"/>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+            </svg>
+          </div>
+          <div class="grow">
+            <div class="flex justify-between items-center gap-x-2">
+              <h5 class="text-sm text-gray-500 dark:text-neutral-500">New team member</h5>
+              <span class="text-xs text-gray-400 dark:text-neutral-600">5d ago</span>
+            </div>
+            <p class="text-sm text-gray-400 dark:text-neutral-600">
+              Emily Johnson has joined the Engineering team.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Read item -->
+      <div class="py-4 px-5 hover:bg-gray-50 focus:outline-hidden dark:hover:bg-neutral-700/50">
+        <div class="flex gap-x-3">
+          <div class="shrink-0 mt-0.5">
+            <span class="block size-2 rounded-full bg-gray-300 dark:bg-neutral-600"></span>
+          </div>
+          <div class="grow">
+            <div class="flex justify-between items-center gap-x-2">
+              <h5 class="text-sm text-gray-500 dark:text-neutral-500">Deployment complete</h5>
+              <span class="text-xs text-gray-400 dark:text-neutral-600">1w ago</span>
+            </div>
+            <p class="text-sm text-gray-400 dark:text-neutral-600">
+              Production build v2.4.0 deployed successfully.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="p-4 border-t border-gray-200 dark:border-neutral-700">
+      <a class="w-full py-2.5 px-4 inline-flex justify-center items-center gap-x-2 text-sm font-medium rounded-lg border border-transparent bg-blue-600 text-white hover:bg-blue-700 focus:outline-hidden focus:bg-blue-700 disabled:opacity-50 disabled:pointer-events-none"
+        href="#">
+        View all notifications
+      </a>
+    </div>
+  </div>
+</div>
+```
+
+### How It Works
+
+| Feature | Mechanism |
+| --- | --- |
+| Drawer position | `size-full fixed top-0 start-0` on the outer container makes it span the viewport; `ms-auto` on the inner wrapper pushes the panel to the right edge |
+| Static backdrop | `[--overlay-backdrop:static]` prevents closing on outside clicks — the drawer stays open until the user explicitly closes it via the close button |
+| Scrollable content | `max-h-[70vh] overflow-y-auto` on the list container creates an independent scroll area with custom-styled WebKit scrollbar |
+| Slide animation | `translate-x-full` → `hs-overlay-open:translate-x-0` slides the panel in from the right; `opacity-0` → `hs-overlay-open:opacity-100` fades the backdrop |
+| Unread vs. read | Unread items use a blue dot (`bg-blue-600`), bold `font-semibold` titles, and a colored avatar/icon; read items use muted `text-gray-500` text with gray dots |
+| Layout stability | `emulateScrollbarSpace: true` in `data-hs-overlay-options` adds compensating body padding to prevent a horizontal layout shift when the scrollbar disappears |
+
+### Programmatic Usage
+
+Open the notification drawer from JavaScript — for example, after an incoming push message:
+
+```javascript
+// Open the notification drawer when a new message arrives
+function onNewNotification() {
+  HSOverlay.open('#hs-notification-drawer');
+
+  // Update the unread badge on the trigger button
+  const badge = document.querySelector('[data-hs-overlay="#hs-notification-drawer"] span');
+  if (badge) {
+    const count = parseInt(badge.textContent, 10) + 1;
+    badge.textContent = count;
+  }
+}
+
+// React to open/close lifecycle events
+const instance = HSOverlay.getInstance('#hs-notification-drawer', true);
+if (instance) {
+  instance.element.on('close', () => {
+    console.log('Notification drawer closed');
+  });
+}
 ```
 
 ## License
