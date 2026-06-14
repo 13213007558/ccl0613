@@ -90,9 +90,23 @@ def append_ic_lora_reference_video_conditionings(  # noqa: PLR0913
     ref_height = height // scale
     ref_width = width // scale
 
-    for video_path, strength in video_conditioning:
+    for video_index, (video_path, strength) in enumerate(video_conditioning):
         frame_gen = decode_video_by_frame(path=video_path, frame_cap=num_frames, device=device)
-        video = video_preprocess(frame_gen, ref_height, ref_width, dtype, device)
+        try:
+            video = video_preprocess(frame_gen, ref_height, ref_width, dtype, device)
+        except ValueError as exc:
+            raise ValueError(
+                f"Reference video at index {video_index} ('{video_path}') produced 0 usable frames. "
+                "The video may be corrupted or contain no decodable video stream."
+            ) from exc
+
+        actual_frames = video.shape[2]
+        if actual_frames < num_frames:
+            raise ValueError(
+                f"Reference video at index {video_index} ('{video_path}') yielded only {actual_frames} "
+                f"frame(s), but {num_frames} were requested. The video may be too short or corrupted."
+            )
+
         if tiling_config is not None:
             encoded_video = video_encoder.tiled_encode(video, tiling_config)
         else:

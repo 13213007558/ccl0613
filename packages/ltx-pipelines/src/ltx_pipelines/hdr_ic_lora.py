@@ -600,22 +600,31 @@ class HDRICLoraPipeline:
         # In high-quality HDR mode, load half the frames then duplicate each one.
         load_frame_cap = (num_frames + 1) // 2 if high_quality_hdr else num_frames
 
-        for video_path, strength in video_conditioning:
-            video = torch.cat(
-                list(
-                    load_video_conditioning_hdr(
-                        video_path=video_path,
-                        height=ref_height,
-                        width=ref_width,
-                        frame_cap=load_frame_cap,
-                        dtype=self.dtype,
-                        device=self.device,
-                        hdr_transform=self.hdr_transform,
-                        resize_mode=ResizeMode.REFLECT_PAD,
-                    )
-                ),
-                dim=2,
+        for video_index, (video_path, strength) in enumerate(video_conditioning):
+            frames = list(
+                load_video_conditioning_hdr(
+                    video_path=video_path,
+                    height=ref_height,
+                    width=ref_width,
+                    frame_cap=load_frame_cap,
+                    dtype=self.dtype,
+                    device=self.device,
+                    hdr_transform=self.hdr_transform,
+                    resize_mode=ResizeMode.REFLECT_PAD,
+                )
             )
+            if not frames:
+                raise ValueError(
+                    f"HDR reference video at index {video_index} ('{video_path}') produced 0 usable "
+                    "frames. The video may be corrupted or contain no decodable video stream."
+                )
+            if len(frames) < load_frame_cap:
+                raise ValueError(
+                    f"HDR reference video at index {video_index} ('{video_path}') yielded only "
+                    f"{len(frames)} frame(s), but {load_frame_cap} were requested. "
+                    "The video may be too short or corrupted."
+                )
+            video = torch.cat(frames, dim=2)
             if high_quality_hdr:
                 video = video.repeat_interleave(2, dim=2)[:, :, :num_frames, :, :]
             if tiling_config is not None and ref_height * ref_width > self._tiled_vae_encode_threshold:
