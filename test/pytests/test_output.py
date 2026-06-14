@@ -84,7 +84,7 @@ def test_get_output_margin_renders_prompt_once_and_counts_status_lines(monkeypat
     cli.prompt_lines = 0
     cli.prompt_format = 'ignored'
     cli.prompt_session = None
-    cli.get_reserved_space = lambda: 2  # type: ignore[assignment]
+    cli.get_reserved_space = lambda terminal_height=None: 2  # type: ignore[assignment]
     monkeypatch.setattr(output_module.repl_mode, 'render_prompt_string', lambda *_args: FormattedText([('', 'one\ntwo')]))
     monkeypatch.setattr(output_module.special, 'is_timing_enabled', lambda: True)
 
@@ -98,7 +98,7 @@ def test_get_output_margin_uses_prompt_session_render_counter(monkeypatch: pytes
     cli = make_bare_mycli()
     cli.prompt_lines = 0
     cli.prompt_session = cast(Any, SimpleNamespace(app=SimpleNamespace(render_counter=9)))
-    cli.get_reserved_space = lambda: 1  # type: ignore[assignment]
+    cli.get_reserved_space = lambda terminal_height=None: 1  # type: ignore[assignment]
     render_counters: list[int] = []
 
     def render_prompt_string(_cli: Any, _prompt_format: str, render_counter: int) -> FormattedText:
@@ -116,7 +116,7 @@ def test_output_writes_lines_sinks_and_status(monkeypatch: pytest.MonkeyPatch) -
     cli = make_bare_mycli()
     cli.prompt_session = None
     cli.explicit_pager = False
-    cli.get_output_margin = lambda status=None: 1  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
     logged: list[Any] = []
     tee: list[str] = []
     once: list[str] = []
@@ -151,7 +151,7 @@ def test_output_uses_prompt_session_size(monkeypatch: pytest.MonkeyPatch) -> Non
     )
     cli.explicit_pager = False
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: 1  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
     printed_lines: list[str] = []
     monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
     monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
@@ -170,7 +170,7 @@ def test_output_flushes_buffer_when_content_does_not_fit(monkeypatch: pytest.Mon
     cli.prompt_session = None
     cli.explicit_pager = False
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: output_module.DEFAULT_HEIGHT  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: output_module.DEFAULT_HEIGHT  # type: ignore[assignment]
     printed_lines: list[str] = []
     monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
     monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
@@ -189,7 +189,7 @@ def test_output_switches_to_pager_when_content_does_not_fit(monkeypatch: pytest.
     cli.prompt_session = None
     cli.explicit_pager = False
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: output_module.DEFAULT_HEIGHT  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: output_module.DEFAULT_HEIGHT  # type: ignore[assignment]
     paged_lines: list[str] = []
     monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
     monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
@@ -207,7 +207,7 @@ def test_output_redirected_skips_screen_printing(monkeypatch: pytest.MonkeyPatch
     cli = make_bare_mycli()
     cli.prompt_session = None
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: 1  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
     printed_lines: list[str] = []
     monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
     monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
@@ -224,7 +224,7 @@ def test_output_redirected_skips_screen_printing(monkeypatch: pytest.MonkeyPatch
 def test_output_uses_warning_status_style(monkeypatch: pytest.MonkeyPatch) -> None:
     cli = make_bare_mycli()
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: 1  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
     printed_status: list[Any] = []
     monkeypatch.setattr(prompt_toolkit, 'print_formatted_text', lambda text, style=None: printed_status.append(text))
 
@@ -236,7 +236,7 @@ def test_output_uses_warning_status_style(monkeypatch: pytest.MonkeyPatch) -> No
 def test_output_preserves_formatted_status(monkeypatch: pytest.MonkeyPatch) -> None:
     cli = make_bare_mycli()
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: 1  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
     printed_status: list[Any] = []
     monkeypatch.setattr(prompt_toolkit, 'print_formatted_text', lambda text, style=None: printed_status.append(text))
     status = FormattedText([('class:custom', 'formatted')])
@@ -251,7 +251,7 @@ def test_output_sends_buffer_to_pager_when_pager_is_explicit(monkeypatch: pytest
     cli.prompt_session = None
     cli.explicit_pager = True
     cli.log_output = lambda value: None  # type: ignore[assignment]
-    cli.get_output_margin = lambda status=None: 1  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
     paged_lines: list[str] = []
     monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
     monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
@@ -426,3 +426,123 @@ def test_get_reserved_space_caps_ratio(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, 'get_terminal_size', lambda *args, **kwargs: (120, 40))
 
     assert OutputMixin.get_reserved_space(cli) == 8
+
+
+def test_get_reserved_space_uses_provided_height_over_shutil(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli = make_bare_mycli()
+    monkeypatch.setattr(shutil, 'get_terminal_size', lambda *a, **kw: (80, 10))
+
+    # Explicit height=50 -> min(round(50*0.45), 8) = 8
+    assert OutputMixin.get_reserved_space(cli, terminal_height=50) == 8
+    # Without explicit height -> falls back to shutil: min(round(10*0.45), 8) = 5
+    assert OutputMixin.get_reserved_space(cli) == 5
+
+
+def test_output_ansi_codes_do_not_inflate_line_width(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lines with ANSI escapes should be measured by visual width, not len()."""
+    cli = make_bare_mycli()
+    cli.prompt_session = cast(
+        Any,
+        SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=10, rows=100))),
+    )
+    cli.explicit_pager = False
+    cli.log_output = lambda value: None  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
+    printed_lines: list[str] = []
+    paged_lines: list[str] = []
+    monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_pipe_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'is_redirected', lambda: False)
+    monkeypatch.setattr(output_module.special, 'is_pager_enabled', lambda: True)
+    monkeypatch.setattr(click, 'secho', lambda value, **_kwargs: printed_lines.append(value))
+    monkeypatch.setattr(click, 'echo_via_pager', lambda values: paged_lines.extend(list(values)))
+
+    # '\x1b[31mhi\x1b[0m' has len()=12 > columns=10, but visual width=2 < 10.
+    # Should NOT trigger pager.
+    OutputMixin.output(cli, itertools.chain(['\x1b[31mhi\x1b[0m']), SQLResult())
+
+    assert printed_lines == ['\x1b[31mhi\x1b[0m']
+    assert paged_lines == []
+
+
+def test_output_wrapped_lines_count_as_multiple_visual_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A line wider than the terminal should consume multiple visual rows."""
+    cli = make_bare_mycli()
+    cli.prompt_session = cast(
+        Any,
+        SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=80, rows=10))),
+    )
+    cli.explicit_pager = False
+    cli.log_output = lambda value: None  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
+    paged_lines: list[str] = []
+    monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_pipe_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'is_redirected', lambda: False)
+    monkeypatch.setattr(output_module.special, 'is_pager_enabled', lambda: True)
+    monkeypatch.setattr(click, 'echo_via_pager', lambda values: paged_lines.extend(list(values)))
+
+    # 5 lines of 160 chars each -> 2 visual rows each -> 10 visual rows total.
+    # Available = 10 - 1 = 9. So 10 > 9 -> pager should trigger.
+    wide_line = 'x' * 160
+    OutputMixin.output(cli, itertools.chain([wide_line] * 5), SQLResult())
+
+    assert len(paged_lines) == 5
+
+
+def test_output_short_lines_do_not_trigger_pager(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Lines that fit both in width and row count should not trigger pager."""
+    cli = make_bare_mycli()
+    cli.prompt_session = cast(
+        Any,
+        SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=80, rows=10))),
+    )
+    cli.explicit_pager = False
+    cli.log_output = lambda value: None  # type: ignore[assignment]
+    cli.get_output_margin = lambda status=None, terminal_height=None: 1  # type: ignore[assignment]
+    printed_lines: list[str] = []
+    paged_lines: list[str] = []
+    monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_pipe_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'is_redirected', lambda: False)
+    monkeypatch.setattr(output_module.special, 'is_pager_enabled', lambda: True)
+    monkeypatch.setattr(click, 'secho', lambda value, **_kwargs: printed_lines.append(value))
+    monkeypatch.setattr(click, 'echo_via_pager', lambda values: paged_lines.extend(list(values)))
+
+    # 5 lines of 40 chars each -> 1 visual row each -> 5 visual rows total.
+    # Available = 10 - 1 = 9. So 5 <= 9 -> no pager.
+    OutputMixin.output(cli, itertools.chain(['x' * 40] * 5), SQLResult())
+
+    assert len(printed_lines) == 5
+    assert paged_lines == []
+
+
+def test_output_passes_size_rows_to_get_output_margin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """output() should pass its size_rows to get_output_margin for consistency."""
+    cli = make_bare_mycli()
+    cli.prompt_session = cast(
+        Any,
+        SimpleNamespace(output=SimpleNamespace(get_size=lambda: SimpleNamespace(columns=80, rows=50))),
+    )
+    cli.explicit_pager = False
+    cli.log_output = lambda value: None  # type: ignore[assignment]
+    received_heights: list[int | None] = []
+
+    def fake_get_output_margin(status=None, terminal_height=None):
+        received_heights.append(terminal_height)
+        return 1
+
+    cli.get_output_margin = fake_get_output_margin  # type: ignore[assignment]
+    monkeypatch.setattr(output_module.special, 'write_tee', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'write_pipe_once', lambda value: None)
+    monkeypatch.setattr(output_module.special, 'is_redirected', lambda: False)
+    monkeypatch.setattr(output_module.special, 'is_pager_enabled', lambda: False)
+    monkeypatch.setattr(click, 'secho', lambda value, **_kwargs: None)
+
+    OutputMixin.output(cli, itertools.chain(['row']), SQLResult())
+
+    assert received_heights == [50]

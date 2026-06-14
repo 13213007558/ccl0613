@@ -194,7 +194,7 @@ def make_repl_cli(sqlexecute: Any | None = None) -> Any:
     cli.log_queries = log_queries
     cli.title_calls = 0
     cli.sqlexecute = sqlexecute
-    cli.get_reserved_space = lambda: 3
+    cli.get_reserved_space = lambda terminal_height=None: 3
     cli.get_last_query = lambda: cli.query_history[-1].query if cli.query_history else None
     cli.configure_pager = lambda: setattr(cli, 'pager_configured', cli.pager_configured + 1)
 

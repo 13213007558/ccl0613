@@ -42,7 +42,7 @@ class MyCliState(Protocol):
 
     # Provided by OutputMixin itself; declared so cross-method calls type-check.
     def log_output(self, output: str | AnyFormattedText) -> None: ...
-    def get_output_margin(self, status: str | None = None) -> int: ...
+    def get_output_margin(self, status: str | None = None, terminal_height: int | None = None) -> int: ...
     def get_reserved_space(self) -> int: ...
 
 
@@ -91,7 +91,7 @@ class OutputMixin(MyCliState):
         self.log_output(s)
         click.secho(s, **kwargs)
 
-    def get_output_margin(self, status: str | None = None) -> int:
+    def get_output_margin(self, status: str | None = None, terminal_height: int | None = None) -> int:
         """Get the output margin for prompt, footer, timing, and status."""
         if not self.prompt_lines:
             if self.prompt_session and self.prompt_session.app:
@@ -100,7 +100,7 @@ class OutputMixin(MyCliState):
                 render_counter = 0
             prompt_string = repl_mode.render_prompt_string(self, self.prompt_format, render_counter)
             self.prompt_lines = to_plain_text(prompt_string).count('\n') + 1
-        margin = self.get_reserved_space() + self.prompt_lines
+        margin = self.get_reserved_space(terminal_height) + self.prompt_lines
         if special.is_timing_enabled():
             margin += 1
         if status:
@@ -124,12 +124,13 @@ class OutputMixin(MyCliState):
                 size_columns = DEFAULT_WIDTH
                 size_rows = DEFAULT_HEIGHT
 
-            margin = self.get_output_margin(result.status_plain)
+            margin = self.get_output_margin(result.status_plain, size_rows)
 
             fits = True
             buf = []
+            visual_rows = 0
             output_via_pager = self.explicit_pager and special.is_pager_enabled()
-            for i, line in enumerate(output, 1):
+            for line in output:
                 self.log_output(line)
                 special.write_tee(line)
                 special.write_once(line)
@@ -139,7 +140,17 @@ class OutputMixin(MyCliState):
                     pass
                 elif fits or output_via_pager:
                     buf.append(line)
-                    if len(line) > size_columns or i > (size_rows - margin):
+                    # Fast-path: len() >= visual width, so short lines
+                    # (no ANSI codes) skip the strip_ansi call entirely.
+                    if len(line) > size_columns:
+                        visual_width = len(strip_ansi(line))
+                    else:
+                        visual_width = len(line)
+                    if visual_width > 0:
+                        visual_rows += (visual_width - 1) // size_columns + 1
+                    else:
+                        visual_rows += 1
+                    if visual_width > size_columns or visual_rows > (size_rows - margin):
                         fits = False
                         if not self.explicit_pager and special.is_pager_enabled():
                             output_via_pager = True
@@ -283,9 +294,10 @@ class OutputMixin(MyCliState):
 
         return output
 
-    def get_reserved_space(self) -> int:
+    def get_reserved_space(self, terminal_height: int | None = None) -> int:
         """Get the number of lines to reserve for the completion menu."""
         reserved_space_ratio = 0.45
         max_reserved_space = 8
-        _, height = shutil.get_terminal_size()
-        return min(int(round(height * reserved_space_ratio)), max_reserved_space)
+        if terminal_height is None:
+            _, terminal_height = shutil.get_terminal_size()
+        return min(int(round(terminal_height * reserved_space_ratio)), max_reserved_space)

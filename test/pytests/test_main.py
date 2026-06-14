@@ -2367,7 +2367,7 @@ def test_get_output_margin_uses_prompt_session_render_counter(monkeypatch: pytes
     cli = make_bare_mycli()
     render_counters: list[int] = []
     cli.prompt_lines = 0
-    cli.get_reserved_space = lambda: 2  # type: ignore[assignment]
+    cli.get_reserved_space = lambda terminal_height=None: 2  # type: ignore[assignment]
     cli.prompt_session = cast(
         Any,
         SimpleNamespace(app=SimpleNamespace(render_counter=7)),
