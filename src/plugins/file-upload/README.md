@@ -13,6 +13,7 @@ Tailwind CSS File Upload plugin using Dropzone library to enable drag-and-drop f
 - [JavaScript API](#javascript-api)
 - [Events](#events)
 - [Common Patterns](#common-patterns)
+- [Failure & Retry Example](#failure--retry-example)
 - [License](#license)
 
 ## Overview
@@ -355,6 +356,246 @@ Hide trigger after files are added.
 }'>
   <!-- File upload structure -->
 </div>
+```
+
+## Failure & Retry Example
+
+The following example demonstrates a realistic file upload interface with drag-and-drop styling, file restriction hints, error state handling, and a retry button. It uses the global `hs-error:*` Tailwind variant (defined in `variants.css`) to style failed items and custom JavaScript to handle retry logic via the underlying Dropzone instance.
+
+> **Note:** No real backend is required. The example uses a mock URL and simulates failure through Dropzone's `error` event so you can verify the visual states locally.
+
+### HTML
+
+```html
+<div id="hs-file-upload-retry" data-hs-file-upload='{
+  "url": "/api/upload",
+  "maxFilesize": 5,
+  "acceptedFiles": ".pdf,.doc,.docx,.png,.jpg,.jpeg",
+  "maxFiles": 5,
+  "autoHideTrigger": true
+}'>
+  <!-- Preview template -->
+  <template data-hs-file-upload-preview>
+    <div class="p-3 bg-white border border-solid border-gray-300 rounded-xl
+                hs-error:border-red-300 hs-error:bg-red-50
+                dark:bg-neutral-800 dark:border-neutral-600
+                dark:hs-error:border-red-500/30 dark:hs-error:bg-red-500/10">
+      <!-- Top row: icon + file info + actions -->
+      <div class="mb-2 flex justify-between items-center">
+        <div class="flex items-center gap-x-3">
+          <span class="size-8 flex justify-center items-center border border-gray-200 text-gray-500 rounded-lg
+                       hs-error:border-red-200 hs-error:text-red-500
+                       dark:border-neutral-700 dark:text-neutral-500
+                       dark:hs-error:border-red-500/30 dark:hs-error:text-red-400"
+                data-hs-file-upload-file-icon>
+            <img class="hidden" data-dz-thumbnail />
+          </span>
+          <div>
+            <p class="text-sm font-medium text-gray-800 dark:text-white">
+              <span class="truncate inline-block max-w-75 align-bottom"
+                    data-hs-file-upload-file-name></span>.<span data-hs-file-upload-file-ext></span>
+            </p>
+            <p class="text-xs text-gray-500 dark:text-neutral-500"
+               data-hs-file-upload-file-size></p>
+          </div>
+        </div>
+        <div class="inline-flex items-center gap-x-2">
+          <!-- Retry button (visible only on error) -->
+          <button type="button"
+                  class="hidden hs-error:inline-flex items-center gap-x-1 text-xs font-medium text-red-600 hover:text-red-800
+                         dark:text-red-400 dark:hover:text-red-300"
+                  data-hs-file-upload-retry>
+            <svg class="size-3.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+              <path d="M3 3v5h5"/>
+              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+              <path d="M16 16h5v5"/>
+            </svg>
+            Retry
+          </button>
+          <!-- Remove button -->
+          <button type="button"
+                  class="text-gray-500 hover:text-gray-800 dark:text-neutral-500 dark:hover:text-neutral-200"
+                  data-hs-file-upload-remove>
+            <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                 stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+              <line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <!-- Error message (visible only on error) -->
+      <p class="hidden hs-error:block text-xs text-red-600 mb-2 dark:text-red-400"
+         data-hs-file-upload-error-msg>
+        Upload failed. Please try again.
+      </p>
+      <!-- Progress bar -->
+      <div class="flex items-center gap-x-3 whitespace-nowrap">
+        <div class="flex w-full h-2 bg-gray-200 rounded-full overflow-hidden dark:bg-neutral-700"
+             role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"
+             data-hs-file-upload-progress-bar>
+          <div class="flex flex-col justify-center rounded-full overflow-hidden
+                      bg-blue-600 text-xs text-white text-center whitespace-nowrap
+                      transition-all duration-500
+                      hs-file-upload-complete:bg-green-600
+                      hs-error:bg-red-500
+                      dark:bg-blue-500 dark:hs-error:bg-red-400"
+               style="width: 0"
+               data-hs-file-upload-progress-bar-pane></div>
+        </div>
+        <div class="w-10 text-end">
+          <span class="text-sm text-gray-800 dark:text-white">
+            <span data-hs-file-upload-progress-bar-value>0</span>%
+          </span>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <!-- Drop zone trigger -->
+  <div class="relative flex flex-col items-center justify-center p-6 sm:p-10
+              border-2 border-dashed border-gray-300 rounded-xl cursor-pointer
+              hover:border-gray-400 transition-colors
+              dark:border-neutral-600 dark:hover:border-neutral-500"
+       data-hs-file-upload-trigger>
+    <svg class="size-10 text-gray-400 mb-3 dark:text-neutral-500"
+         xmlns="http://www.w3.org/2000/svg" width="24" height="24"
+         viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"
+         stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" x2="12" y1="3" y2="15"/>
+    </svg>
+    <p class="text-sm font-medium text-gray-800 dark:text-white">
+      Drag and drop files here or <span class="text-blue-600 dark:text-blue-500">browse</span>
+    </p>
+    <p class="mt-1 text-xs text-gray-500 dark:text-neutral-500">
+      PDF, DOC, DOCX, PNG, JPG up to 5 MB &middot; Max 5 files
+    </p>
+  </div>
+
+  <!-- Previews container -->
+  <div class="mt-3 space-y-2" data-hs-file-upload-previews></div>
+
+  <!-- Clear all button -->
+  <div class="mt-3 text-end">
+    <button type="button"
+            class="text-xs font-medium text-gray-500 hover:text-gray-800
+                   dark:text-neutral-500 dark:hover:text-neutral-200"
+            data-hs-file-upload-clear>
+      Clear all
+    </button>
+  </div>
+</div>
+```
+
+### JavaScript
+
+After the plugin is initialized, attach error and retry handlers via the Dropzone instance:
+
+```javascript
+// Get the file upload instance
+const instance = HSFileUpload.getInstance('#hs-file-upload-retry', true);
+
+if (instance) {
+  const { element } = instance;
+  const { dropzone } = element;
+
+  if (dropzone) {
+    // Handle upload errors: add .error class and show error message
+    dropzone.on('error', (file, errorMessage) => {
+      const { previewElement } = file;
+
+      // Add error class — activates hs-error:* Tailwind variants
+      previewElement.classList.add('error');
+
+      // Update error message if a custom element exists
+      const errorMsg = previewElement.querySelector('[data-hs-file-upload-error-msg]');
+      if (errorMsg) {
+        errorMsg.textContent = typeof errorMessage === 'string'
+          ? errorMessage
+          : 'Upload failed. Please try again.';
+      }
+    });
+
+    // Remove error state when a retry starts
+    dropzone.on('sending', (file) => {
+      const { previewElement } = file;
+
+      previewElement.classList.remove('error');
+
+      const errorMsg = previewElement.querySelector('[data-hs-file-upload-error-msg]');
+      if (errorMsg) errorMsg.textContent = '';
+    });
+
+    // Wire up retry buttons inside each preview item
+    // (Use Dropzone's addedfile event so the button exists in the DOM)
+    dropzone.on('addedfile', (file) => {
+      const retryBtn = file.previewElement.querySelector('[data-hs-file-upload-retry]');
+
+      if (retryBtn) {
+        retryBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+
+          // Re-enqueue the same file for upload
+          file.status = Dropzone.QUEUED;
+          dropzone.enqueueFile(file);
+        });
+      }
+    });
+  }
+}
+```
+
+### How It Works
+
+| Concern | Mechanism |
+| --- | --- |
+| **Error state styling** | The `dropzone.on('error')` handler adds the `.error` class to `previewElement`, which activates the global `hs-error:*` Tailwind variant (red borders, red progress bar, error message visibility). |
+| **Retry button** | The `[data-hs-file-upload-retry]` button is hidden by default (`hidden`) and shown only when the `.error` class is present (`hs-error:inline-flex`). Clicking it sets `file.status = Dropzone.QUEUED` and calls `dropzone.enqueueFile(file)` to re-upload the same file. |
+| **Clearing error state** | The `sending` event fires when Dropzone starts a new upload attempt. The handler removes `.error` and resets the error message. |
+| **File restrictions** | `maxFilesize`, `acceptedFiles`, and `maxFiles` are Dropzone options passed via `data-hs-file-upload`. The trigger area displays these limits as text hints for the user. |
+| **Drag-and-drop styling** | The trigger uses a dashed border, centered layout, and `hover:border-gray-400` transition. Dropzone's built-in `dz-drag-hover` class can be combined with additional Tailwind classes for a drag-over highlight if desired. |
+
+### Simulating Failure for Testing
+
+To test the error and retry flow without a real backend, you can intercept the upload with a mock response:
+
+```javascript
+// Force all uploads to fail (add before initializing the plugin)
+const instance = HSFileUpload.getInstance('#hs-file-upload-retry', true);
+
+if (instance) {
+  const { element } = instance;
+
+  // Override the URL to a mock endpoint that returns 500
+  element.dropzone.options.url = '/api/mock-upload-fail';
+}
+```
+
+Or use Dropzone's built-in mock file support to demonstrate a pre-populated error state:
+
+```javascript
+// Add a mock file that appears as already-failed
+const instance = HSFileUpload.getInstance('#hs-file-upload-retry', true);
+
+if (instance) {
+  const { dropzone } = instance.element;
+
+  dropzone.emit('addedfile', {
+    name: 'report-final.pdf',
+    size: 2048576,
+    type: 'application/pdf',
+    status: Dropzone.ERROR,
+  });
+  dropzone.emit('error', dropzone.files[dropzone.files.length - 1], 'Server returned 500 Internal Server Error');
+}
 ```
 
 ## License
