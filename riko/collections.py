@@ -122,7 +122,7 @@ class SyncPipe(PyPipe):
 
         self.threads = kwargs.get("threads", True)
         self.reuse_pool = kwargs.get("reuse_pool", True)
-        self.pool = kwargs.get("pool")
+        self._owns_pool = False
 
         if self.name:
             self.pipe = import_module("riko.modules.%s" % self.name).pipe
@@ -141,11 +141,18 @@ class SyncPipe(PyPipe):
 
             self.workers = workers or get_worker_cnt(length, self.threads)
             self.chunksize = chunksize or get_chunksize(length, self.workers)
-            self.pool = self.pool or def_pool(self.workers)
+
+            if kwargs.get("pool"):
+                self.pool = kwargs["pool"]
+            else:
+                self.pool = def_pool(self.workers)
+                self._owns_pool = True
+
             self.map = self.pool.imap if ordered else self.pool.imap_unordered
         else:
             self.workers = workers
             self.chunksize = chunksize
+            self.pool = kwargs.get("pool")
             self.map = map
 
     def __getattr__(self, name):
@@ -159,21 +166,72 @@ class SyncPipe(PyPipe):
 
         return SyncPipe(name, source=self.output, **kwargs)
 
+    def close(self):
+        """Close the worker pool and release resources.
+
+        Safe to call multiple times.  Only the pipe that *owns* the pool
+        (i.e. created it) will actually shut it down; pipes that received
+        an external pool via ``pool=`` or ``reuse_pool=True`` chaining
+        will skip the shutdown.
+        """
+        _close_pool(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+
+    def __del__(self):
+        self.close()
+
     @property
     def output(self):
         pipeline = partial(self.pipe, **self.kwargs)
 
         if self.parallelize:
             zipped = zip(self.source, repeat(pipeline))
-            mapped = self.map(listpipe, zipped, chunksize=self.chunksize)
+            try:
+                mapped = self.map(listpipe, zipped, chunksize=self.chunksize)
+            except BaseException:
+                # Eagerly terminate the pool on map dispatch failure so
+                # workers don't linger when the caller aborts.
+                # terminate() kills workers immediately — safe for both
+                # ThreadPool and multiprocessing.Pool.
+                if self._owns_pool and self.pool is not None:
+                    try:
+                        self.pool.terminate()
+                        self.pool.join()
+                    except Exception:
+                        pass
+                    self.pool = None
+                raise
+            result = multiplex(mapped)
         elif self.mapify:
-            mapped = self.map(pipeline, self.source)
+            try:
+                mapped = self.map(pipeline, self.source)
+            except BaseException:
+                if self._owns_pool and self.pool is not None:
+                    try:
+                        self.pool.terminate()
+                        self.pool.join()
+                    except Exception:
+                        pass
+                    self.pool = None
+                raise
+            result = multiplex(mapped)
+        else:
+            result = pipeline(self.source)
 
-        if self.parallelize and not self.reuse_pool:
-            self.pool.close()
-            self.pool.join()
+        # ThreadPool: safe to close here — threads share memory so the
+        # already-computed imap results remain consumable after close().
+        # multiprocessing.Pool: deferred to __del__ because imap returns
+        # a lazy iterator backed by a pipe; closing the pool would kill
+        # worker processes before the caller finishes consuming results.
+        if self.parallelize and not self.reuse_pool and self.threads:
+            _close_pool(self, force=True)
 
-        return multiplex(mapped) if self.mapify else pipeline(self.source)
+        return result
 
     @property
     def list(self):
@@ -201,19 +259,54 @@ class SyncCollection(PyCollection):
 
     def __init__(self, *args, **kwargs):
         super(SyncCollection, self).__init__(*args, **kwargs)
+        self._owns_pool = False
 
         if self.parallel:
             self.chunksize = get_chunksize(self.length, self.workers)
             self.pool = ThreadPool(self.workers)
+            self._owns_pool = True
             self.map = self.pool.imap_unordered
         else:
+            self.pool = None
             self.map = map
+
+    def close(self):
+        """Close the worker pool and release resources."""
+        _close_pool(self)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        self.close()
+
+    def __del__(self):
+        self.close()
 
     def fetch(self):
         """Fetch all source urls"""
         kwargs = {"chunksize": self.chunksize} if self.parallel else {}
-        mapped = self.map(getpipe, self.zargs, **kwargs)
-        return multiplex(mapped)
+        try:
+            mapped = self.map(getpipe, self.zargs, **kwargs)
+            result = multiplex(mapped)
+        except BaseException:
+            # terminate() kills workers immediately — safe for both
+            # ThreadPool and multiprocessing.Pool.
+            if self._owns_pool and self.pool is not None:
+                try:
+                    self.pool.terminate()
+                    self.pool.join()
+                except Exception:
+                    pass
+                self.pool = None
+            raise
+
+        # SyncCollection always uses ThreadPool — safe to close here
+        # because threads share memory and imap results remain consumable.
+        if self._owns_pool:
+            _close_pool(self, force=True)
+
+        return result
 
     def pipe(self, **kwargs):
         """Return a SyncPipe primed with the source feed"""
@@ -299,6 +392,29 @@ def get_chunksize(length, workers):
 def get_worker_cnt(length, threads=True):
     multiplier = 2 if threads else 1
     return min(length or 1, cpu_count() * multiplier)
+
+
+def _close_pool(obj, force=False):
+    """Close and join *obj.pool* if it exists and *obj* owns it.
+
+    *force* bypasses the ``_owns_pool`` guard so that internal callers
+    (exception paths, ``reuse_pool=False`` cleanup) can shut the pool
+    down immediately without waiting for ``__del__``.
+
+    Idempotent — once the pool is joined, ``pool`` is set to ``None``
+    so subsequent calls are no-ops.
+    """
+    pool = getattr(obj, "pool", None)
+    if pool is None:
+        return
+    if not (force or getattr(obj, "_owns_pool", False)):
+        return
+    try:
+        pool.close()
+        pool.join()
+    except Exception:
+        pass
+    obj.pool = None
 
 
 def lenish(source, default=50):
