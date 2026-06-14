@@ -44,10 +44,51 @@ DEFAULTS = {"combine": "and", "mode": "permit"}
 ITER_ATTRS = {"__next__", "next", "__iter__"}
 COMBINE_BOOLEAN = {"and": all, "or": any}
 
+# Operators that perform substring/regex matching. Unlike the numeric/date
+# comparison operators, they always operate on the *string* form of their
+# operands, so they must bypass the Decimal/date coercion in `_parse_x_y`.
+STRING_OPS = {"contains", "doesnotcontain", "matches"}
+
+
+def _stringify(value):
+    """Coerce a value to ``str`` for the string-based operators.
+
+    Real-world streams routinely contain dirty fields: a key may be absent
+    (so ``DotDict.get`` returns ``None``), explicitly ``None``, numeric, or a
+    list. Coercing such values to a string lets ``contains``,
+    ``doesnotcontain`` and ``matches`` return a clean boolean instead of
+    raising ``AttributeError``/``TypeError`` or leaking non-booleans such as
+    ``None``/``[]`` into the combined result.
+
+    A missing/``None`` operand becomes the empty string, which yields the
+    intuitive outcome: an absent field contains nothing (so ``contains`` is
+    ``False`` and ``doesnotcontain`` is ``True``).
+    """
+    if value is None:
+        return ""
+
+    return value if isinstance(value, str) else str(value)
+
+
+def _contains(x, y):
+    """Case-insensitive substring test that tolerates non-string operands."""
+    return _stringify(y).lower() in _stringify(x).lower()
+
+
+def _doesnotcontain(x, y):
+    """Logical negation of :func:`_contains` (keeps the semantics aligned)."""
+    return not _contains(x, y)
+
+
+def _matches(x, y):
+    """Regex search that tolerates non-string operands and returns a bool."""
+    return bool(re.search(_stringify(y), _stringify(x)))
+
+
 SWITCH = {
-    "contains": lambda x, y: x and y.lower() in x.lower(),
-    "doesnotcontain": lambda x, y: x and y.lower() not in x.lower(),
-    "matches": lambda x, y: re.search(y, x),
+    "contains": _contains,
+    "doesnotcontain": _doesnotcontain,
+    "matches": _matches,
     "eq": op.eq,
     "is": op.eq,
     "isnot": op.ne,
@@ -81,10 +122,15 @@ def _parse_x_y(_x, _y):
 
 def parse_rule(rule, item, **kwargs):
     truthy_like = rule.op in {"truthy", "falsy"}
+    string_like = rule.op in STRING_OPS
     _x, _y = item.get(rule.field, **kwargs), rule.value
     has_value = _y is not None
 
-    if has_value and not truthy_like:
+    # Only the numeric/date comparison operators benefit from Decimal/date
+    # coercion. The string operators do their own (string) coercion, and
+    # running `_parse_x_y` on their operands would corrupt substring/regex
+    # matching (e.g. turning "2" into Decimal('2') or a date).
+    if has_value and not truthy_like and not string_like:
         x, y = _parse_x_y(_x, _y)
     else:
         x, y = _x, _y
