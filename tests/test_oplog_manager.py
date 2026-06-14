@@ -412,6 +412,39 @@ class TestOplogManager(unittest.TestCase):
         for d in doc_managers:
             self.assertEqual(d._search()[0]["name"], "kermit")
 
+    def test_batch_size_one_updates_checkpoint_per_record(self):
+        """Regression test: batch_size=1 must update the checkpoint after
+        every oplog entry, not just at cursor exhaustion.
+
+        Previously, the condition ``n % batch_size == 1`` was always False
+        when batch_size=1 (since n % 1 is always 0), so per-batch
+        checkpoints never fired.
+        """
+        opman = OplogThread(
+            primary_client=self.primary_conn,
+            doc_managers=(DocManager(),),
+            oplog_progress_dict=LockingDict(),
+            namespace_config=NamespaceConfig(
+                namespace_options={"test.*": True}
+            ),
+            batch_size=1,
+        )
+        opman.start()
+
+        # Insert several documents and verify the checkpoint advances
+        # after EACH one, proving per-record checkpoint updates.
+        for i in range(5):
+            self.primary_conn["test"]["test"].insert_one({"i": i})
+            expected_ts = opman.get_last_oplog_timestamp()
+            assert_soon(
+                lambda: opman.checkpoint == expected_ts,
+                "With batch_size=1, checkpoint should update after every "
+                "oplog entry. Stuck at %s, expected %s (doc i=%d)."
+                % (opman.checkpoint, expected_ts, i),
+            )
+
+        opman.join()
+
     def test_upgrade_oplog_progress(self):
         first_oplog_ts = self.opman.oplog.find_one()["ts"]
         # Old format oplog progress file:
