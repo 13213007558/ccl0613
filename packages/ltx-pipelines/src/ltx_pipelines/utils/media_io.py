@@ -645,7 +645,7 @@ def decode_video_from_file(
         container.close()
 
 
-def encode_single_frame(output_file: str, image_array: np.ndarray, crf: float) -> None:
+def encode_single_frame(output_file, image_array: np.ndarray, crf: int) -> None:
     container = av.open(output_file, "w", format="mp4")
     try:
         stream = container.add_stream("libx264", rate=1, options={"crf": str(crf), "preset": "veryfast"})
@@ -662,7 +662,7 @@ def encode_single_frame(output_file: str, image_array: np.ndarray, crf: float) -
         container.close()
 
 
-def decode_single_frame(video_file: str) -> np.array:
+def decode_single_frame(video_file) -> np.array:
     container = av.open(video_file)
     try:
         stream = next(s for s in container.streams if s.type == "video")
@@ -672,7 +672,7 @@ def decode_single_frame(video_file: str) -> np.array:
     return frame.to_ndarray(format="rgb24")
 
 
-def preprocess(image: np.array, crf: float = DEFAULT_IMAGE_CRF) -> np.array:
+def preprocess(image: np.array, crf: int = DEFAULT_IMAGE_CRF) -> np.array:
     if crf == 0:
         return image
 
