@@ -56,8 +56,16 @@ class SQLExecute(object):
         ORDER BY 1
     """
 
-    functions_query = '''SELECT ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES
-    WHERE ROUTINE_TYPE="FUNCTION" AND ROUTINE_SCHEMA = "%s"'''
+    # ``pragma_function_list`` lists the functions registered on the
+    # connection (built-ins plus anything added by loaded extensions).
+    # The GLOB filter drops operator entries such as ``->`` / ``->>`` so
+    # only identifier-like function names are offered for completion.
+    functions_query = """
+        SELECT DISTINCT name
+        FROM pragma_function_list
+        WHERE name GLOB '[A-Za-z]*'
+        ORDER BY 1
+    """
 
     def __init__(self, database: str | None):
         self.dbname: str | None = database
@@ -208,12 +216,25 @@ class SQLExecute(object):
                 yield row[1]
 
     def functions(self) -> Iterable[tuple]:
-        """Yields tuples of (schema_name, function_name)"""
+        """Yields ``(function_name,)`` tuples for completion.
+
+        Relies on SQLite's ``pragma_function_list`` table-valued function,
+        which reports the functions actually available on this connection.
+        It requires SQLite >= 3.30.0 built with ``SQLITE_ENABLE_FUNCS_LIST``;
+        when it is missing the query raises ``OperationalError`` ("no such
+        table: pragma_function_list"). In that case we degrade gracefully by
+        yielding nothing, leaving the completer's built-in function list as
+        the fallback instead of crashing the completion refresh.
+        """
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
             _logger.debug("Functions Query. sql: %r", self.functions_query)
-            cur.execute(self.functions_query % self.dbname)
+            try:
+                cur.execute(self.functions_query)
+            except OperationalError as e:
+                _logger.debug("pragma_function_list unavailable; skipping function completion: %r", e)
+                return
             for row in cur:
                 yield row
 

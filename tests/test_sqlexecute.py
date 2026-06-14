@@ -1,9 +1,12 @@
 # coding=UTF-8
 
 import os
+from contextlib import closing
 from typing import Any
 
 import pytest
+
+import litecli.sqlexecute
 
 from .utils import assert_result_equal, dbtest, is_expanded_output, run, set_expanded_output
 
@@ -392,3 +395,52 @@ def test_time_null(executor):
     run(executor, """insert into time_null values(null)""")
     results = run(executor, """select * from time_null""")
     assert_result_equal(results, headers=["a"], rows=[(None,)])
+
+
+def _pragma_function_list_supported(executor) -> bool:
+    """Whether this SQLite build exposes pragma_function_list."""
+    with closing(executor.conn.cursor()) as cur:
+        try:
+            cur.execute("SELECT 1 FROM pragma_function_list LIMIT 1")
+        except OperationalError:
+            return False
+    return True
+
+
+@dbtest
+def test_functions_query(executor):
+    funcs = list(executor.functions())
+
+    # Each row must be a 1-tuple so SQLCompleter.extend_functions() can read
+    # func[0] as the function name.
+    assert all(len(row) == 1 for row in funcs)
+
+    names = {row[0].lower() for row in funcs}
+
+    if _pragma_function_list_supported(executor):
+        # The available SQLite functions should be reported.
+        assert {"abs", "count", "coalesce"} <= names
+        # Operator entries such as '->' / '->>' are filtered out by the
+        # GLOB clause and must not appear as completion candidates.
+        assert "->" not in names
+        assert "->>" not in names
+    else:
+        # Older SQLite without pragma_function_list: graceful degradation
+        # yields no functions rather than raising.
+        assert funcs == []
+
+
+@dbtest
+def test_functions_query_graceful_degradation(executor):
+    # Simulate a build where pragma_function_list is unavailable (e.g.
+    # SQLite < 3.30.0): the query raises OperationalError and functions()
+    # must degrade to an empty result instead of propagating the error and
+    # breaking the completion refresh.
+    executor.functions_query = "SELECT name FROM pragma_function_list_does_not_exist"
+    assert list(executor.functions()) == []
+
+
+def test_functions_without_connection():
+    # No database connection -> functions() yields nothing and does not raise.
+    executor = litecli.sqlexecute.SQLExecute(database=None)
+    assert list(executor.functions()) == []
