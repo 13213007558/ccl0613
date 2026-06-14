@@ -5,7 +5,7 @@ from typing import Generator, Iterable, Literal
 
 import sqlparse
 from sqlparse.sql import Function, Identifier, IdentifierList, Token, TokenList
-from sqlparse.tokens import DML, Keyword, Punctuation
+from sqlparse.tokens import Comment, DML, Keyword, Punctuation
 
 cleanup_regex: dict[str, re.Pattern[str]] = {
     # This matches only alphanumerics and underscores.
@@ -204,11 +204,35 @@ def find_prev_keyword(sql: str) -> tuple[Token | None, str]:
     return None, ""
 
 
+def _first_significant_token(statement: TokenList) -> Token | None:
+    """Return the first meaningful token of *statement*.
+
+    Leading whitespace, comments, and optimizer hints (``/*+ ... */``, which
+    sqlparse classifies under the ``Comment`` token type) are skipped so they
+    can't mask the statement's leading keyword.
+    """
+    for token in statement.flatten():
+        if token.is_whitespace or token.ttype in Comment:
+            continue
+        return token
+    return None
+
+
 def query_starts_with(query: str, prefixes: Iterable[str]) -> bool:
-    """Check if the query starts with any item from *prefixes*."""
+    """Check if the query starts with any item from *prefixes*.
+
+    Detection is based on the first significant SQL token rather than on the
+    formatted text. This reliably ignores leading comments and optimizer hints
+    (``sqlparse``'s ``strip_comments`` does *not* remove hints) and never
+    matches a keyword that merely appears inside a string literal, since only
+    the leading token is considered.
+    """
     prefixes = [prefix.lower() for prefix in prefixes]
-    formatted_sql = sqlparse.format(query.lower(), strip_comments=True)
-    return bool(formatted_sql) and formatted_sql.split()[0] in prefixes
+    parsed = sqlparse.parse(query)
+    if not parsed:
+        return False
+    token = _first_significant_token(parsed[0])
+    return token is not None and token.value.lower() in prefixes
 
 
 def queries_start_with(queries: str, prefixes: Iterable[str]) -> bool:

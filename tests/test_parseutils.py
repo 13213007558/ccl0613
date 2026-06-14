@@ -130,3 +130,47 @@ def test_queries_start_with():
 def test_is_destructive():
     sql = "use test;\nshow databases;\ndrop database foo;"
     assert is_destructive(sql) is True
+
+
+def test_query_starts_with_hint():
+    # Optimizer hints (/*+ ... */) are not removed by sqlparse's strip_comments,
+    # so they must be skipped at the token level instead.
+    query = "/*+ HINT */ DROP TABLE foo;"
+    assert query_starts_with(query, ("drop",)) is True
+    assert query_starts_with(query, ("use",)) is False
+
+
+def test_is_destructive_ignores_leading_comments_and_hints():
+    # Regression: a leading hint used to mask the DROP keyword, suppressing the
+    # destructive-query confirmation prompt.
+    assert is_destructive("/*+ HINT */ DROP TABLE foo;") is True
+    assert is_destructive("/* deploy */ DROP DATABASE old_db;") is True
+    assert is_destructive("-- deploy\nDROP DATABASE old_db;") is True
+    assert is_destructive("# deploy\nDROP DATABASE old_db;") is True
+    # A comment in the middle of the statement must not hide the keyword either.
+    assert is_destructive("DROP/* c */TABLE foo;") is True
+
+
+def test_is_destructive_ignores_string_literals():
+    # Destructive keywords appearing only inside string literals are not real
+    # commands and must not trigger a false positive.
+    assert is_destructive("SELECT 'drop table users';") is False
+    assert is_destructive("INSERT INTO logs VALUES ('please delete this');") is False
+
+
+def test_is_destructive_comment_or_blank_only():
+    # Comment-only / whitespace-only input is not destructive (and must not raise).
+    assert is_destructive("/* only comment */") is False
+    assert is_destructive("-- just a comment") is False
+    assert is_destructive("   ") is False
+    assert is_destructive("") is False
+
+
+def test_is_destructive_batch_follows_original_rule():
+    # Batch mode (multiple statements) still flags the whole batch if *any*
+    # statement is destructive -- including when a hint or comment precedes it.
+    assert is_destructive("select 1;\nshow tables;\ndrop table foo;") is True
+    assert is_destructive("select 1; /*+ HINT */ truncate t;") is True
+    assert is_destructive("select 1; -- c\ndelete from t;") is True
+    # A batch whose destructive keywords are only inside string literals is safe.
+    assert is_destructive("select 'drop'; show tables;") is False
