@@ -5,7 +5,7 @@ from collections import namedtuple
 from datetime import datetime
 from textwrap import dedent
 from typing import Any, cast
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import click
 import pytest
@@ -274,6 +274,114 @@ def test_startup_commands(executor):
     ]
 
     # implement tests on executions of the startupcommands
+
+
+def test_startup_commands_success(executor):
+    """Valid SQL startup commands should execute and their output should be echoed."""
+    m = LiteCli(liteclirc=default_config_file)
+    assert m.startup_commands
+
+    executed: list[str] = []
+
+    def mock_run(cmd: str):
+        executed.append(cmd)
+        return iter([(None, [(1,)], ["1"], "1 row")])
+
+    mock_sqlexecute = MagicMock()
+    mock_sqlexecute.run = mock_run
+
+    with patch.object(m, "echo") as mock_echo, patch.object(
+        m, "format_output", return_value=["1"]
+    ):
+        m.run_startup_commands(mock_sqlexecute)
+
+    # Both commands from the test liteclirc should have been executed
+    assert executed == [
+        "create table startupcommands(a text)",
+        "insert into startupcommands values('abc')",
+    ]
+    # format_output + echo should have been called for each result
+    assert mock_echo.called
+
+
+def test_startup_commands_dot_command_not_implemented(executor):
+    """An unimplemented dot command should produce a clear, numbered warning."""
+    m = LiteCli(liteclirc=default_config_file)
+    m.startup_commands = {"commands": [".backup test.db", "select 1"]}
+
+    def mock_run(cmd: str):
+        if cmd.startswith(".backup"):
+            return iter([("dot command not implemented", None, None, None)])
+        return iter([(None, [(1,)], ["1"], "1 row")])
+
+    mock_sqlexecute = MagicMock()
+    mock_sqlexecute.run = mock_run
+
+    with patch.object(m, "echo") as mock_echo, patch.object(
+        m, "format_output", return_value=[]
+    ):
+        m.run_startup_commands(mock_sqlexecute)
+
+    echo_calls = [call[0][0] for call in mock_echo.call_args_list]
+    warning_calls = [c for c in echo_calls if "not yet implemented" in c]
+    assert len(warning_calls) == 1
+    assert ".backup" in warning_calls[0]
+    # The warning should include the command index so users can identify it
+    assert "Startup command 1" in warning_calls[0]
+
+
+def test_startup_commands_single_string(executor):
+    """A single-string config value (not a list) should be wrapped and executed."""
+    m = LiteCli(liteclirc=default_config_file)
+    m.startup_commands = {"commands": "select 1"}
+
+    executed: list[str] = []
+
+    def mock_run(cmd: str):
+        executed.append(cmd)
+        return iter([(None, [(1,)], ["1"], "1 row")])
+
+    mock_sqlexecute = MagicMock()
+    mock_sqlexecute.run = mock_run
+
+    with patch.object(m, "echo"), patch.object(m, "format_output", return_value=["1"]):
+        m.run_startup_commands(mock_sqlexecute)
+
+    # The string should be treated as a single command, not iterated char-by-char
+    assert executed == ["select 1"]
+
+
+def test_startup_commands_exception(executor):
+    """A command that raises an exception should produce a numbered error with both
+    the command text and the error message."""
+    m = LiteCli(liteclirc=default_config_file)
+    m.startup_commands = {"commands": ["INVALID SQL", "select 1"]}
+
+    def mock_run(cmd: str):
+        if cmd == "INVALID SQL":
+            raise Exception("near \"INVALID\": syntax error")
+        return iter([(None, [(1,)], ["1"], "1 row")])
+
+    mock_sqlexecute = MagicMock()
+    mock_sqlexecute.run = mock_run
+
+    with patch.object(m, "echo") as mock_echo, patch.object(
+        m, "format_output", return_value=[]
+    ):
+        m.run_startup_commands(mock_sqlexecute)
+
+    error_calls = [
+        (call[0][0], call[1])
+        for call in mock_echo.call_args_list
+        if call[1].get("err") and call[1].get("fg") == "red"
+    ]
+    assert len(error_calls) == 1
+    msg, kwargs = error_calls[0]
+    assert "Startup command 1 failed" in msg
+    assert "INVALID SQL" in msg
+    assert "syntax error" in msg
+    assert kwargs["err"] is True
+    assert kwargs["fg"] == "red"
 
 
 def test_initialize_logging_expands_user_log_file(monkeypatch, tmp_path):

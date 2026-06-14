@@ -367,6 +367,51 @@ class LiteCli(object):
             continue
         return text
 
+    def run_startup_commands(self, sqlexecute: SQLExecute) -> None:
+        """Execute the configured startup commands, reporting diagnostics on failure.
+
+        Each command is executed in order. If a command fails or is an
+        unimplemented SQLite dot command, a clear diagnostic message is emitted
+        via ``self.echo`` so the output goes through the audit log consistently.
+        """
+        if not self.startup_commands:
+            return
+
+        if "commands" not in self.startup_commands:
+            self.echo(
+                "Could not read startup commands. "
+                "The [startup_commands] section in liteclirc needs to be formatted as:\n"
+                "  commands = 'command1', 'command2', ...",
+                fg="yellow",
+            )
+            return
+
+        raw = self.startup_commands["commands"]
+        commands: list[str] = [raw] if isinstance(raw, str) else raw
+
+        for i, command in enumerate(commands, start=1):
+            try:
+                results = sqlexecute.run(command)
+            except Exception as e:
+                self.echo(
+                    f"Startup command {i} failed: {command}\n  Error: {e}",
+                    err=True,
+                    fg="red",
+                )
+                continue
+
+            for title, cur, headers, status in results:
+                if title == "dot command not implemented":
+                    dot_cmd = command.split(" ", 1)[0]
+                    self.echo(
+                        f"Startup command {i}: The SQLite dot command '{dot_cmd}' is not yet implemented.",
+                        fg="yellow",
+                    )
+                else:
+                    output = self.format_output(title, cur, headers)
+                    for line in output:
+                        self.echo(line)
+
     def run_cli(self) -> None:
         iterations = 0
         sqlexecute = self.sqlexecute
@@ -629,39 +674,8 @@ class LiteCli(object):
                 search_ignore_case=True,
             )
 
-        def startup_commands() -> None:
-            if self.startup_commands:
-                if "commands" in self.startup_commands:
-                    if isinstance(self.startup_commands["commands"], str):
-                        commands = [self.startup_commands["commands"]]
-                    else:
-                        commands = self.startup_commands["commands"]
-                    for command in commands:
-                        try:
-                            res = sqlexecute.run(command)
-                        except Exception as e:
-                            click.echo(command)
-                            self.echo(str(e), err=True, fg="red")
-                        else:
-                            click.echo(command)
-                            for title, cur, headers, status in res:
-                                if title == "dot command not implemented":
-                                    self.echo(
-                                        "The SQLite dot command '" + command.split(" ", 1)[0] + "' is not yet implemented.",
-                                        fg="yellow",
-                                    )
-                                else:
-                                    output = self.format_output(title, cur, headers)
-                                    for line in output:
-                                        self.echo(line)
-                else:
-                    self.echo(
-                        "Could not read commands. The startup commands needs to be formatted as: \n commands = 'command1', 'command2', ...",
-                        fg="yellow",
-                    )
-
         try:
-            startup_commands()
+            self.run_startup_commands(sqlexecute)
         except Exception as e:
             self.echo("Could not execute all startup commands: \n" + str(e), fg="yellow")
 
