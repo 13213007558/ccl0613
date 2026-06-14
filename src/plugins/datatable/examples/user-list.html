@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+  <title>后台用户列表 - DataTable 示例</title>
+
+  <!-- Font -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- Preline CSS -->
+  <link rel="stylesheet" href="https://preline.co/assets/css/main.css?v=3.0.1">
+
+  <!-- DataTable CSS (隐藏原生搜索、分页、长度选择器) -->
+  <style>
+    .dt-layout-row:has(.dt-search),
+    .dt-layout-row:has(.dt-length),
+    .dt-layout-row:has(.dt-paging) {
+      display: none !important;
+    }
+
+    /* 批量操作工具栏 */
+    #batch-toolbar {
+      display: none;
+    }
+    #batch-toolbar.active {
+      display: flex;
+    }
+
+    /* 表格样式 */
+    .datatable-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .datatable-table thead {
+      background-color: #f9fafb;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    .datatable-table thead th {
+      padding: 12px 16px;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      color: #6b7280;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      user-select: none;
+    }
+    .datatable-table thead th:hover {
+      background-color: #f3f4f6;
+    }
+    .datatable-table thead th.--exclude-from-ordering {
+      cursor: default;
+    }
+    .datatable-table thead th.--exclude-from-ordering:hover {
+      background-color: #f9fafb;
+    }
+    .datatable-table tbody tr {
+      border-bottom: 1px solid #e5e7eb;
+      transition: background-color 0.15s;
+    }
+    .datatable-table tbody tr:hover {
+      background-color: #f9fafb;
+    }
+    .datatable-table tbody tr.selected {
+      background-color: #eff6ff;
+    }
+    .datatable-table tbody td {
+      padding: 12px 16px;
+      font-size: 14px;
+      color: #111827;
+    }
+
+    /* 复选框样式 */
+    .checkbox {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: #3b82f6;
+    }
+
+    /* 状态徽章 */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 10px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .badge-success {
+      background-color: #d1fae5;
+      color: #065f46;
+    }
+    .badge-warning {
+      background-color: #fef3c7;
+      color: #92400e;
+    }
+    .badge-danger {
+      background-color: #fee2e2;
+      color: #991b1b;
+    }
+    .badge-info {
+      background-color: #dbeafe;
+      color: #1e40af;
+    }
+
+    /* 头像 */
+    .avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    /* 操作按钮 */
+    .action-btn {
+      padding: 6px 12px;
+      font-size: 13px;
+      border-radius: 6px;
+      border: 1px solid #e5e7eb;
+      background: white;
+      color: #374151;
+      cursor: pointer;
+      transition: all 0.15s;
+      margin-right: 6px;
+    }
+    .action-btn:hover {
+      background: #f9fafb;
+      border-color: #d1d5db;
+    }
+    .action-btn.danger {
+      color: #dc2626;
+      border-color: #fecaca;
+    }
+    .action-btn.danger:hover {
+      background: #fef2f2;
+    }
+
+    /* 搜索框 */
+    .search-input {
+      padding: 8px 12px 8px 36px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      font-size: 14px;
+      width: 280px;
+      background: white;
+      transition: all 0.15s;
+    }
+    .search-input:focus {
+      outline: none;
+      border-color: #3b82f6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+
+    /* 分页按钮 */
+    .paging-btn {
+      padding: 6px 12px;
+      font-size: 14px;
+      border: 1px solid #e5e7eb;
+      background: white;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+      min-width: 36px;
+    }
+    .paging-btn:hover:not(:disabled) {
+      background: #f9fafb;
+      border-color: #d1d5db;
+    }
+    .paging-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .paging-btn.active {
+      background: #3b82f6;
+      color: white;
+      border-color: #3b82f6;
+    }
+
+    /* 批量操作按钮 */
+    .batch-btn {
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      transition: all 0.15s;
+      margin-right: 8px;
+    }
+    .batch-btn.danger {
+      background: #dc2626;
+      color: white;
+    }
+    .batch-btn.danger:hover {
+      background: #b91c1c;
+    }
+    .batch-btn.secondary {
+      background: white;
+      color: #374151;
+      border: 1px solid #e5e7eb;
+    }
+    .batch-btn.secondary:hover {
+      background: #f9fafb;
+    }
+
+    /* 下拉选择 */
+    .select-entities {
+      padding: 6px 10px;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      font-size: 14px;
+      background: white;
+      cursor: pointer;
+    }
+    .select-entities:focus {
+      outline: none;
+      border-color: #3b82f6;
+    }
+
+    /* 容器 */
+    .container {
+      max-width: 1200px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+    .card {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 20px 24px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .card-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #111827;
+      margin: 0;
+    }
+
+    /* 工具栏 */
+    .toolbar {
+      padding: 16px 24px;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+
+    /* 分页容器 */
+    .pagination-wrapper {
+      padding: 16px 24px;
+      border-top: 1px solid #e5e7eb;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pagination-info {
+      font-size: 14px;
+      color: #6b7280;
+    }
+    .pagination-controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    /* 排序图标 */
+    .sort-icon {
+      display: inline-block;
+      width: 0;
+      height: 0;
+      margin-left: 4px;
+      vertical-align: middle;
+    }
+    .sort-icon.asc {
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-bottom: 4px solid #6b7280;
+    }
+    .sort-icon.desc {
+      border-left: 4px solid transparent;
+      border-right: 4px solid transparent;
+      border-top: 4px solid #6b7280;
+    }
+  </style>
+</head>
+<body class="bg-gray-50">
+  <div class="container">
+    <div class="card">
+      <!-- 卡片头部 -->
+      <div class="card-header">
+        <h2 class="card-title">用户管理</h2>
+        <button class="action-btn" style="background: #3b82f6; color: white; border-color: #3b82f6;">
+          + 添加用户
+        </button>
+      </div>
+
+      <!-- 批量操作工具栏 -->
+      <div id="batch-toolbar" class="toolbar" style="background: #eff6ff;">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <span style="font-size: 14px; color: #1e40af; font-weight: 500;">
+            已选择 <span id="selected-count">0</span> 项
+          </span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button class="batch-btn secondary" onclick="batchExport()">
+            导出选中
+          </button>
+          <button class="batch-btn secondary" onclick="batchStatusChange()">
+            批量改状态
+          </button>
+          <button class="batch-btn danger" onclick="batchDelete()">
+            批量删除
+          </button>
+        </div>
+      </div>
+
+      <!-- 工具栏 -->
+      <div class="toolbar">
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <div style="position: relative;">
+            <svg style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: #9ca3af;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+            <input type="text" class="search-input" data-hs-datatable-search placeholder="搜索用户名、邮箱...">
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 12px;">
+          <label style="font-size: 14px; color: #6b7280;">每页显示</label>
+          <select class="select-entities" data-hs-datatable-page-entities>
+            <option value="5">5</option>
+            <option value="10" selected>10</option>
+            <option value="20">20</option>
+            <option value="50">50</option>
+          </select>
+          <label style="font-size: 14px; color: #6b7280;">条</label>
+        </div>
+      </div>
+
+      <!-- DataTable 容器 -->
+      <div data-hs-datatable='{
+        "rowSelectingOptions": {
+          "selectAllSelector": "#select-all-checkbox",
+          "individualSelector": ".row-checkbox"
+        }
+      }'>
+        <table class="datatable-table">
+          <thead>
+            <tr>
+              <th style="width: 50px;">
+                <input type="checkbox" id="select-all-checkbox" class="checkbox" data-hs-datatable-row-selecting-all>
+              </th>
+              <th>
+                用户
+                <svg class="hidden hs-datatable-ordering-desc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+                <svg class="hidden hs-datatable-ordering-asc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m18 15-6-6-6 6"/>
+                </svg>
+              </th>
+              <th>
+                邮箱
+                <svg class="hidden hs-datatable-ordering-desc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+                <svg class="hidden hs-datatable-ordering-asc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m18 15-6-6-6 6"/>
+                </svg>
+              </th>
+              <th>
+                角色
+                <svg class="hidden hs-datatable-ordering-desc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+                <svg class="hidden hs-datatable-ordering-asc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m18 15-6-6-6 6"/>
+                </svg>
+              </th>
+              <th>
+                状态
+                <svg class="hidden hs-datatable-ordering-desc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+                <svg class="hidden hs-datatable-ordering-asc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m18 15-6-6-6 6"/>
+                </svg>
+              </th>
+              <th>
+                注册时间
+                <svg class="hidden hs-datatable-ordering-desc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m6 9 6 6 6-6"/>
+                </svg>
+                <svg class="hidden hs-datatable-ordering-asc:block" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline; vertical-align: middle;">
+                  <path d="m18 15-6-6-6 6"/>
+                </svg>
+              </th>
+              <th class="--exclude-from-ordering" style="width: 180px;">
+                操作
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar">张</div>
+                  <div>
+                    <div style="font-weight: 500;">张伟</div>
+                    <div style="font-size: 12px; color: #6b7280;">@zhangwei</div>
+                  </div>
+                </div>
+              </td>
+              <td>zhangwei@example.com</td>
+              <td><span class="badge badge-info">管理员</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-01-15</td>
+              <td>
+                <button class="action-btn" onclick="editUser('张伟')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('张伟')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">李</div>
+                  <div>
+                    <div style="font-weight: 500;">李娜</div>
+                    <div style="font-size: 12px; color: #6b7280;">@lina</div>
+                  </div>
+                </div>
+              </td>
+              <td>lina@example.com</td>
+              <td><span class="badge badge-warning">编辑</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-02-20</td>
+              <td>
+                <button class="action-btn" onclick="editUser('李娜')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('李娜')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">王</div>
+                  <div>
+                    <div style="font-weight: 500;">王强</div>
+                    <div style="font-size: 12px; color: #6b7280;">@wangqiang</div>
+                  </div>
+                </div>
+              </td>
+              <td>wangqiang@example.com</td>
+              <td><span class="badge badge-info">用户</span></td>
+              <td><span class="badge badge-warning">待验证</span></td>
+              <td>2024-03-10</td>
+              <td>
+                <button class="action-btn" onclick="editUser('王强')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('王强')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%);">赵</div>
+                  <div>
+                    <div style="font-weight: 500;">赵敏</div>
+                    <div style="font-size: 12px; color: #6b7280;">@zhaomin</div>
+                  </div>
+                </div>
+              </td>
+              <td>zhaomin@example.com</td>
+              <td><span class="badge badge-warning">编辑</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-03-15</td>
+              <td>
+                <button class="action-btn" onclick="editUser('赵敏')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('赵敏')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #30cfd0 0%, #330867 100%);">刘</div>
+                  <div>
+                    <div style="font-weight: 500;">刘洋</div>
+                    <div style="font-size: 12px; color: #6b7280;">@liuyang</div>
+                  </div>
+                </div>
+              </td>
+              <td>liuyang@example.com</td>
+              <td><span class="badge badge-info">用户</span></td>
+              <td><span class="badge badge-danger">已禁用</span></td>
+              <td>2024-04-05</td>
+              <td>
+                <button class="action-btn" onclick="editUser('刘洋')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('刘洋')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);">陈</div>
+                  <div>
+                    <div style="font-weight: 500;">陈静</div>
+                    <div style="font-size: 12px; color: #6b7280;">@chenjing</div>
+                  </div>
+                </div>
+              </td>
+              <td>chenjing@example.com</td>
+              <td><span class="badge badge-warning">编辑</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-04-12</td>
+              <td>
+                <button class="action-btn" onclick="editUser('陈静')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('陈静')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);">杨</div>
+                  <div>
+                    <div style="font-weight: 500;">杨磊</div>
+                    <div style="font-size: 12px; color: #6b7280;">@yanglei</div>
+                  </div>
+                </div>
+              </td>
+              <td>yanglei@example.com</td>
+              <td><span class="badge badge-info">用户</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-05-01</td>
+              <td>
+                <button class="action-btn" onclick="editUser('杨磊')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('杨磊')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);">黄</div>
+                  <div>
+                    <div style="font-weight: 500;">黄丽</div>
+                    <div style="font-size: 12px; color: #6b7280;">@huangli</div>
+                  </div>
+                </div>
+              </td>
+              <td>huangli@example.com</td>
+              <td><span class="badge badge-info">管理员</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-05-08</td>
+              <td>
+                <button class="action-btn" onclick="editUser('黄丽')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('黄丽')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #ff6e7f 0%, #bfe9ff 100%);">周</div>
+                  <div>
+                    <div style="font-weight: 500;">周杰</div>
+                    <div style="font-size: 12px; color: #6b7280;">@zhoujie</div>
+                  </div>
+                </div>
+              </td>
+              <td>zhoujie@example.com</td>
+              <td><span class="badge badge-warning">编辑</span></td>
+              <td><span class="badge badge-warning">待验证</span></td>
+              <td>2024-05-20</td>
+              <td>
+                <button class="action-btn" onclick="editUser('周杰')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('周杰')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #e0c3fc 0%, #8ec5fc 100%);">吴</div>
+                  <div>
+                    <div style="font-weight: 500;">吴芳</div>
+                    <div style="font-size: 12px; color: #6b7280;">@wufang</div>
+                  </div>
+                </div>
+              </td>
+              <td>wufang@example.com</td>
+              <td><span class="badge badge-info">用户</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-06-01</td>
+              <td>
+                <button class="action-btn" onclick="editUser('吴芳')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('吴芳')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #f6d365 0%, #fda085 100%);">徐</div>
+                  <div>
+                    <div style="font-weight: 500;">徐明</div>
+                    <div style="font-size: 12px; color: #6b7280;">@xuming</div>
+                  </div>
+                </div>
+              </td>
+              <td>xuming@example.com</td>
+              <td><span class="badge badge-info">用户</span></td>
+              <td><span class="badge badge-danger">已禁用</span></td>
+              <td>2024-06-10</td>
+              <td>
+                <button class="action-btn" onclick="editUser('徐明')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('徐明')">删除</button>
+              </td>
+            </tr>
+            <tr>
+              <td><input type="checkbox" class="checkbox row-checkbox" data-hs-datatable-row-selecting-individual></td>
+              <td>
+                <div style="display: flex; align-items: center; gap: 12px;">
+                  <div class="avatar" style="background: linear-gradient(135deg, #89f7fe 0%, #66a6ff 100%);">孙</div>
+                  <div>
+                    <div style="font-weight: 500;">孙燕</div>
+                    <div style="font-size: 12px; color: #6b7280;">@sunyan</div>
+                  </div>
+                </div>
+              </td>
+              <td>sunyan@example.com</td>
+              <td><span class="badge badge-warning">编辑</span></td>
+              <td><span class="badge badge-success">活跃</span></td>
+              <td>2024-06-15</td>
+              <td>
+                <button class="action-btn" onclick="editUser('孙燕')">编辑</button>
+                <button class="action-btn danger" onclick="deleteUser('孙燕')">删除</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- 分页 -->
+        <div class="pagination-wrapper" data-hs-datatable-info>
+          <div class="pagination-info">
+            显示第 <span data-hs-datatable-info-from>1</span> 到 <span data-hs-datatable-info-to>10</span> 条，共 <span data-hs-datatable-info-length>12</span> 条
+          </div>
+          <div style="display: flex; align-items: center; gap: 16px;">
+            <div class="pagination-controls" data-hs-datatable-paging>
+              <button type="button" class="paging-btn" data-hs-datatable-paging-prev>
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
+                </svg>
+              </button>
+              <div data-hs-datatable-paging-pages style="display: flex; gap: 6px;"></div>
+              <button type="button" class="paging-btn" data-hs-datatable-paging-next>
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- jQuery -->
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+
+  <!-- DataTables -->
+  <script src="https://cdn.datatables.net/2.0.0/js/dataTables.min.js"></script>
+
+  <!-- Preline DataTable Plugin -->
+  <script src="https://preline.co/assets/js/datatable.js"></script>
+
+  <script>
+    // 批量操作工具栏显示/隐藏
+    function updateBatchToolbar() {
+      const checkboxes = document.querySelectorAll('.row-checkbox:checked');
+      const toolbar = document.getElementById('batch-toolbar');
+      const countSpan = document.getElementById('selected-count');
+
+      if (checkboxes.length > 0) {
+        toolbar.classList.add('active');
+        countSpan.textContent = checkboxes.length;
+      } else {
+        toolbar.classList.remove('active');
+      }
+    }
+
+    // 监听复选框变化
+    document.addEventListener('change', function(e) {
+      if (e.target.classList.contains('row-checkbox') || e.target.id === 'select-all-checkbox') {
+        setTimeout(updateBatchToolbar, 100);
+      }
+    });
+
+    // 行选中高亮
+    document.addEventListener('change', function(e) {
+      if (e.target.classList.contains('row-checkbox')) {
+        const row = e.target.closest('tr');
+        if (e.target.checked) {
+          row.classList.add('selected');
+        } else {
+          row.classList.remove('selected');
+        }
+      }
+    });
+
+    // 全选时高亮所有行
+    document.addEventListener('change', function(e) {
+      if (e.target.id === 'select-all-checkbox') {
+        const rows = document.querySelectorAll('tbody tr');
+        rows.forEach(row => {
+          if (e.target.checked) {
+            row.classList.add('selected');
+          } else {
+            row.classList.remove('selected');
+          }
+        });
+      }
+    });
+
+    // 批量操作函数
+    function batchDelete() {
+      const count = document.querySelectorAll('.row-checkbox:checked').length;
+      if (confirm(`确定要删除选中的 ${count} 个用户吗？`)) {
+        alert(`已删除 ${count} 个用户`);
+        // 这里添加实际的删除逻辑
+      }
+    }
+
+    function batchExport() {
+      const count = document.querySelectorAll('.row-checkbox:checked').length;
+      alert(`正在导出 ${count} 个用户的数据...`);
+      // 这里添加实际的导出逻辑
+    }
+
+    function batchStatusChange() {
+      const count = document.querySelectorAll('.row-checkbox:checked').length;
+      const newStatus = prompt('请输入新状态（活跃/待验证/已禁用）：');
+      if (newStatus) {
+        alert(`已将 ${count} 个用户的状态改为：${newStatus}`);
+        // 这里添加实际的状态修改逻辑
+      }
+    }
+
+    // 单个用户操作
+    function editUser(name) {
+      alert(`编辑用户：${name}`);
+      // 这里添加实际的编辑逻辑
+    }
+
+    function deleteUser(name) {
+      if (confirm(`确定要删除用户 ${name} 吗？`)) {
+        alert(`已删除用户：${name}`);
+        // 这里添加实际的删除逻辑
+      }
+    }
+  </script>
+</body>
+</html>
