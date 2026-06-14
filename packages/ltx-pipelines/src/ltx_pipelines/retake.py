@@ -281,6 +281,53 @@ class RetakePipeline:
         return decoded_video, decoded_audio
 
 
+def validate_retake_time_window(start_time: float, end_time: float, frames: int, fps: float) -> None:
+    """Validate the retake ``--start-time`` / ``--end-time`` window against the source video.
+
+    Intended to run at the CLI stage *before* the checkpoint is loaded, so an
+    out-of-range time window fails fast with an actionable message instead of
+    being silently clamped to the available frames (or surfacing deep inside the
+    pipeline) after an expensive model load.
+
+    The source video spans ``[0, duration)`` where ``duration = frames / fps``.
+    A one-frame tolerance (``1 / fps``) is allowed on the upper bound so the
+    legitimate last-frame boundary (``end_time == duration``) and ordinary
+    floating-point rounding of that boundary are never rejected; anything past
+    that is treated as a user error (e.g. wrong units or a typo).
+
+    Parameters
+    ----------
+    start_time, end_time : float
+        Requested regeneration window, in seconds.
+    frames : int
+        Source video frame count.
+    fps : float
+        Source video frame rate.
+
+    Raises
+    ------
+    ValueError
+        If ``fps`` is non-positive, the window is empty/inverted, ``start_time``
+        is negative, or ``end_time`` lies beyond the source duration (plus the
+        one-frame tolerance).
+    """
+    if fps <= 0:
+        raise ValueError(f"Source video fps must be positive; got {fps}.")
+    if start_time < 0:
+        raise ValueError(f"--start-time ({start_time:g}s) must be >= 0.")
+    if start_time >= end_time:
+        raise ValueError(f"--start-time ({start_time:g}s) must be less than --end-time ({end_time:g}s).")
+
+    duration = frames / fps
+    frame_tolerance = 1.0 / fps
+    if end_time > duration + frame_tolerance:
+        raise ValueError(
+            f"--end-time ({end_time:g}s) is outside the source video, which is "
+            f"{duration:g}s long ({frames} frames @ {fps:g} fps). "
+            f"Pass an --end-time within the video (use {duration:g} for the full clip)."
+        )
+
+
 @torch.inference_mode()
 def main() -> None:
     """CLI entry point for retake (regenerate a time region)."""
@@ -289,12 +336,13 @@ def main() -> None:
     parser.description = "Retake: regenerate a time region of a video with LTX-2."
     args = parser.parse_args()
 
-    if args.start_time >= args.end_time:
-        raise ValueError("start_time must be less than end_time")
-
     # Validate frame count (8k+1) and resolution (multiples of 32) at CLI stage
     video_scale = SpatioTemporalScaleFactors.default()
     src = get_videostream_metadata(args.video_path)
+    # Validate the requested time window against the source duration *before*
+    # loading the checkpoint, so an out-of-range --start-time/--end-time fails
+    # fast with a clear message instead of after an expensive model load.
+    validate_retake_time_window(args.start_time, args.end_time, src.frames, src.fps)
     if (src.frames - 1) % video_scale.time != 0:
         snapped = ((src.frames - 1) // video_scale.time) * video_scale.time + 1
         raise ValueError(
