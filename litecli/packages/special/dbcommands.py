@@ -22,7 +22,6 @@ log = logging.getLogger(__name__)
     "\\dt",
     "List tables.",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
     aliases=("\\dt",),
 )
 def list_tables(
@@ -69,7 +68,6 @@ def list_tables(
     "\\dv",
     "List views.",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
     aliases=("\\dv",),
 )
 def list_views(
@@ -108,7 +106,6 @@ def list_views(
     ".schema[+] [table]",
     "The complete schema for the database or a single table",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
 )
 def show_schema(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
     if arg:
@@ -143,7 +140,6 @@ def show_schema(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
     ".databases",
     "List databases.",
     arg_type=RAW_QUERY,
-    case_sensitive=True,
     aliases=("\\l",),
 )
 def list_databases(cur: DBCursor, **_: Any) -> list[tuple]:
@@ -162,7 +158,6 @@ def list_databases(cur: DBCursor, **_: Any) -> list[tuple]:
     ".indexes [tablename]",
     "List indexes.",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
     aliases=("\\di",),
 )
 def list_indexes(
@@ -203,7 +198,6 @@ def list_indexes(
     "Show current settings.",
     arg_type=RAW_QUERY,
     aliases=("\\s",),
-    case_sensitive=True,
 )
 def status(cur: DBCursor, **_: Any) -> list[tuple]:
     # Create output buffers.
@@ -244,7 +238,6 @@ def status(cur: DBCursor, **_: Any) -> list[tuple]:
     ".load path",
     "Load an extension library.",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
 )
 def load_extension(cur: DBCursor, arg: str, **_: Any) -> list[tuple]:
     args = shlex.split(arg)
@@ -262,7 +255,6 @@ def load_extension(cur: DBCursor, arg: str, **_: Any) -> list[tuple]:
     "\\d [table]",
     "Description of a table",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
     aliases=("\\d", "desc"),
 )
 def describe(cur: DBCursor, arg: str | None, **_: Any) -> list[tuple]:
@@ -290,7 +282,6 @@ def describe(cur: DBCursor, arg: str | None, **_: Any) -> list[tuple]:
     ".import filename table",
     "Import data from filename into an existing table",
     arg_type=PARSED_QUERY,
-    case_sensitive=True,
 )
 def import_file(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
     def split(s: str) -> list[str]:

@@ -176,7 +176,6 @@ class LiteCli(object):
             ".read",
             "\\. filename",
             "Execute commands from file.",
-            case_sensitive=True,
             aliases=("\\.", "source"),
         )
         special.register_special_command(
@@ -416,6 +415,16 @@ class LiteCli(object):
                 logger.debug("headers: %r", headers)
                 logger.debug("rows: %r", cur)
                 logger.debug("status: %r", status)
+
+                if isinstance(title, str) and title.startswith("dot command not implemented"):
+                    dot_cmd = title.split(": ", 1)[-1] if ": " in title else title
+                    self.echo(
+                        f"The SQLite dot command '{dot_cmd}' is not yet implemented.",
+                        fg="yellow",
+                    )
+                    result_count += 1
+                    continue
+
                 threshold = 1000
                 if is_select(status) and cur and cur.rowcount > threshold:
                     self.echo(
@@ -645,9 +654,10 @@ class LiteCli(object):
                         else:
                             click.echo(command)
                             for title, cur, headers, status in res:
-                                if title == "dot command not implemented":
+                                if isinstance(title, str) and title.startswith("dot command not implemented"):
+                                    dot_cmd = title.split(": ", 1)[-1] if ": " in title else title
                                     self.echo(
-                                        "The SQLite dot command '" + command.split(" ", 1)[0] + "' is not yet implemented.",
+                                        f"The SQLite dot command '{dot_cmd}' is not yet implemented.",
                                         fg="yellow",
                                     )
                                 else:

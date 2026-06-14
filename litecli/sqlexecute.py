@@ -147,7 +147,8 @@ class SQLExecute(object):
                     yield result
             except special.CommandNotFound:  # Regular SQL
                 if check_if_sqlitedotcommand(sql):
-                    yield ("dot command not implemented", None, None, None)
+                    dot_cmd = sql.split(" ", 1)[0]
+                    yield (f"dot command not implemented: {dot_cmd}", None, None, None)
                 else:
                     _logger.debug("Regular sql statement. sql: %r", sql)
                     assert cur is not None
