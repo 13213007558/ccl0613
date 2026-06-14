@@ -388,6 +388,171 @@ class FileTemplateDirectoryTest(TestBase):
                 rev.revision for rev in script2.walk_revisions()
             ]
 
+    def test_multiple_revisions_with_directory_template_recursive(self):
+        """Test that multiple revisions in date-based subdirectories are
+        all discoverable and chain correctly with recursive_version_locations.
+
+        Regression test for file_template with directory separators
+        (e.g. %(year)d/%(month).2d/%(day).2d_%(rev)s_%(slug)s)
+        combined with recursive_version_locations=True.
+        """
+        file_tmpl = (
+            "%(year)d/%(month).2d/%(day).2d_%(rev)s_%(slug)s"
+        )
+        script = ScriptDirectory(
+            self.env.dir,
+            file_template=file_tmpl,
+            recursive_version_locations=True,
+        )
+
+        rev_ids = [util.rev_id() for _ in range(3)]
+        dates = [
+            datetime.datetime(2024, 12, 26, 10, 0, 0),
+            datetime.datetime(2024, 12, 27, 10, 0, 0),
+            datetime.datetime(2025, 1, 15, 10, 0, 0),
+        ]
+
+        generated = []
+        for rev_id, create_date in zip(rev_ids, dates):
+            with mock.patch.object(
+                script, "_generate_create_date", return_value=create_date
+            ):
+                s = script.generate_revision(rev_id, "test message")
+            generated.append(s)
+
+        # Verify all files exist in correct subdirectories
+        for s, create_date in zip(generated, dates):
+            expected_path = (
+                Path(self.env.dir)
+                / "versions"
+                / str(create_date.year)
+                / f"{create_date.month:02d}"
+                / f"{create_date.day:02d}_{s.revision}_test_message.py"
+            )
+            assert expected_path.exists(), (
+                f"Expected {expected_path} to exist"
+            )
+
+        # Fresh ScriptDirectory should discover all revisions
+        script2 = ScriptDirectory(
+            self.env.dir,
+            file_template=file_tmpl,
+            recursive_version_locations=True,
+        )
+        found_revs = {rev.revision for rev in script2.walk_revisions()}
+        for rev_id in rev_ids:
+            assert rev_id in found_revs, (
+                f"Revision {rev_id} not found by walk_revisions"
+            )
+
+        # Verify get_revision works for each
+        for rev_id in rev_ids:
+            rev = script2.get_revision(rev_id)
+            assert rev is not None
+            eq_(rev.revision, rev_id)
+
+        # Verify chain: rev[1].down_revision == rev[0].revision, etc.
+        for i in range(1, len(generated)):
+            rev = script2.get_revision(rev_ids[i])
+            eq_(rev.down_revision, rev_ids[i - 1])
+
+        # Verify head is the last revision
+        head_rev = script2.get_current_head()
+        eq_(head_rev, rev_ids[-1])
+
+    def test_directory_template_without_recursive_finds_nothing(self):
+        """Revisions in date-based subdirectories are NOT found when
+        recursive_version_locations is False.
+        """
+        file_tmpl = (
+            "%(year)d/%(month).2d/%(day).2d_%(rev)s_%(slug)s"
+        )
+        script = ScriptDirectory(
+            self.env.dir,
+            file_template=file_tmpl,
+            recursive_version_locations=True,
+        )
+
+        rev_id = util.rev_id()
+        create_date = datetime.datetime(2024, 12, 26, 10, 0, 0)
+        with mock.patch.object(
+            script, "_generate_create_date", return_value=create_date
+        ):
+            script.generate_revision(rev_id, "test message")
+
+        # Without recursive, the revision should not be found
+        script2 = ScriptDirectory(
+            self.env.dir,
+            file_template=file_tmpl,
+            recursive_version_locations=False,
+        )
+        found_revs = [rev.revision for rev in script2.walk_revisions()]
+        assert rev_id not in found_revs
+
+    def test_directory_template_chain_across_year_boundary(self):
+        """Test revision chain traversal across year/month directory
+        boundaries with recursive_version_locations.
+        """
+        file_tmpl = (
+            "%(year)d/%(month).2d/%(day).2d_%(rev)s_%(slug)s"
+        )
+        script = ScriptDirectory(
+            self.env.dir,
+            file_template=file_tmpl,
+            recursive_version_locations=True,
+        )
+
+        rev_a = util.rev_id()
+        rev_b = util.rev_id()
+        rev_c = util.rev_id()
+
+        dates = [
+            datetime.datetime(2024, 11, 30, 10, 0, 0),
+            datetime.datetime(2024, 12, 31, 23, 59, 59),
+            datetime.datetime(2025, 1, 1, 0, 0, 1),
+        ]
+
+        for rev_id, create_date in zip([rev_a, rev_b, rev_c], dates):
+            with mock.patch.object(
+                script, "_generate_create_date", return_value=create_date
+            ):
+                script.generate_revision(rev_id, "cross year")
+
+        # Fresh load
+        script2 = ScriptDirectory(
+            self.env.dir,
+            file_template=file_tmpl,
+            recursive_version_locations=True,
+        )
+
+        # All three should be found
+        all_revs = list(script2.walk_revisions())
+        eq_(len(all_revs), 3)
+
+        # Verify the chain: c -> b -> a -> base
+        rev_c_obj = script2.get_revision(rev_c)
+        eq_(rev_c_obj.down_revision, rev_b)
+
+        rev_b_obj = script2.get_revision(rev_b)
+        eq_(rev_b_obj.down_revision, rev_a)
+
+        rev_a_obj = script2.get_revision(rev_a)
+        is_(rev_a_obj.down_revision, None)
+
+        # Head should be rev_c
+        eq_(script2.get_current_head(), rev_c)
+
+        # Files should be in different year/month directories
+        assert "2024" in str(
+            Path(script2.get_revision(rev_a).path)
+        )
+        assert "2024" in str(
+            Path(script2.get_revision(rev_b).path)
+        )
+        assert "2025" in str(
+            Path(script2.get_revision(rev_c).path)
+        )
+
 
 class RevisionCommandTest(TestBase):
     def setUp(self):

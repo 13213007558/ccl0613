@@ -695,8 +695,12 @@ class ScriptDirectory:
         assert isinstance(version_path, Path)
         norm_path = version_path.absolute()
         for vers_path in self._version_locations:
-            if vers_path.absolute() == norm_path:
+            vp = vers_path.absolute()
+            try:
+                norm_path.relative_to(vp)
                 break
+            except ValueError:
+                continue
         else:
             raise util.CommandError(
                 f"Path {version_path} is not represented in current "
