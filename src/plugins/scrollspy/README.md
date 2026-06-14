@@ -13,6 +13,9 @@ Automatically update navigation or list group components based on scroll positio
 - [JavaScript API](#javascript-api)
 - [Events](#events)
 - [Common Patterns](#common-patterns)
+  - [Pattern 1: Custom Scrollable Container](#pattern-1-custom-scrollable-container)
+  - [Pattern 2: With Offset](#pattern-2-with-offset)
+  - [Pattern 3: Long Document TOC with Sticky Sidebar, Nested Sections & Mobile Collapse](#pattern-3-long-document-toc-with-sticky-sidebar-nested-sections--mobile-collapse)
 - [License](#license)
 
 ## Overview
@@ -286,6 +289,201 @@ Add offset for fixed navigation bars.
   <!-- Navigation links -->
 </nav>
 ```
+
+### Pattern 3: Long Document TOC with Sticky Sidebar, Nested Sections & Mobile Collapse
+
+A complete table-of-contents example for long documents: sticky sidebar TOC on desktop, collapsible navigation on mobile, nested chapter/section hierarchy via `data-hs-scrollspy-group`, and `--scrollspy-offset` to account for a fixed header.
+
+Requires both `@preline/scrollspy` and `@preline/collapse`.
+
+```html
+<!-- Fixed header (64 px tall — matches the scrollspy offset below) -->
+<header class="sticky top-0 z-50 w-full h-16 bg-white border-b border-gray-200 dark:bg-neutral-900 dark:border-neutral-700">
+  <!-- Header content -->
+</header>
+
+<!-- Scrollspy container — wraps sidebar + content so both are reachable -->
+<div data-hs-scrollspy="#hs-doc-content" style="--scrollspy-offset: 80">
+
+  <!-- ===== Sidebar TOC ===== -->
+  <aside class="hidden lg:block lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:overflow-y-auto lg:w-64 lg:shrink-0">
+    <nav class="py-4 text-sm">
+      <ul class="flex flex-col gap-1">
+        <!-- Chapter 1 (parent group) -->
+        <li data-hs-scrollspy-group>
+          <a href="#hs-chapter-1"
+             class="block px-4 py-1.5 font-medium text-gray-900 dark:text-white
+                    hs-scrollspy-active:text-blue-600 dark:hs-scrollspy-active:text-blue-400">
+            Chapter 1
+          </a>
+          <ul class="ms-4 mt-1 flex flex-col gap-0.5 border-s border-gray-200 dark:border-neutral-700">
+            <li>
+              <a href="#hs-section-1-1"
+                 class="block px-3 py-1 text-gray-500 dark:text-neutral-400
+                        hover:text-gray-900 dark:hover:text-white
+                        hs-scrollspy-active:text-blue-600 dark:hs-scrollspy-active:text-blue-400
+                        hs-scrollspy-active:border-s-2 hs-scrollspy-active:border-blue-600
+                        hs-scrollspy-active:-ms-px">
+                Section 1.1
+              </a>
+            </li>
+            <li>
+              <a href="#hs-section-1-2"
+                 class="block px-3 py-1 text-gray-500 dark:text-neutral-400
+                        hover:text-gray-900 dark:hover:text-white
+                        hs-scrollspy-active:text-blue-600 dark:hs-scrollspy-active:text-blue-400
+                        hs-scrollspy-active:border-s-2 hs-scrollspy-active:border-blue-600
+                        hs-scrollspy-active:-ms-px">
+                Section 1.2
+              </a>
+            </li>
+          </ul>
+        </li>
+
+        <!-- Chapter 2 (parent group) -->
+        <li data-hs-scrollspy-group>
+          <a href="#hs-chapter-2"
+             class="block px-4 py-1.5 font-medium text-gray-900 dark:text-white
+                    hs-scrollspy-active:text-blue-600 dark:hs-scrollspy-active:text-blue-400">
+            Chapter 2
+          </a>
+          <ul class="ms-4 mt-1 flex flex-col gap-0.5 border-s border-gray-200 dark:border-neutral-700">
+            <li>
+              <a href="#hs-section-2-1"
+                 class="block px-3 py-1 text-gray-500 dark:text-neutral-400
+                        hover:text-gray-900 dark:hover:text-white
+                        hs-scrollspy-active:text-blue-600 dark:hs-scrollspy-active:text-blue-400
+                        hs-scrollspy-active:border-s-2 hs-scrollspy-active:border-blue-600
+                        hs-scrollspy-active:-ms-px">
+                Section 2.1
+              </a>
+            </li>
+            <li>
+              <a href="#hs-section-2-2"
+                 class="block px-3 py-1 text-gray-500 dark:text-neutral-400
+                        hover:text-gray-900 dark:hover:text-white
+                        hs-scrollspy-active:text-blue-600 dark:hs-scrollspy-active:text-blue-400
+                        hs-scrollspy-active:border-s-2 hs-scrollspy-active:border-blue-600
+                        hs-scrollspy-active:-ms-px">
+                Section 2.2
+              </a>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </nav>
+  </aside>
+
+  <!-- ===== Mobile TOC toggle (uses Collapse) ===== -->
+  <div class="lg:hidden border-b border-gray-200 dark:border-neutral-700">
+    <button type="button"
+            class="hs-collapse-toggle flex items-center w-full px-4 py-3 text-sm font-medium text-gray-700 dark:text-neutral-300"
+            id="hs-toc-toggle"
+            aria-expanded="false"
+            aria-controls="hs-toc-collapse"
+            data-hs-collapse="#hs-toc-collapse">
+      <span class="hs-collapse-open:hidden">Show table of contents</span>
+      <span class="hs-collapse-open:block hidden">Hide table of contents</span>
+      <svg class="hs-collapse-open:hidden shrink-0 size-4 ms-auto" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6"/>
+      </svg>
+      <svg class="hs-collapse-open:block hidden shrink-0 size-4 ms-auto" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m18 15-6-6-6 6"/>
+      </svg>
+    </button>
+
+    <div id="hs-toc-collapse"
+         class="hs-collapse hidden w-full overflow-hidden transition-[height] duration-300 lg:block"
+         aria-labelledby="hs-toc-toggle">
+      <nav class="px-4 pb-3 text-sm">
+        <!-- Same nav structure as sidebar, repeated for mobile -->
+        <ul class="flex flex-col gap-1">
+          <li data-hs-scrollspy-group>
+            <a href="#hs-chapter-1" class="block py-1.5 font-medium text-gray-900 dark:text-white hs-scrollspy-active:text-blue-600">Chapter 1</a>
+            <ul class="ms-4 flex flex-col gap-0.5">
+              <li><a href="#hs-section-1-1" class="block py-1 text-gray-500 dark:text-neutral-400 hs-scrollspy-active:text-blue-600">Section 1.1</a></li>
+              <li><a href="#hs-section-1-2" class="block py-1 text-gray-500 dark:text-neutral-400 hs-scrollspy-active:text-blue-600">Section 1.2</a></li>
+            </ul>
+          </li>
+          <li data-hs-scrollspy-group>
+            <a href="#hs-chapter-2" class="block py-1.5 font-medium text-gray-900 dark:text-white hs-scrollspy-active:text-blue-600">Chapter 2</a>
+            <ul class="ms-4 flex flex-col gap-0.5">
+              <li><a href="#hs-section-2-1" class="block py-1 text-gray-500 dark:text-neutral-400 hs-scrollspy-active:text-blue-600">Section 2.1</a></li>
+              <li><a href="#hs-section-2-2" class="block py-1 text-gray-500 dark:text-neutral-400 hs-scrollspy-active:text-blue-600">Section 2.2</a></li>
+            </ul>
+          </li>
+        </ul>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ===== Document Content ===== -->
+  <main id="hs-doc-content" class="max-w-3xl mx-auto px-4 py-8">
+    <section id="hs-chapter-1" class="pt-8">
+      <h2 class="text-2xl font-bold text-gray-900 dark:text-white">Chapter 1</h2>
+      <p class="mt-2 text-gray-600 dark:text-neutral-400">Introduction to the first chapter.</p>
+    </section>
+
+    <section id="hs-section-1-1" class="pt-6" style="--scrollspy-offset: 80">
+      <h3 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Section 1.1</h3>
+      <p class="mt-2 text-gray-600 dark:text-neutral-400">Content for section 1.1 with enough height to enable scrolling.</p>
+      <div class="h-96"></div>
+    </section>
+
+    <section id="hs-section-1-2" class="pt-6">
+      <h3 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Section 1.2</h3>
+      <p class="mt-2 text-gray-600 dark:text-neutral-400">Content for section 1.2.</p>
+      <div class="h-96"></div>
+    </section>
+
+    <section id="hs-chapter-2" class="pt-8">
+      <h2 class="text-2xl font-bold text-gray-900 dark:text-white">Chapter 2</h2>
+      <p class="mt-2 text-gray-600 dark:text-neutral-400">Introduction to the second chapter.</p>
+    </section>
+
+    <section id="hs-section-2-1" class="pt-6">
+      <h3 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Section 2.1</h3>
+      <p class="mt-2 text-gray-600 dark:text-neutral-400">Content for section 2.1.</p>
+      <div class="h-96"></div>
+    </section>
+
+    <section id="hs-section-2-2" class="pt-6">
+      <h3 class="text-xl font-semibold text-gray-800 dark:text-neutral-200">Section 2.2</h3>
+      <p class="mt-2 text-gray-600 dark:text-neutral-400">Content for section 2.2.</p>
+      <div class="h-96"></div>
+    </section>
+  </main>
+</div>
+```
+
+```javascript
+// Auto-close mobile TOC when a scrollspy link is clicked
+const scrollspyInstance = HSScrollspy.getInstance('[data-hs-scrollspy="#hs-doc-content"]', true);
+
+if (scrollspyInstance) {
+  const { element } = scrollspyInstance;
+  const collapse = HSCollapse.getInstance('#hs-toc-collapse', true);
+
+  element.on('beforeScroll', () => {
+    return new Promise((resolve) => {
+      if (collapse && collapse.element.el.classList.contains('open')) {
+        collapse.element.hide();
+        HSStaticMethods.afterTransition(collapse.element.content, () => resolve(true));
+      } else {
+        resolve(true);
+      }
+    });
+  });
+}
+```
+
+**Key points:**
+
+- **Sticky sidebar** — `lg:sticky lg:top-16` keeps the TOC visible while scrolling on desktop. The `lg:h-[calc(100vh-4rem)]` with `overflow-y-auto` allows the TOC itself to scroll when it exceeds viewport height.
+- **Nested sections** — `data-hs-scrollspy-group` on each chapter `<li>` causes the parent chapter link to also receive the `active` class when any of its child sections is active.
+- **Mobile collapse** — The mobile TOC toggle uses the Collapse plugin (`hs-collapse-toggle` + `data-hs-collapse`). The `hidden` class hides the content on mobile; `lg:block` overrides this on desktop so the sidebar is always visible.
+- **Offset** — `style="--scrollspy-offset: 80"` on the scrollspy container sets a global 80 px offset matching the fixed header height, preventing sections from scrolling underneath it. Individual sections can override the global offset with their own `style="--scrollspy-offset: *"` attribute.
+- **Auto-close on scroll** — The `beforeScroll` event returns a Promise that waits for the Collapse hide animation to finish before allowing smooth scroll to begin.
 
 ## License
 
