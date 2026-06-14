@@ -74,8 +74,58 @@ def parser(stream, objconf, tuples, **kwargs):
         True
         >>> next(summed) == {'two': Decimal('2')}
         True
+        >>> # Null-value handling: empty strings, None, and missing keys are skipped
+        >>> objconf = Objectify({'sum_key': 'amount'})
+        >>> stream = [
+        ...     {'amount': 10},
+        ...     {'amount': ''},
+        ...     {'amount': None},
+        ...     {'other': 5},
+        ...     {'amount': '3.5'}]
+        >>> tuples = zip(stream, repeat(objconf))
+        >>> parser(stream, objconf, tuples, assign='sum') == {'sum': Decimal('13.5')}
+        True
+        >>> # Empty stream returns Decimal('0'), not int 0
+        >>> objconf = Objectify({'sum_key': 'amount'})
+        >>> stream = []
+        >>> tuples = zip(stream, repeat(objconf))
+        >>> result = parser(stream, objconf, tuples, assign='sum')
+        >>> result == {'sum': Decimal('0')}
+        True
+        >>> isinstance(result['sum'], Decimal)
+        True
     """
-    _sum = lambda group: sum(Decimal(g[objconf.sum_key]) for g in group)
+
+    def _safe_decimal(item):
+        """Convert an item's sum_key value to Decimal, returning None for
+        nullish values (missing key, None, empty/whitespace strings).
+        """
+        key = objconf.sum_key
+
+        if key not in item:
+            return None
+
+        value = item[key]
+
+        if value is None:
+            return None
+
+        if isinstance(value, str):
+            stripped = value.strip()
+
+            if not stripped:
+                return None
+
+            value = stripped
+
+        try:
+            return Decimal(value)
+        except Exception:
+            return None
+
+    def _sum(group):
+        values = filter(None, (_safe_decimal(g) for g in group))
+        return sum(values, Decimal("0"))
 
     if objconf.group_key:
         keyfunc = itemgetter(objconf.group_key)
