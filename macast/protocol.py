@@ -21,6 +21,113 @@ from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR
 logger = logging.getLogger("Protocol")
 logger.setLevel(logging.INFO)
 
+
+def sanitize_log(text):
+    """Sanitize log text by replacing sensitive information with placeholders.
+
+    Preserves debugging-relevant structure (error messages, DLNA actions,
+    transport states, port numbers) while removing:
+    - IPv4/IPv6 addresses
+    - URLs (scheme, host, path — media filenames are masked)
+    - Local file system paths
+    - UUIDs
+    - Environment variable dumps
+    - Full settings dictionaries
+
+    Returns the sanitized text string.
+    """
+    ip_map = {}
+    uuid_map = {}
+
+    def _replace_ipv4(m):
+        ip = m.group(0)
+        if ip not in ip_map:
+            ip_map[ip] = f"<IP:{len(ip_map) + 1}>"
+        return ip_map[ip]
+
+    def _replace_uuid(m):
+        u = m.group(0)
+        if u not in uuid_map:
+            uuid_map[u] = f"<UUID:{len(uuid_map) + 1}>"
+        return uuid_map[u]
+
+    result = text
+
+    # 1. UUIDs — must run before IP replacement so hex segments aren't
+    #    partially consumed by the IPv4 regex.
+    result = re.sub(
+        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-'
+        r'[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+        _replace_uuid, result)
+
+    # 2. URLs (http / https) — replace host (and optional port) + path,
+    #    keeping only the filename extension when present.
+    def _replace_url(m):
+        path = m.group(3)
+        if path:
+            _, ext = os.path.splitext(path)
+            if ext:
+                return f"{m.group(1)}<URL-HOST>/<redacted>{ext}"
+        return f"{m.group(1)}<URL-HOST>/<redacted>"
+
+    result = re.sub(
+        r'(https?://)([^/\s:]+(?::\d+)?)(/[^\s\'"<>]*)?',
+        _replace_url, result)
+
+    # 3. Common absolute file paths
+    #    - macOS / Linux:  /home/user/..., /Users/user/..., /tmp/..., etc.
+    #    - Windows:        C:\Users\..., D:\path\...
+    #    Require at least 3 segments to avoid matching date fragments
+    #    like "14/Jun/2026" in CherryPy access-log timestamps.
+    result = re.sub(
+        r'(?:/[a-zA-Z0-9._-]+){3,}',
+        '<PATH>', result)
+    result = re.sub(
+        r'[A-Za-z]:\\(?:[^\\/\s:*?"<>|]+\\)*[^\\/\s:*?"<>|]*',
+        '<PATH>', result)
+
+    # 4. Remaining bare IPv4 addresses
+    result = re.sub(
+        r'\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b',
+        _replace_ipv4, result)
+
+    # 5. IPv6 addresses — require :: or at least 6 colon-separated hex
+    #    groups to avoid matching timestamp fragments like 2026:10:30:01.
+    def _replace_ipv6(m):
+        ip = m.group(0)
+        if ip not in ip_map:
+            ip_map[ip] = f"<IP:{len(ip_map) + 1}>"
+        return ip_map[ip]
+
+    result = re.sub(
+        r'\b(?:'
+        r'(?:[0-9a-fA-F]{1,4}:){6,}[0-9a-fA-F]{1,4}'
+        r'|'
+        r'(?:[0-9a-fA-F]{1,4}:){1,7}:(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}'
+        r'|'
+        r'::(?:[0-9a-fA-F]{1,4}:){0,5}[0-9a-fA-F]{1,4}'
+        r'|'
+        r'::'
+        r')\b',
+        _replace_ipv6, result)
+
+    # 6. Friendly-name hostname — Macast(<hostname>) → Macast(<HOST>)
+    result = re.sub(r'(Macast\()[^)]*(\))', r'\1<HOST>\2', result)
+
+    # 7. Environment variable block — the whole dict logged by
+    #    utils.py get_system_env()
+    result = re.sub(
+        r"(\{(?:'[^']*':\s*'[^']*'(?:,\s*)?){5,}\})",
+        '<ENV_VARS_REDACTED>', result)
+
+    # 8. Full settings dict (logged at ERROR level by utils.py load())
+    result = re.sub(
+        r"(\{(?:\"[^\"]*\":\s*[^,}]+(?:,\s*)?){3,}\})",
+        '<SETTINGS_REDACTED>', result)
+
+    return result
+
+
 SERVICE_STATE_OBSERVED = {
     "AVTransport": ['TransportState',
                     'TransportStatus',
@@ -901,6 +1008,7 @@ class Handler:
             query = kwargs.get('query', '')
             res = {
                 'api?query=log': 'get logs of macast',
+                'api?query=sanitized-log': 'get sanitized logs (privacy-safe for sharing)',
                 'api?query=settings': 'get settings of macast',
             }
             if query == 'log':
@@ -912,6 +1020,15 @@ class Handler:
                 except:
                     pass
                 res = {"logs": data}
+            elif query == 'sanitized-log':
+                log_path = os.path.join(SETTING_DIR, 'macast.log')
+                data = ''
+                try:
+                    with open(log_path, 'r', encoding='utf-8') as f:
+                        data = f.read()
+                except:
+                    pass
+                res = {"logs": sanitize_log(data)}
             elif query == 'launch-param':
                 res = Setting.setting
             elif query == 'plugin-info':

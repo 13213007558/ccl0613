@@ -56,6 +56,12 @@
             </el-link>
             <br/>
             <br/>
+            <el-button type="primary" size="small" :loading="copying_log" v-on:click="copy_sanitized_log" round>
+                <i class="el-icon-document-copy" v-if="!copying_log"></i>
+                {{ copy_log_text }}
+            </el-button>
+            <br/>
+            <br/>
             <span v-html="macast_log"></span>
         </el-tab-pane>
         <el-tab-pane label="Help" name="4">
@@ -308,7 +314,9 @@
             DLNA_FriendlyName: "",
 
             //log
-            macast_log: ''
+            macast_log: '',
+            copying_log: false,
+            copy_log_text: 'Copy Sanitized Log'
 
         },
         mounted() {
@@ -354,6 +362,38 @@
                 }).catch(err => {
                     this.$message.error('Error connecting to Macast');
                 });
+            },
+            async copy_sanitized_log() {
+                this.copying_log = true;
+                this.copy_log_text = 'Copying...';
+                let url = '/api?query=sanitized-log';
+                try {
+                    let res = await this.$http.get(url);
+                    let sanitized = res.data.logs;
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        await navigator.clipboard.writeText(sanitized);
+                    } else {
+                        // Fallback for older browsers / non-HTTPS contexts
+                        let textarea = document.createElement('textarea');
+                        textarea.value = sanitized;
+                        textarea.style.position = 'fixed';
+                        textarea.style.opacity = '0';
+                        document.body.appendChild(textarea);
+                        textarea.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(textarea);
+                    }
+                    this.copy_log_text = 'Copied!';
+                    this.$message.success('Sanitized log copied to clipboard');
+                } catch (err) {
+                    this.$message.error('Failed to copy log');
+                    this.copy_log_text = 'Copy Sanitized Log';
+                } finally {
+                    this.copying_log = false;
+                    setTimeout(() => {
+                        this.copy_log_text = 'Copy Sanitized Log';
+                    }, 2000);
+                }
             },
             async handleSelect(tab, event) {
                 this.switch_page(tab.name)
