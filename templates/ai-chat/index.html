@@ -1189,6 +1189,17 @@
               <span class="truncate hs-overlay-minified:opacity-0 transition-opacity duration-300">Chat details</span>
             </a>
           </li>
+          <li>
+            <button type="button" class="group w-full flex items-center gap-1 py-1.5 px-2.5 text-sm text-sidebar-nav-foreground truncate rounded-lg hover:bg-sidebar-nav-hover/70 focus:outline-hidden focus:bg-sidebar-nav-focus/70" data-hs-overlay="#hs-pro-prompt-favorites-drawer" aria-controls="hs-pro-prompt-favorites-drawer">
+              <span class="-ms-[5px] flex shrink-0 justify-center items-center size-6">
+                <svg class="shrink-0 size-4 group-hover:scale-110 group-focus:scale-110 transition-transform duration-300" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                  <path d="M12 5 9.04 7.93a1 1 0 0 0 1.64 1.14L12 7l1.32 2.07a1 1 0 0 0 1.64-1.14Z" />
+                </svg>
+              </span>
+              <span class="truncate hs-overlay-minified:opacity-0 transition-opacity duration-300">Prompt favorites</span>
+            </button>
+          </li>
         </ul>
         <!-- End List -->
       </div>
@@ -2218,6 +2229,15 @@
                   <!-- End Tools Dropdown -->
                 </div>
                 <!-- End Tools Dropdown -->
+
+                <!-- Prompt Favorites Toggle -->
+                <button type="button" class="flex justify-center items-center gap-x-1 py-1.5 px-2 text-sm text-foreground hover:bg-muted-hover rounded-lg disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-muted-focus" data-hs-overlay="#hs-pro-prompt-panel" aria-controls="hs-pro-prompt-panel" aria-label="Prompt favorites">
+                  <svg class="shrink-0 size-4.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                  </svg>
+                  <span class="hidden sm:inline">Favorites</span>
+                </button>
+                <!-- End Prompt Favorites Toggle -->
               </div>
               <!-- End Button Group -->
 
@@ -2280,6 +2300,205 @@
           </div>
         </div>
         <!-- End Textarea -->
+
+        <!-- ========== PROMPT FAVORITES PANEL ========== -->
+        <div id="hs-pro-prompt-panel" class="hs-overlay hidden hs-overlay-open:block mt-3 transition-all duration-300">
+          <div class="bg-layer border border-line-3 rounded-2xl shadow-xs overflow-hidden">
+            <!-- Panel Header -->
+            <div class="flex items-center justify-between px-4 pt-3 pb-0">
+              <h3 class="text-sm font-semibold text-gray-800 dark:text-neutral-200">Prompt Favorites</h3>
+              <button type="button" class="flex justify-center items-center size-7 text-sm text-muted-foreground-1 hover:bg-muted-hover rounded-lg focus:outline-hidden focus:bg-muted-focus" data-hs-overlay="#hs-pro-prompt-panel" aria-label="Close favorites panel">
+                <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            </div>
+            <!-- End Panel Header -->
+
+            <!-- Category Tabs -->
+            <div class="px-4 pt-2 pb-0 flex gap-1.5 overflow-x-auto [&::-webkit-scrollbar]:h-1 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+              <button type="button" class="hs-tab-active:bg-primary hs-tab-active:text-white shrink-0 py-1 px-2.5 inline-flex items-center gap-x-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-gray-200 focus:outline-hidden dark:text-neutral-400 dark:bg-neutral-700 dark:hover:bg-neutral-600 dark:hs-tab-active:bg-primary dark:hs-tab-active:text-white transition" data-hs-tab="#hs-pro-pf-all" aria-selected="true" role="tab">
+                <svg class="shrink-0 size-3" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect width="7" height="7" x="3" y="3" rx="1" />
+                  <rect width="7" height="7" x="14" y="3" rx="1" />
+                  <rect width="7" height="7" x="14" y="14" rx="1" />
+                  <rect width="7" height="7" x="3" y="14" rx="1" />
+                </svg>
+                All
+              </button>
+              <button type="button" class="hs-tab-active:bg-primary hs-tab-active:text-white shrink-0 py-1 px-2.5 inline-flex items-center gap-x-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-gray-200 focus:outline-hidden dark:text-neutral-400 dark:bg-neutral-700 dark:hover:bg-neutral-600 dark:hs-tab-active:bg-primary dark:hs-tab-active:text-white transition" data-hs-tab="#hs-pro-pf-writing" aria-selected="false" role="tab">
+                <svg class="shrink-0 size-3" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                  <path d="m15 5 4 4" />
+                </svg>
+                Writing
+              </button>
+              <button type="button" class="hs-tab-active:bg-primary hs-tab-active:text-white shrink-0 py-1 px-2.5 inline-flex items-center gap-x-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-gray-200 focus:outline-hidden dark:text-neutral-400 dark:bg-neutral-700 dark:hover:bg-neutral-600 dark:hs-tab-active:bg-primary dark:hs-tab-active:text-white transition" data-hs-tab="#hs-pro-pf-coding" aria-selected="false" role="tab">
+                <svg class="shrink-0 size-3" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="16 18 22 12 16 6" />
+                  <polyline points="8 6 2 12 8 18" />
+                </svg>
+                Coding
+              </button>
+              <button type="button" class="hs-tab-active:bg-primary hs-tab-active:text-white shrink-0 py-1 px-2.5 inline-flex items-center gap-x-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-gray-200 focus:outline-hidden dark:text-neutral-400 dark:bg-neutral-700 dark:hover:bg-neutral-600 dark:hs-tab-active:bg-primary dark:hs-tab-active:text-white transition" data-hs-tab="#hs-pro-pf-analysis" aria-selected="false" role="tab">
+                <svg class="shrink-0 size-3" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+                  <path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+                Analysis
+              </button>
+              <button type="button" class="hs-tab-active:bg-primary hs-tab-active:text-white shrink-0 py-1 px-2.5 inline-flex items-center gap-x-1.5 text-xs font-medium text-gray-600 bg-gray-100 rounded-full hover:bg-gray-200 focus:outline-hidden dark:text-neutral-400 dark:bg-neutral-700 dark:hover:bg-neutral-600 dark:hs-tab-active:bg-primary dark:hs-tab-active:text-white transition" data-hs-tab="#hs-pro-pf-creative" aria-selected="false" role="tab">
+                <svg class="shrink-0 size-3" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+                </svg>
+                Creative
+              </button>
+            </div>
+            <!-- End Category Tabs -->
+
+            <!-- Tab Content: All Prompts -->
+            <div class="p-3">
+              <!-- All -->
+              <div id="hs-pro-pf-all" role="tabpanel">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+                  <!-- Prompt Card -->
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <div class="flex items-start justify-between gap-x-2">
+                      <span class="text-xs font-medium text-primary dark:text-primary">Writing</span>
+                      <svg class="shrink-0 size-3.5 text-gray-400 group-hover:text-primary dark:text-neutral-500 transition" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </div>
+                    <p class="mt-1 text-sm font-medium text-gray-800 dark:text-neutral-200">Blog Post Outline</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Write a comprehensive blog post outline about [topic] with an engaging intro, 5 key sections, and a strong call to action.</p>
+                  </button>
+                  <!-- End Prompt Card -->
+
+                  <!-- Prompt Card -->
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <div class="flex items-start justify-between gap-x-2">
+                      <span class="text-xs font-medium text-primary dark:text-primary">Coding</span>
+                      <svg class="shrink-0 size-3.5 text-gray-400 group-hover:text-primary dark:text-neutral-500 transition" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </div>
+                    <p class="mt-1 text-sm font-medium text-gray-800 dark:text-neutral-200">Code Review Helper</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Review the following code for bugs, performance issues, and best practices. Suggest improvements with explanations.</p>
+                  </button>
+                  <!-- End Prompt Card -->
+
+                  <!-- Prompt Card -->
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <div class="flex items-start justify-between gap-x-2">
+                      <span class="text-xs font-medium text-primary dark:text-primary">Analysis</span>
+                      <svg class="shrink-0 size-3.5 text-gray-400 group-hover:text-primary dark:text-neutral-500 transition" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </div>
+                    <p class="mt-1 text-sm font-medium text-gray-800 dark:text-neutral-200">Data Summary</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Analyze the provided dataset and generate key insights, trends, and actionable recommendations in a structured format.</p>
+                  </button>
+                  <!-- End Prompt Card -->
+
+                  <!-- Prompt Card -->
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <div class="flex items-start justify-between gap-x-2">
+                      <span class="text-xs font-medium text-primary dark:text-primary">Creative</span>
+                      <svg class="shrink-0 size-3.5 text-gray-400 group-hover:text-primary dark:text-neutral-500 transition" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </div>
+                    <p class="mt-1 text-sm font-medium text-gray-800 dark:text-neutral-200">Story Starter</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Generate a compelling short story opening with vivid imagery, an intriguing character, and a hook that draws the reader in.</p>
+                  </button>
+                  <!-- End Prompt Card -->
+
+                  <!-- Prompt Card -->
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <div class="flex items-start justify-between gap-x-2">
+                      <span class="text-xs font-medium text-primary dark:text-primary">Writing</span>
+                      <svg class="shrink-0 size-3.5 text-gray-400 group-hover:text-primary dark:text-neutral-500 transition" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </div>
+                    <p class="mt-1 text-sm font-medium text-gray-800 dark:text-neutral-200">Professional Email</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Draft a professional email for [purpose] with a clear subject line, polite tone, and concise body paragraphs.</p>
+                  </button>
+                  <!-- End Prompt Card -->
+
+                  <!-- Prompt Card -->
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <div class="flex items-start justify-between gap-x-2">
+                      <span class="text-xs font-medium text-primary dark:text-primary">Coding</span>
+                      <svg class="shrink-0 size-3.5 text-gray-400 group-hover:text-primary dark:text-neutral-500 transition" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+                      </svg>
+                    </div>
+                    <p class="mt-1 text-sm font-medium text-gray-800 dark:text-neutral-200">API Integration</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Help me integrate [API name] into my project. Include authentication setup, endpoint examples, and error handling.</p>
+                  </button>
+                  <!-- End Prompt Card -->
+                </div>
+              </div>
+              <!-- End All -->
+
+              <!-- Writing -->
+              <div id="hs-pro-pf-writing" class="hidden" role="tabpanel">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Blog Post Outline</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Write a comprehensive blog post outline about [topic] with an engaging intro, 5 key sections, and a strong call to action.</p>
+                  </button>
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Professional Email</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Draft a professional email for [purpose] with a clear subject line, polite tone, and concise body paragraphs.</p>
+                  </button>
+                </div>
+              </div>
+              <!-- End Writing -->
+
+              <!-- Coding -->
+              <div id="hs-pro-pf-coding" class="hidden" role="tabpanel">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Code Review Helper</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Review the following code for bugs, performance issues, and best practices. Suggest improvements with explanations.</p>
+                  </button>
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">API Integration</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Help me integrate [API name] into my project. Include authentication setup, endpoint examples, and error handling.</p>
+                  </button>
+                </div>
+              </div>
+              <!-- End Coding -->
+
+              <!-- Analysis -->
+              <div id="hs-pro-pf-analysis" class="hidden" role="tabpanel">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Data Summary</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Analyze the provided dataset and generate key insights, trends, and actionable recommendations in a structured format.</p>
+                  </button>
+                </div>
+              </div>
+              <!-- End Analysis -->
+
+              <!-- Creative -->
+              <div id="hs-pro-pf-creative" class="hidden" role="tabpanel">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+                  <button type="button" class="group w-full text-start p-3 rounded-xl border border-gray-200 bg-white hover:border-primary/40 hover:bg-primary/5 focus:outline-hidden focus:border-primary/40 focus:bg-primary/5 dark:border-neutral-700 dark:bg-neutral-800 dark:hover:border-primary/40 dark:hover:bg-primary/10 dark:focus:border-primary/40 dark:focus:bg-primary/10 transition">
+                    <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Story Starter</p>
+                    <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Generate a compelling short story opening with vivid imagery, an intriguing character, and a hook that draws the reader in.</p>
+                  </button>
+                </div>
+              </div>
+              <!-- End Creative -->
+            </div>
+            <!-- End Tab Content -->
+          </div>
+        </div>
+        <!-- ========== END PROMPT FAVORITES PANEL ========== -->
 
         <div class="mt-4">
           <!-- Label Button Group -->
@@ -2355,6 +2574,119 @@
       <!-- End Body -->
     </div>
   </main>
+  <!-- ========== PROMPT FAVORITES SIDEBAR DRAWER ========== -->
+  <div id="hs-pro-prompt-favorites-drawer" class="hs-overlay hs-overlay-open:translate-x-0 translate-x-full transition-all duration-300 transform
+    hidden
+    fixed inset-y-0 z-70 end-0
+    w-full sm:w-96
+    bg-white dark:bg-neutral-900 border-s border-gray-200 dark:border-neutral-700 shadow-xl" role="dialog" tabindex="-1" aria-label="Prompt Favorites">
+    <div class="flex flex-col h-full">
+      <!-- Drawer Header -->
+      <div class="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
+        <div class="flex items-center gap-x-2">
+          <svg class="shrink-0 size-4 text-primary" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+          </svg>
+          <h3 class="text-sm font-semibold text-gray-800 dark:text-neutral-200">Prompt Favorites</h3>
+        </div>
+        <button type="button" class="flex justify-center items-center size-8 text-sm text-muted-foreground-1 hover:bg-muted-hover rounded-lg focus:outline-hidden focus:bg-muted-focus" data-hs-overlay="#hs-pro-prompt-favorites-drawer" aria-label="Close">
+          <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+      <!-- End Drawer Header -->
+
+      <!-- Search -->
+      <div class="px-4 py-3 border-b border-gray-200 dark:border-neutral-700">
+        <div class="relative">
+          <div class="absolute inset-y-0 start-0 flex items-center pointer-events-none z-20 ps-3">
+            <svg class="shrink-0 size-3.5 text-gray-400 dark:text-neutral-500" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.34-4.34" />
+            </svg>
+          </div>
+          <input type="text" class="py-2 ps-9 pe-3 block w-full bg-gray-100 border-transparent rounded-lg text-sm placeholder:text-gray-500 focus:border-primary focus:ring-primary disabled:opacity-50 disabled:pointer-events-none dark:bg-neutral-800 dark:border-transparent dark:text-neutral-200 dark:placeholder:text-neutral-500 dark:focus:border-primary dark:focus:ring-primary" placeholder="Search prompts...">
+        </div>
+      </div>
+      <!-- End Search -->
+
+      <!-- Drawer Body -->
+      <div class="flex-1 overflow-y-auto [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-none [&::-webkit-scrollbar-track]:bg-gray-100 [&::-webkit-scrollbar-thumb]:bg-gray-300 dark:[&::-webkit-scrollbar-track]:bg-neutral-800 dark:[&::-webkit-scrollbar-thumb]:bg-neutral-600">
+        <!-- Category: Writing -->
+        <div class="px-4 pt-4 pb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground-1">Writing</span>
+        </div>
+        <div class="px-3 space-y-1.5">
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Blog Post Outline</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Write a comprehensive blog post outline about [topic] with an engaging intro, 5 key sections, and a strong call to action.</p>
+          </button>
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Professional Email</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Draft a professional email for [purpose] with a clear subject line, polite tone, and concise body paragraphs.</p>
+          </button>
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Meeting Summary</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Summarize the following meeting notes into key decisions, action items, and follow-up tasks with responsible parties.</p>
+          </button>
+        </div>
+
+        <!-- Category: Coding -->
+        <div class="px-4 pt-5 pb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground-1">Coding</span>
+        </div>
+        <div class="px-3 space-y-1.5">
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Code Review Helper</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Review the following code for bugs, performance issues, and best practices. Suggest improvements with explanations.</p>
+          </button>
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">API Integration</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Help me integrate [API name] into my project. Include authentication setup, endpoint examples, and error handling.</p>
+          </button>
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Unit Test Generator</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Generate comprehensive unit tests for the following function, covering edge cases, error scenarios, and happy paths.</p>
+          </button>
+        </div>
+
+        <!-- Category: Analysis -->
+        <div class="px-4 pt-5 pb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground-1">Analysis</span>
+        </div>
+        <div class="px-3 space-y-1.5">
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Data Summary</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Analyze the provided dataset and generate key insights, trends, and actionable recommendations in a structured format.</p>
+          </button>
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Competitor Comparison</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Create a detailed comparison table of [product] vs competitors, covering features, pricing, pros and cons.</p>
+          </button>
+        </div>
+
+        <!-- Category: Creative -->
+        <div class="px-4 pt-5 pb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground-1">Creative</span>
+        </div>
+        <div class="px-3 pb-4 space-y-1.5">
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Story Starter</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Generate a compelling short story opening with vivid imagery, an intriguing character, and a hook that draws the reader in.</p>
+          </button>
+          <button type="button" class="w-full text-start p-3 rounded-xl hover:bg-gray-100 focus:outline-hidden focus:bg-gray-100 dark:hover:bg-neutral-800 dark:focus:bg-neutral-800 transition group">
+            <p class="text-sm font-medium text-gray-800 dark:text-neutral-200">Product Name Ideas</p>
+            <p class="mt-0.5 text-xs text-muted-foreground-1 line-clamp-2">Generate 10 creative and memorable product names for [description]. Consider brand voice, target audience, and SEO.</p>
+          </button>
+        </div>
+      </div>
+      <!-- End Drawer Body -->
+    </div>
+  </div>
+  <!-- ========== END PROMPT FAVORITES SIDEBAR DRAWER ========== -->
+
   <!-- ========== END MAIN CONTENT ========== -->
 
   <!-- JS Implementing Plugins -->
