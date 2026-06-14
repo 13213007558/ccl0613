@@ -715,6 +715,139 @@ class MySQLDefaultCompareTest(TestBase):
         self._compare_default_roundtrip(Boolean(), "1", "0")
 
 
+class MySQLDefaultCompareUnitTest(TestBase):
+    """Unit tests for MySQLImpl.compare_server_default that don't require
+    a database backend.
+
+    Verifies that equivalent DateTime default expressions
+    (``CURRENT_TIMESTAMP``, ``current_timestamp()``, etc.) are **not**
+    flagged as changes, while real ``ON UPDATE`` differences are still
+    detected.
+    """
+
+    def setUp(self):
+        # MySQLImpl.__new__ avoids calling __init__ which needs a dialect
+        self.impl = MySQLImpl.__new__(MySQLImpl)
+
+    def _compare(self, metadata_default, inspector_default):
+        """Call compare_server_default for a TIMESTAMP column."""
+        inspector_col = Column("c", TIMESTAMP())
+        metadata_col = Column("c", TIMESTAMP())
+        return self.impl.compare_server_default(
+            inspector_col,
+            metadata_col,
+            metadata_default,
+            inspector_default,
+        )
+
+    # -- _normalize_server_default -----------------------------------------
+
+    def test_normalize_none(self):
+        assert MySQLImpl._normalize_server_default(None) is None
+
+    def test_normalize_lowercases(self):
+        eq_ignore_whitespace(
+            MySQLImpl._normalize_server_default("CURRENT_TIMESTAMP"),
+            "current_timestamp",
+        )
+
+    def test_normalize_strips_trailing_parens(self):
+        eq_ignore_whitespace(
+            MySQLImpl._normalize_server_default("current_timestamp()"),
+            "current_timestamp",
+        )
+
+    def test_normalize_strips_whitespace(self):
+        eq_ignore_whitespace(
+            MySQLImpl._normalize_server_default("  NOW()  "),
+            "now",
+        )
+
+    # -- _extract_onupdate -------------------------------------------------
+
+    def test_extract_onupdate_none(self):
+        assert MySQLImpl._extract_onupdate(None) == (None, None)
+
+    def test_extract_onupdate_absent(self):
+        default, onupdate = MySQLImpl._extract_onupdate("CURRENT_TIMESTAMP")
+        assert default == "CURRENT_TIMESTAMP"
+        assert onupdate is None
+
+    def test_extract_onupdate_present(self):
+        default, onupdate = MySQLImpl._extract_onupdate(
+            "current_timestamp() on update current_timestamp()"
+        )
+        eq_ignore_whitespace(default, "current_timestamp()")
+        eq_ignore_whitespace(onupdate, "current_timestamp()")
+
+    # -- Equivalent expressions: should NOT be flagged ---------------------
+
+    def test_current_timestamp_case_insensitive(self):
+        assert not self._compare("CURRENT_TIMESTAMP", "current_timestamp")
+
+    def test_current_timestamp_parens_vs_no_parens(self):
+        assert not self._compare("CURRENT_TIMESTAMP", "current_timestamp()")
+
+    def test_current_timestamp_both_with_parens(self):
+        assert not self._compare(
+            "current_timestamp()", "current_timestamp()"
+        )
+
+    def test_current_timestamp_upper_parens_vs_no_parens(self):
+        assert not self._compare("CURRENT_TIMESTAMP()", "CURRENT_TIMESTAMP")
+
+    def test_now_equivalent(self):
+        assert not self._compare("NOW()", "now()")
+
+    def test_on_update_both_match_mixed_case_parens(self):
+        assert not self._compare(
+            "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+            "current_timestamp() on update current_timestamp()",
+        )
+
+    def test_on_update_both_match_exact(self):
+        assert not self._compare(
+            "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+            "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+        )
+
+    def test_on_update_parens_normalised(self):
+        # ON UPDATE value: one with (), one without → equivalent
+        assert not self._compare(
+            "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+            "current_timestamp on update current_timestamp()",
+        )
+
+    # -- Real differences: SHOULD be flagged -------------------------------
+
+    def test_none_vs_current_timestamp(self):
+        assert self._compare("CURRENT_TIMESTAMP", None)
+
+    def test_current_timestamp_vs_none(self):
+        assert self._compare(None, "CURRENT_TIMESTAMP")
+
+    def test_on_update_in_inspector_only(self):
+        assert self._compare(
+            "CURRENT_TIMESTAMP",
+            "current_timestamp() on update current_timestamp()",
+        )
+
+    def test_on_update_in_metadata_only(self):
+        assert self._compare(
+            "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+            "current_timestamp()",
+        )
+
+    def test_on_update_different_function(self):
+        assert self._compare(
+            "CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP",
+            "current_timestamp() on update now()",
+        )
+
+    def test_different_default_functions(self):
+        assert self._compare("NOW()", "UTC_TIMESTAMP()")
+
+
 class MySQLAutogenRenderTest(TestBase):
     def setUp(self):
         ctx_opts = {

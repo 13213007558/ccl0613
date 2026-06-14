@@ -217,6 +217,40 @@ class MySQLImpl(DefaultImpl):
             and server_default is not None
         )
 
+    @staticmethod
+    def _extract_onupdate(value):
+        """Split a MySQL default expression into (default, on_update_clause).
+
+        The SQLAlchemy MySQL dialect bundles ``ON UPDATE <expr>`` into the
+        reflected server default string.  This helper separates it so that
+        each part can be compared independently.
+
+        Returns a ``(default_value, onupdate_value)`` tuple where
+        *onupdate_value* is ``None`` when no ``ON UPDATE`` clause is present.
+        """
+        if value is None:
+            return None, None
+        m = re.match(
+            r"^(.+?)\s+on\s+update\s+(.+?)\s*$", value, re.IGNORECASE
+        )
+        if m:
+            return m.group(1), m.group(2)
+        return value, None
+
+    @staticmethod
+    def _normalize_server_default(value):
+        """Normalize a MySQL server default expression for comparison.
+
+        Lowercases, strips surrounding whitespace, and strips trailing
+        ``()`` from function calls so that e.g. ``CURRENT_TIMESTAMP``
+        and ``current_timestamp()`` compare as equal.
+        """
+        if value is None:
+            return None
+        value = value.strip().lower()
+        value = re.sub(r"\(\)\s*$", "", value)
+        return value
+
     def compare_server_default(
         self,
         inspector_column,
@@ -253,34 +287,27 @@ class MySQLImpl(DefaultImpl):
             metadata_default = re.sub(r"^'|'$", "", rendered_metadata_default)
             return rendered_inspector_default != f"'{metadata_default}'"
         elif rendered_inspector_default and rendered_metadata_default:
-            # adjust for "function()" vs. "FUNCTION" as can occur particularly
-            # for the CURRENT_TIMESTAMP function on newer MariaDB versions
+            # Compare defaults, normalizing for equivalent expressions:
+            # - "function()" vs "FUNCTION" (MariaDB current_timestamp()
+            #   vs MySQL CURRENT_TIMESTAMP)
+            # - ON UPDATE clauses bundled into the default by SQLAlchemy's
+            #   MySQL dialect
 
-            # SQLAlchemy MySQL dialect bundles ON UPDATE into the server
-            # default; adjust for this possibly being present.
-            onupdate_ins = re.match(
-                r"(.*) (on update.*?)(?:\(\))?$",
-                rendered_inspector_default.lower(),
+            ins_default, ins_onupdate = self._extract_onupdate(
+                rendered_inspector_default
             )
-            onupdate_met = re.match(
-                r"(.*) (on update.*?)(?:\(\))?$",
-                rendered_metadata_default.lower(),
+            met_default, met_onupdate = self._extract_onupdate(
+                rendered_metadata_default
             )
 
-            if onupdate_ins:
-                if not onupdate_met:
-                    return True
-                elif onupdate_ins.group(2) != onupdate_met.group(2):
-                    return True
+            if self._normalize_server_default(
+                ins_onupdate
+            ) != self._normalize_server_default(met_onupdate):
+                return True
 
-                rendered_inspector_default = onupdate_ins.group(1)
-                rendered_metadata_default = onupdate_met.group(1)
-
-            return re.sub(
-                r"(.*?)(?:\(\))?$", r"\1", rendered_inspector_default.lower()
-            ) != re.sub(
-                r"(.*?)(?:\(\))?$", r"\1", rendered_metadata_default.lower()
-            )
+            return self._normalize_server_default(
+                ins_default
+            ) != self._normalize_server_default(met_default)
         else:
             return rendered_inspector_default != rendered_metadata_default
 
