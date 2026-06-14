@@ -17,6 +17,9 @@ Run as a script for batch inference::
         --hdr-lora /path/to/hdr_lora.safetensors \\
         --text-embeddings /path/to/hdr_scene_emb.safetensors \\
         --num-frames 161
+A ``manifest.json`` is written to ``--output-dir`` recording every input's
+processing status, alignment/crop, HDR config, and produced file paths;
+inputs that fail are recorded too, so the run is fully traceable.
 Supports resolutions up to 4K (3840x2160 @ 121 frames on 80 GB,
 49 frames on 48 GB).  The caller is responsible for choosing a resolution
 and frame count that fits in GPU memory.  See ``--help`` for a reference
@@ -25,7 +28,10 @@ to query your specific configuration.
 """
 
 import dataclasses
+import datetime
+import json
 import logging
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -71,6 +77,11 @@ logger = logging.getLogger(__name__)
 DEFAULT_NUM_FRAMES = 161
 MIN_RESOLUTION = 64
 ALIGNMENT_DIVISOR = 64
+
+# Run manifest: a JSON record written to the output directory describing every
+# input's processing status, alignment/crop, HDR config, and produced files.
+MANIFEST_FILENAME = "manifest.json"
+MANIFEST_SCHEMA_VERSION = 1
 
 # Conditioning videos whose spatial resolution (H x W) exceeds this value are
 # encoded with the tiled encoder. The default (512 x 768) is suitable for
@@ -637,6 +648,128 @@ class HDRICLoraPipeline:
 
 
 # ---------------------------------------------------------------------------
+# Run manifest
+# ---------------------------------------------------------------------------
+
+
+@dataclasses.dataclass
+class AlignmentInfo:
+    """Resolution alignment / crop record for a single input.
+
+    Mirrors the alignment the pipeline performs internally via
+    :func:`align_resolution` (REFLECT_PAD, divisor ``ALIGNMENT_DIVISOR``):
+    the source is padded up to ``aligned_*`` for generation, then the decoded
+    output is cropped back to ``crop_*``.
+    """
+
+    source_width: int
+    source_height: int
+    aligned_width: int
+    aligned_height: int
+    crop_width: int
+    crop_height: int
+    cropped: bool
+    alignment_divisor: int
+
+
+@dataclasses.dataclass
+class HdrInfo:
+    """HDR configuration that produced an output."""
+
+    transform: str
+    reference_downscale_factor: int
+    high_quality: bool
+
+
+@dataclasses.dataclass
+class OutputFiles:
+    """Files produced for a single input."""
+
+    exr_dir: str | None = None
+    exr_frames: list[str] = dataclasses.field(default_factory=list)
+    mp4: str | None = None
+
+
+@dataclasses.dataclass
+class ManifestEntry:
+    """Per-input record: status, alignment, HDR config, and produced files.
+
+    ``status`` is ``"success"`` or ``"failed"``. Failed entries keep
+    ``error``/``error_type`` populated and whatever metadata was resolved
+    before the failure (``alignment`` may be ``None`` if metadata reading
+    itself failed).
+    """
+
+    input: str
+    name: str
+    status: str
+    num_frames: int
+    seed: int
+    frame_rate: float | None = None
+    alignment: AlignmentInfo | None = None
+    hdr: HdrInfo | None = None
+    outputs: OutputFiles | None = None
+    error: str | None = None
+    error_type: str | None = None
+    elapsed_seconds: float = 0.0
+
+
+@dataclasses.dataclass
+class Manifest:
+    """Top-level run manifest written to ``output_dir/manifest.json``."""
+
+    schema_version: int
+    created_at: str
+    output_dir: str
+    config: dict[str, object]
+    summary: dict[str, int]
+    entries: list[ManifestEntry]
+
+
+def compute_alignment(width: int, height: int) -> AlignmentInfo:
+    """Compute the alignment/crop a generation run will apply to ``width x height``.
+
+    Uses the same mode (``REFLECT_PAD``) and divisor (``ALIGNMENT_DIVISOR``) as
+    :meth:`HDRICLoraPipeline.__call__`, so the manifest reflects exactly what the
+    pipeline does internally.
+    """
+    gen_w, gen_h, crop_w, crop_h = align_resolution(width, height, ResizeMode.REFLECT_PAD, divisor=ALIGNMENT_DIVISOR)
+    cropped = crop_w != gen_w or crop_h != gen_h
+    return AlignmentInfo(
+        source_width=width,
+        source_height=height,
+        aligned_width=gen_w,
+        aligned_height=gen_h,
+        crop_width=crop_w,
+        crop_height=crop_h,
+        cropped=cropped,
+        alignment_divisor=ALIGNMENT_DIVISOR,
+    )
+
+
+def build_manifest(output_dir: Path, config: dict[str, object], entries: list[ManifestEntry]) -> Manifest:
+    """Assemble a :class:`Manifest` from per-input ``entries`` and run ``config``."""
+    succeeded = sum(1 for e in entries if e.status == "success")
+    summary = {"total": len(entries), "succeeded": succeeded, "failed": len(entries) - succeeded}
+    return Manifest(
+        schema_version=MANIFEST_SCHEMA_VERSION,
+        created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        output_dir=str(output_dir),
+        config=config,
+        summary=summary,
+        entries=entries,
+    )
+
+
+def write_manifest(manifest: Manifest, path: Path) -> None:
+    """Serialize ``manifest`` to ``path`` as pretty-printed JSON."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = dataclasses.asdict(manifest)
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    logger.info("Wrote manifest with %d entries to %s", len(manifest.entries), path)
+
+
+# ---------------------------------------------------------------------------
 # CLI helpers
 # ---------------------------------------------------------------------------
 
@@ -689,19 +822,22 @@ def _process_single_video(  # noqa: PLR0913
     skip_mp4: bool,
     exr_half: bool,
     exr_executor: "ThreadPoolExecutor",  # noqa: F821
-    exr_futures: list,
     high_quality_hdr: bool = False,
-) -> None:
-    """Run inference on a single video: generate EXR frames + optional H.264 .mp4 preview."""
+) -> OutputFiles:
+    """Run inference on a single video, returning the files it produced.
+
+    Generates per-frame EXRs (and an optional H.264 ``.mp4`` preview) and blocks
+    until every EXR for this input is written, so the returned
+    :class:`OutputFiles` lists files that exist on disk. Any EXR-write or encode
+    error propagates to the caller, which records it in the manifest.
+    """
     import gc  # noqa: PLC0415
-    import time  # noqa: PLC0415
 
     from ltx_pipelines.utils.media_io import encode_exr_sequence_to_mp4, save_exr_tensor  # noqa: PLC0415
 
     output_mp4 = output_dir / f"{video_path.stem}.mp4"
     exr_dir = output_dir / f"{video_path.stem}_exr"
 
-    t0 = time.time()
     hdr_video = pipeline(
         seed=seed,
         height=vid_h,
@@ -714,24 +850,125 @@ def _process_single_video(  # noqa: PLR0913
     )
 
     exr_dir.mkdir(parents=True, exist_ok=True)
+    frame_paths: list[Path] = []
+    futures = []
     for j in range(hdr_video.shape[0]):
         frame_cpu = hdr_video[j].cpu().clone()
         path = exr_dir / f"frame_{j:05d}.exr"
-        exr_futures.append(exr_executor.submit(save_exr_tensor, frame_cpu, str(path), exr_half))
+        frame_paths.append(path)
+        futures.append(exr_executor.submit(save_exr_tensor, frame_cpu, str(path), exr_half))
 
     del hdr_video
     gc.collect()
-    torch.cuda.empty_cache()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
+    # Block on EXR writes so any failure is attributed to this input.
+    for fut in futures:
+        fut.result()
+
+    mp4_path: str | None = None
     if not skip_mp4:
-        # Wait for EXR saves to finish before encoding.
-        for fut in exr_futures:
-            fut.result()
         logger.info("Encoding H.264 sRGB preview: %s", video_path.name)
         encode_exr_sequence_to_mp4(exr_dir, output_mp4, frame_rate)
+        mp4_path = str(output_mp4)
 
-    elapsed = time.time() - t0
-    logger.info("Decode + encode: %.1fs | %s", elapsed, output_mp4)
+    return OutputFiles(exr_dir=str(exr_dir), exr_frames=[str(p) for p in frame_paths], mp4=mp4_path)
+
+
+def _run_batch(  # noqa: PLR0913
+    pipeline: HDRICLoraPipeline,
+    videos: list[Path],
+    *,
+    metadata_fn: Callable[[str], VideoPixelShape],
+    num_frames: int,
+    output_dir: Path,
+    tiling_config: TilingConfig,
+    seed: int,
+    skip_mp4: bool,
+    exr_half: bool,
+    high_quality_hdr: bool,
+    exr_executor: "ThreadPoolExecutor",  # noqa: F821
+    config: dict[str, object],
+) -> Manifest:
+    """Process every video, recording one manifest entry per input.
+
+    Each input is isolated: a failure while reading metadata or generating is
+    caught, logged, and recorded as a ``"failed"`` entry so the batch continues
+    and the manifest still accounts for every input. ``metadata_fn`` is injected
+    so the batch loop can be exercised without a real model or media files.
+    """
+    import time  # noqa: PLC0415
+
+    entries: list[ManifestEntry] = []
+    hdr_info = HdrInfo(
+        transform=pipeline.hdr_transform,
+        reference_downscale_factor=pipeline.reference_downscale_factor,
+        high_quality=high_quality_hdr,
+    )
+
+    for i, video_path in enumerate(videos, 1):
+        t0 = time.time()
+        frame_rate: float | None = None
+        alignment: AlignmentInfo | None = None
+        try:
+            meta = metadata_fn(str(video_path))
+            vid_w, vid_h, frame_rate = meta.width, meta.height, meta.fps
+            alignment = compute_alignment(vid_w, vid_h)
+            logger.info("%s", "=" * 60)
+            logger.info("[%d/%d] %s  (%dx%d, %df)", i, len(videos), video_path.name, vid_w, vid_h, num_frames)
+            outputs = _process_single_video(
+                pipeline=pipeline,
+                video_path=video_path,
+                vid_w=vid_w,
+                vid_h=vid_h,
+                num_frames=num_frames,
+                frame_rate=frame_rate,
+                output_dir=output_dir,
+                tiling_config=tiling_config,
+                seed=seed,
+                skip_mp4=skip_mp4,
+                exr_half=exr_half,
+                exr_executor=exr_executor,
+                high_quality_hdr=high_quality_hdr,
+            )
+            elapsed = time.time() - t0
+            entries.append(
+                ManifestEntry(
+                    input=str(video_path),
+                    name=video_path.stem,
+                    status="success",
+                    num_frames=num_frames,
+                    seed=seed,
+                    frame_rate=frame_rate,
+                    alignment=alignment,
+                    hdr=hdr_info,
+                    outputs=outputs,
+                    elapsed_seconds=round(elapsed, 3),
+                )
+            )
+            logger.info("[%d/%d] OK: %s (%.1fs)", i, len(videos), video_path.name, elapsed)
+        except Exception as exc:  # record any per-input failure and continue the batch
+            elapsed = time.time() - t0
+            logger.exception("[%d/%d] FAILED: %s", i, len(videos), video_path.name)
+            entries.append(
+                ManifestEntry(
+                    input=str(video_path),
+                    name=video_path.stem,
+                    status="failed",
+                    num_frames=num_frames,
+                    seed=seed,
+                    frame_rate=frame_rate,
+                    alignment=alignment,
+                    hdr=hdr_info,
+                    outputs=OutputFiles(),
+                    error=str(exc),
+                    error_type=type(exc).__name__,
+                    elapsed_seconds=round(elapsed, 3),
+                )
+            )
+
+    return build_manifest(output_dir, config, entries)
 
 
 # ---------------------------------------------------------------------------
@@ -818,9 +1055,11 @@ Max frames by resolution (fp8_cast, bfloat16 VAE, tiled decode)
         "and keeps every other frame for smoother output. ~2x slower.",
     )
     return parser
+
+
 @torch.inference_mode()
 def main() -> None:
-    """Batch HDR IC-LoRA inference: per-frame EXR + tonemapped ProRes .mov."""
+    """Batch HDR IC-LoRA inference: per-frame EXR + optional H.264 preview + manifest."""
     import time  # noqa: PLC0415
     from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
 
@@ -829,8 +1068,6 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
 
     args = _build_arg_parser().parse_args()
-    high_quality = args.high_quality
-    num_frames = args.num_frames
 
     tiling_config = _make_tiling_config(spatial_tile=args.spatial_tile)
 
@@ -842,7 +1079,7 @@ def main() -> None:
     if not videos:
         logger.error("No valid videos to process.")
         return
-    logger.info("Found %d video(s), generating %d frames each", len(videos), num_frames)
+    logger.info("Found %d video(s), generating %d frames each", len(videos), args.num_frames)
 
     logger.info("Loading pipeline...")
     pipeline = HDRICLoraPipeline(
@@ -854,50 +1091,55 @@ def main() -> None:
     )
     logger.info("Pipeline loaded.")
 
+    config: dict[str, object] = {
+        "distilled_checkpoint_path": args.distilled_checkpoint_path,
+        "spatial_upsampler_path": args.spatial_upsampler_path,
+        "hdr_lora": args.hdr_lora,
+        "text_embeddings": args.text_embeddings,
+        "num_frames": args.num_frames,
+        "seed": args.seed,
+        "spatial_tile": args.spatial_tile,
+        "skip_mp4": args.skip_mp4,
+        "exr_half": args.exr_half,
+        "high_quality": args.high_quality,
+        "offload_mode": args.offload_mode.value,
+        "hdr_transform": pipeline.hdr_transform,
+        "reference_downscale_factor": pipeline.reference_downscale_factor,
+    }
+
     exr_executor = ThreadPoolExecutor(max_workers=4)
-    exr_futures: list = []
-
     total_t0 = time.time()
-    successes = 0
-
-    for i, video_path in enumerate(videos, 1):
-        meta = get_videostream_metadata(str(video_path))
-        vid_w, vid_h = meta.width, meta.height
-        logger.info("%s", "=" * 60)
-        logger.info("[%d/%d] %s  (%dx%d, %df)", i, len(videos), video_path.name, vid_w, vid_h, num_frames)
-
-        _process_single_video(
+    try:
+        manifest = _run_batch(
             pipeline=pipeline,
-            video_path=video_path,
-            vid_w=vid_w,
-            vid_h=vid_h,
-            num_frames=num_frames,
-            frame_rate=meta.fps,
+            videos=videos,
+            metadata_fn=get_videostream_metadata,
+            num_frames=args.num_frames,
             output_dir=output_dir,
             tiling_config=tiling_config,
             seed=args.seed,
             skip_mp4=args.skip_mp4,
             exr_half=args.exr_half,
+            high_quality_hdr=args.high_quality,
             exr_executor=exr_executor,
-            exr_futures=exr_futures,
-            high_quality_hdr=high_quality,
+            config=config,
         )
-        successes += 1
+    finally:
+        exr_executor.shutdown(wait=True)
 
-    infer_elapsed = time.time() - total_t0
+    manifest_path = output_dir / MANIFEST_FILENAME
+    write_manifest(manifest, manifest_path)
+
+    elapsed = time.time() - total_t0
     logger.info("%s", "=" * 60)
-    logger.info("All inference done in %.0fs  (%d/%d OK)", infer_elapsed, successes, len(videos))
-
-    if exr_futures:
-        t0 = time.time()
-        logger.info("Waiting for %d EXR saves...", len(exr_futures))
-        for fut in exr_futures:
-            fut.result()
-        exr_wait = time.time() - t0
-        if exr_wait > 0.1:
-            logger.info("EXR save wait: %.1fs", exr_wait)
-
-    logger.info("Total wall time: %.0fs", time.time() - total_t0)
+    logger.info(
+        "All done in %.0fs  (%d/%d OK, %d failed)",
+        elapsed,
+        manifest.summary["succeeded"],
+        manifest.summary["total"],
+        manifest.summary["failed"],
+    )
+    logger.info("Manifest: %s", manifest_path)
 
 
 if __name__ == "__main__":
