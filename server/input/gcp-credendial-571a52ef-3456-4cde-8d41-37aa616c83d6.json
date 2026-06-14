@@ -1,0 +1,8 @@
+{
+  "type": "service_account",
+  "project_id": "example-project",
+  "private_key_id": "REDACTED",
+  "private_key": "REDACTED",
+  "client_email": "example@example-project.iam.gserviceaccount.com",
+  "client_id": "REDACTED"
+}
