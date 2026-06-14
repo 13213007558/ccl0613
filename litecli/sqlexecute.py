@@ -37,7 +37,7 @@ class SQLExecute(object):
     tables_query = """
         SELECT name
         FROM sqlite_master
-        WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlean_%'
+        WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlean_%'
         ORDER BY 1
     """
 
@@ -45,8 +45,23 @@ class SQLExecute(object):
         SELECT m.name as tableName, p.name as columnName
         FROM sqlite_master m
         JOIN pragma_table_info((m.name)) p
-        WHERE m.type IN ('table','view') AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'sqlean_%'
+        WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'sqlean_%'
         ORDER BY tableName, columnName
+    """
+
+    views_query = """
+        SELECT name
+        FROM sqlite_master
+        WHERE type = 'view' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sqlean_%'
+        ORDER BY 1
+    """
+
+    view_columns_query = """
+        SELECT m.name as viewName, p.name as columnName
+        FROM sqlite_master m
+        JOIN pragma_table_info((m.name)) p
+        WHERE m.type = 'view' AND m.name NOT LIKE 'sqlite_%' AND m.name NOT LIKE 'sqlean_%'
+        ORDER BY viewName, columnName
     """
 
     indexes_query = """
@@ -56,8 +71,9 @@ class SQLExecute(object):
         ORDER BY 1
     """
 
-    functions_query = '''SELECT ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES
-    WHERE ROUTINE_TYPE="FUNCTION" AND ROUTINE_SCHEMA = "%s"'''
+    # SQLite has no INFORMATION_SCHEMA for user-defined functions.
+    # The hardcoded function list in SQLCompleter covers built-in functions.
+    functions_query = ""
 
     def __init__(self, database: str | None):
         self.dbname: str | None = database
@@ -179,7 +195,7 @@ class SQLExecute(object):
         return (title, cursor, headers, status)
 
     def tables(self) -> Generator[tuple[str], None, None]:
-        """Yields table names"""
+        """Yields table names (excluding views)."""
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
@@ -189,12 +205,32 @@ class SQLExecute(object):
                 yield row
 
     def table_columns(self) -> Generator[tuple[str, str], None, None]:
-        """Yields column names"""
+        """Yields (table_name, column_name) for real tables (excluding views)."""
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
             _logger.debug("Columns Query. sql: %r", self.table_columns_query)
             cur.execute(self.table_columns_query)
+            for row in cur:
+                yield row
+
+    def views(self) -> Generator[tuple[str], None, None]:
+        """Yields view names."""
+        if not self.conn:
+            return
+        with closing(self.conn.cursor()) as cur:
+            _logger.debug("Views Query. sql: %r", self.views_query)
+            cur.execute(self.views_query)
+            for row in cur:
+                yield row
+
+    def view_columns(self) -> Generator[tuple[str, str], None, None]:
+        """Yields (view_name, column_name) for views."""
+        if not self.conn:
+            return
+        with closing(self.conn.cursor()) as cur:
+            _logger.debug("View Columns Query. sql: %r", self.view_columns_query)
+            cur.execute(self.view_columns_query)
             for row in cur:
                 yield row
 
@@ -209,7 +245,7 @@ class SQLExecute(object):
 
     def functions(self) -> Iterable[tuple]:
         """Yields tuples of (schema_name, function_name)"""
-        if not self.conn:
+        if not self.conn or not self.functions_query:
             return
         with closing(self.conn.cursor()) as cur:
             _logger.debug("Functions Query. sql: %r", self.functions_query)

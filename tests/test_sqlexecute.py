@@ -64,6 +64,49 @@ def test_table_and_columns_query(executor):
 
 
 @dbtest
+def test_views_and_view_columns_query(executor):
+    run(executor, "create table users(id integer, name text, email text)")
+    run(executor, "create view active_users as select id, name from users")
+    run(executor, "create view user_emails as select name, email from users")
+
+    # views() should return only views, not tables
+    assert set(executor.views()) == set([("active_users",), ("user_emails",)])
+
+    # tables() should return only tables, not views
+    assert set(executor.tables()) == set([("users",)])
+
+    # view_columns() should return columns for views only
+    assert set(executor.view_columns()) == set(
+        [("active_users", "id"), ("active_users", "name"), ("user_emails", "name"), ("user_emails", "email")]
+    )
+
+    # table_columns() should return columns for tables only
+    assert set(executor.table_columns()) == set(
+        [("users", "id"), ("users", "name"), ("users", "email")]
+    )
+
+
+@dbtest
+def test_view_with_no_rows_still_has_columns(executor):
+    """A view whose underlying table is empty should still expose column metadata."""
+    run(executor, "create table data(val integer, label text)")
+    run(executor, "create view v_data as select val, label from data where val > 100")
+
+    assert set(executor.views()) == set([("v_data",)])
+    assert set(executor.view_columns()) == set([("v_data", "val"), ("v_data", "label")])
+
+
+@dbtest
+def test_drop_view_removes_from_views(executor):
+    run(executor, "create table t(x text)")
+    run(executor, "create view v_t as select x from t")
+    assert ("v_t",) in set(executor.views())
+
+    run(executor, "drop view v_t")
+    assert ("v_t",) not in set(executor.views())
+
+
+@dbtest
 def test_database_list(executor):
     databases = executor.databases()
     assert "main" in list(databases)

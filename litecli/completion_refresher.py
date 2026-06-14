@@ -125,9 +125,15 @@ def refresh_schemata(completer: SQLCompleter, executor: SQLExecute) -> None:
 
 @refresher("tables")
 def refresh_tables(completer: SQLCompleter, executor: SQLExecute) -> None:
+    # Tables (excluding views)
     table_cols = list(executor.table_columns())
     completer.extend_relations(table_cols, kind="tables")
     completer.extend_columns(table_cols, kind="tables")
+
+    # Views
+    view_cols = list(executor.view_columns())
+    completer.extend_relations(view_cols, kind="views")
+    completer.extend_columns(view_cols, kind="views")
 
 
 @refresher("functions")
