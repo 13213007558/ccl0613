@@ -19,6 +19,9 @@ Attributes:
     OPTS (dict): The default pipe options
     DEFAULTS (dict): The default parser options
 """
+import csv as _csv
+from io import StringIO
+
 import pygogo as gogo
 
 from meza.io import read_csv
@@ -28,6 +31,56 @@ from . import processor
 from riko import ENCODING
 from riko.bado import coroutine, return_value, io
 from riko.utils import fetch, auto_close, get_abspath
+
+# Keys that belong to riko's conf and must not leak into meza's read_csv
+# (meza would pass unknown kwargs through to csv.reader / csv.DictReader).
+_RIKO_ONLY_KEYS = frozenset({"skip_rows", "col_names", "url"})
+
+
+class _HeaderPrepender:
+    """Wraps a text stream to prepend a synthetic header line.
+
+    Used when ``has_header=False`` with a ``col_names`` override on a
+    non-seekable stream.  We inject the custom names as the very first
+    line so that meza can consume it as a regular header row (with
+    ``has_header=True``), avoiding its sniff-and-seek cycle that
+    requires a seekable file.
+
+    Because meza applies *sanitize* / *dedupe* to whatever header it
+    reads (or receives via ``custom_header``), passing the raw names
+    through the normal header path produces identical DictReader keys.
+    """
+
+    def __init__(self, stream, col_names, delimiter, quotechar):
+        buf = StringIO()
+        writer = _csv.writer(buf, delimiter=delimiter, quotechar=quotechar)
+        writer.writerow(col_names)
+        self._header_line = buf.getvalue()
+        self._stream = stream
+        self._header_sent = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if not self._header_sent:
+            self._header_sent = True
+            return self._header_line
+        return next(self._stream)
+
+    # meza / read_any may call readline() instead of iterating
+    def readline(self):
+        if not self._header_sent:
+            self._header_sent = True
+            return self._header_line
+        return self._stream.readline()
+
+    def read(self, *args):
+        return self._stream.read(*args)
+
+    def close(self):
+        self._stream.close()
+
 
 OPTS = {"ftype": "none"}
 DEFAULTS = {
@@ -88,10 +141,42 @@ def async_parser(_, objconf, skip=False, **kwargs):
     else:
         url = get_abspath(objconf.url)
         r = yield io.async_url_open(url)
-        first_row, custom_header = objconf.skip_rows, objconf.col_names
-        renamed = {"first_row": first_row, "custom_header": custom_header}
-        rkwargs = merge([objconf, renamed])
-        stream = auto_close(read_csv(r, **rkwargs), r)
+        first_row = getattr(objconf, "skip_rows", 0) or 0
+        custom_header = getattr(objconf, "col_names", None)
+        has_header = getattr(objconf, "has_header", True)
+        if has_header is None:
+            has_header = True
+
+        # Manually skip the requested rows so we can always pass
+        # first_row=0 to meza.  meza's own first_row implementation
+        # requires a seekable stream when has_header=False (it sniffs a
+        # row, then seek(0)-s back to re-read it as data).  The fetch
+        # stream is often non-seekable, so we do the skipping here.
+        for _ in range(first_row):
+            next(r)
+
+        # When has_header=False and custom names are given, meza would
+        # still try to sniff-and-seek.  Avoid that by prepending the
+        # custom names as a header line and telling meza has_header=True.
+        effective_stream = r
+        effective_header = has_header
+        if custom_header and not has_header:
+            effective_stream = _HeaderPrepender(
+                r, custom_header,
+                getattr(objconf, "delimiter", ",") or ",",
+                getattr(objconf, "quotechar", '"') or '"',
+            )
+            effective_header = True
+
+        renamed = {"first_row": 0, "custom_header": custom_header}
+        clean = {
+            k: v
+            for k, v in dict(objconf.items()).items()
+            if k not in _RIKO_ONLY_KEYS
+        }
+        clean["has_header"] = effective_header
+        rkwargs = merge([clean, renamed])
+        stream = auto_close(read_csv(effective_stream, **rkwargs), r)
 
     return_value(stream)
 
@@ -123,12 +208,44 @@ def parser(_, objconf, skip=False, **kwargs):
     if skip:
         stream = kwargs["stream"]
     else:
-        first_row, custom_header = objconf.skip_rows, objconf.col_names
-        renamed = {"first_row": first_row, "custom_header": custom_header}
+        first_row = getattr(objconf, "skip_rows", 0) or 0
+        custom_header = getattr(objconf, "col_names", None)
+        has_header = getattr(objconf, "has_header", True)
+        if has_header is None:
+            has_header = True
 
         f = fetch(decode=True, **objconf)
-        rkwargs = merge([objconf, renamed])
-        stream = auto_close(read_csv(f, **rkwargs), f)
+
+        # Manually skip the requested rows so we can always pass
+        # first_row=0 to meza.  meza's own first_row implementation
+        # requires a seekable stream when has_header=False (it sniffs a
+        # row, then seek(0)-s back to re-read it as data).  The fetch
+        # stream is often non-seekable, so we do the skipping here.
+        for _ in range(first_row):
+            next(f)
+
+        # When has_header=False and custom names are given, meza would
+        # still try to sniff-and-seek.  Avoid that by prepending the
+        # custom names as a header line and telling meza has_header=True.
+        effective_stream = f
+        effective_header = has_header
+        if custom_header and not has_header:
+            effective_stream = _HeaderPrepender(
+                f, custom_header,
+                getattr(objconf, "delimiter", ",") or ",",
+                getattr(objconf, "quotechar", '"') or '"',
+            )
+            effective_header = True
+
+        renamed = {"first_row": 0, "custom_header": custom_header}
+        clean = {
+            k: v
+            for k, v in dict(objconf.items()).items()
+            if k not in _RIKO_ONLY_KEYS
+        }
+        clean["has_header"] = effective_header
+        rkwargs = merge([clean, renamed])
+        stream = auto_close(read_csv(effective_stream, **rkwargs), f)
 
     return stream
 
