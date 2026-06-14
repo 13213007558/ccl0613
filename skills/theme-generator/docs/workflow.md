@@ -154,3 +154,24 @@ Enable snippet:
 ```html
 <html data-theme="theme-<theme-name>">
 ```
+
+## Preview page
+
+After generating a theme (any mode), offer the local preview page for quick visual verification:
+
+1. Open `skills/theme-generator/preview/theme-preview.html` in a browser.
+2. Click **Paste CSS** to reveal the text area.
+3. Paste the generated CSS into the text area (or click **Apply CSS**).
+4. The theme name is auto-detected; otherwise enter it manually (e.g., `theme-seafoam`).
+5. Toggle dark mode to verify both light and dark palettes.
+6. Scan these sections for correctness:
+   - **Navbar** — base and both variants render with correct backgrounds and nav item colors
+   - **Buttons** — primary, secondary, destructive, layer, muted, outline all look distinct and readable
+   - **Forms** — inputs, selects, checkboxes, and toggles use correct border/background/foreground tokens
+   - **Cards** — default, surface, and inverse cards show correct backgrounds, headers, footers, dividers
+   - **Sidebar** — all three variants display correct backgrounds and active/hover states
+   - **Dropdown** — header, footer, items, and dividers are correct
+   - **Chart Colors** — the palette swatches and mock bar chart show all chart-1 through chart-10 tokens
+   - **Typography** — foreground, muted-foreground variants, and inverse text are readable
+   - **Table** — row borders use --table-line
+   - **Footer** — background and border match --footer tokens

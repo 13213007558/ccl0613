@@ -15,6 +15,7 @@ Use the bundled local scripts. Do not use `npx`, do not compose shell with raw u
 4. Read `docs/validation-checklist.md` before closing the task.
 5. Read `examples.md` only if the user wants stylistic guidance or sample outputs.
 6. Read `docs/token-reference.md` only if you need to inspect token coverage in detail.
+7. Offer `preview/theme-preview.html` for local visual verification after generating a theme.
 
 ## Workflow
 
@@ -47,6 +48,7 @@ Key requirements:
 - "Generate a cyberpunk dark theme with matching dark mode."
 - "Preview the CSS before writing a file."
 - "Review this generated theme and fix token coverage."
+- "Show me a preview of this theme." (open `preview/theme-preview.html` and paste the CSS)
 
 ## Key References
 
@@ -56,3 +58,4 @@ Key requirements:
 - `docs/validation-checklist.md`
 - `examples.md`
 - `docs/token-reference.md`
+- `preview/theme-preview.html`

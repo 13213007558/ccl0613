@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Preline Theme Preview</title>
+
+  <!-- Tailwind CSS v4 Browser CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+
+  <!-- Base theme mappings (from css/themes/theme.css) -->
+  <style type="text/tailwindcss">
+    @theme {
+      --radius-full: calc(infinity * 1px);
+    }
+
+    @theme inline {
+      --color-preline-khaki-50: oklch(98% 0.002 67.8);
+      --color-preline-khaki-100: oklch(95.5% 0.004 91.4);
+      --color-preline-khaki-200: oklch(89.7% 0.008 91.5);
+      --color-preline-khaki-300: oklch(82.7% 0.014 88.7);
+      --color-preline-khaki-400: oklch(73% 0.024 87.2);
+      --color-preline-khaki-500: oklch(62.5% 0.031 88.8);
+      --color-preline-khaki-600: oklch(52.8% 0.031 91);
+      --color-preline-khaki-700: oklch(41.4% 0.027 89.9);
+      --color-preline-khaki-800: oklch(34.6% 0.023 89.5);
+      --color-preline-khaki-900: oklch(30.6% 0.018 88.8);
+      --color-preline-khaki-950: oklch(20.1% 0.023 91.7);
+
+      --color-preline-mauve-50: oklch(98.1% 0.002 345.2);
+      --color-preline-mauve-100: oklch(95.6% 0.006 334);
+      --color-preline-mauve-200: oklch(89.7% 0.013 337.5);
+      --color-preline-mauve-300: oklch(82.4% 0.022 339.7);
+      --color-preline-mauve-400: oklch(71.7% 0.038 340.7);
+      --color-preline-mauve-500: oklch(55.9% 0.045 341);
+      --color-preline-mauve-600: oklch(51.1% 0.047 342.2);
+      --color-preline-mauve-700: oklch(45.5% 0.04 342.1);
+      --color-preline-mauve-800: oklch(36.4% 0.034 342.3);
+      --color-preline-mauve-900: oklch(32.3% 0.029 340.9);
+      --color-preline-mauve-950: oklch(21.9% 0.034 341.1);
+
+      --color-preline-avocado-50: oklch(92.8% 0.012 120);
+      --color-preline-avocado-100: oklch(88.6% 0.02 120);
+      --color-preline-avocado-200: oklch(80.4% 0.035 120);
+      --color-preline-avocado-300: oklch(72.4% 0.055 120);
+      --color-preline-avocado-400: oklch(64.6% 0.075 120);
+      --color-preline-avocado-500: oklch(57% 0.085 120);
+      --color-preline-avocado-600: oklch(49.6% 0.08 120);
+      --color-preline-avocado-700: oklch(42.4% 0.07 120);
+      --color-preline-avocado-800: oklch(35.4% 0.055 120);
+      --color-preline-avocado-900: oklch(28.6% 0.04 120);
+      --color-preline-avocado-950: oklch(25.3% 0.03 120);
+
+      --color-preline-avocado-soft-50: oklch(98% 0.002 120);
+      --color-preline-avocado-soft-100: oklch(95.5% 0.004 120);
+      --color-preline-avocado-soft-200: oklch(89.7% 0.008 120);
+      --color-preline-avocado-soft-300: oklch(82.7% 0.012 120);
+      --color-preline-avocado-soft-400: oklch(73% 0.018 120);
+      --color-preline-avocado-soft-500: oklch(62.5% 0.02 120);
+      --color-preline-avocado-soft-600: oklch(52.8% 0.016 120);
+      --color-preline-avocado-soft-700: oklch(41.4% 0.012 120);
+      --color-preline-avocado-soft-800: oklch(26.9% 0.006 120);
+      --color-preline-avocado-soft-900: oklch(20.5% 0.004 120);
+      --color-preline-avocado-soft-950: oklch(14.1% 0.002 120);
+
+      --color-background: var(--background);
+      --color-background-1: var(--background-1);
+      --color-background-2: var(--background-2);
+      --color-plain: var(--background-plain);
+      --color-foreground: var(--foreground);
+      --color-foreground-inverse: var(--foreground-inverse);
+      --color-inverse: var(--inverse);
+
+      --color-border: var(--border);
+      --color-line-inverse: var(--border-line-inverse);
+      --color-line-1: var(--border-line-1);
+      --color-line-2: var(--border-line-2);
+      --color-line-3: var(--border-line-3);
+      --color-line-4: var(--border-line-4);
+      --color-line-5: var(--border-line-5);
+      --color-line-6: var(--border-line-6);
+      --color-line-7: var(--border-line-7);
+      --color-line-8: var(--border-line-8);
+
+      --color-primary-50: var(--primary-50);
+      --color-primary-100: var(--primary-100);
+      --color-primary-200: var(--primary-200);
+      --color-primary-300: var(--primary-300);
+      --color-primary-400: var(--primary-400);
+      --color-primary-500: var(--primary-500);
+      --color-primary-600: var(--primary-600);
+      --color-primary-700: var(--primary-700);
+      --color-primary-800: var(--primary-800);
+      --color-primary-900: var(--primary-900);
+      --color-primary-950: var(--primary-950);
+      --color-primary: var(--primary);
+      --color-primary-line: var(--primary-line);
+      --color-primary-foreground: var(--primary-foreground);
+      --color-primary-hover: var(--primary-hover);
+      --color-primary-focus: var(--primary-focus);
+      --color-primary-active: var(--primary-active);
+      --color-primary-checked: var(--primary-checked);
+
+      --color-secondary: var(--secondary);
+      --color-secondary-line: var(--secondary-line);
+      --color-secondary-foreground: var(--secondary-foreground);
+      --color-secondary-hover: var(--secondary-hover);
+      --color-secondary-focus: var(--secondary-focus);
+      --color-secondary-active: var(--secondary-active);
+
+      --color-layer: var(--layer);
+      --color-layer-line: var(--layer-line);
+      --color-layer-foreground: var(--layer-foreground);
+      --color-layer-hover: var(--layer-hover);
+      --color-layer-focus: var(--layer-focus);
+      --color-layer-active: var(--layer-active);
+
+      --color-surface: var(--surface);
+      --color-surface-1: var(--surface-1);
+      --color-surface-2: var(--surface-2);
+      --color-surface-3: var(--surface-3);
+      --color-surface-4: var(--surface-4);
+      --color-surface-5: var(--surface-5);
+      --color-surface-line: var(--surface-line);
+      --color-surface-foreground: var(--surface-foreground);
+      --color-surface-hover: var(--surface-hover);
+      --color-surface-focus: var(--surface-focus);
+      --color-surface-active: var(--surface-active);
+
+      --color-muted: var(--muted);
+      --color-muted-foreground: var(--muted-foreground);
+      --color-muted-foreground-1: var(--muted-foreground-1);
+      --color-muted-foreground-2: var(--muted-foreground-2);
+      --color-muted-hover: var(--muted-hover);
+      --color-muted-focus: var(--muted-focus);
+      --color-muted-active: var(--muted-active);
+
+      --color-destructive: var(--destructive);
+      --color-destructive-foreground: var(--destructive-foreground);
+      --color-destructive-hover: var(--destructive-hover);
+      --color-destructive-focus: var(--destructive-focus);
+
+      --color-navbar: var(--navbar);
+      --color-navbar-line: var(--navbar-line);
+      --color-navbar-divider: var(--navbar-divider);
+      --color-navbar-nav-foreground: var(--navbar-nav-foreground);
+      --color-navbar-nav-hover: var(--navbar-nav-hover);
+      --color-navbar-nav-focus: var(--navbar-nav-focus);
+      --color-navbar-nav-active: var(--navbar-nav-active);
+      --color-navbar-nav-list-divider: var(--navbar-nav-list-divider);
+      --color-navbar-inverse: var(--navbar-inverse);
+
+      --color-navbar-1: var(--navbar-1);
+      --color-navbar-1-line: var(--navbar-1-line);
+      --color-navbar-1-divider: var(--navbar-1-divider);
+      --color-navbar-1-nav-foreground: var(--navbar-1-nav-foreground);
+      --color-navbar-1-nav-hover: var(--navbar-1-nav-hover);
+      --color-navbar-1-nav-focus: var(--navbar-1-nav-focus);
+      --color-navbar-1-nav-active: var(--navbar-1-nav-active);
+      --color-navbar-1-nav-list-divider: var(--navbar-1-nav-list-divider);
+
+      --color-navbar-2: var(--navbar-2);
+      --color-navbar-2-line: var(--navbar-2-line);
+      --color-navbar-2-divider: var(--navbar-2-divider);
+      --color-navbar-2-nav-foreground: var(--navbar-2-nav-foreground);
+      --color-navbar-2-nav-hover: var(--navbar-2-nav-hover);
+      --color-navbar-2-nav-focus: var(--navbar-2-nav-focus);
+      --color-navbar-2-nav-active: var(--navbar-2-nav-active);
+      --color-navbar-2-nav-list-divider: var(--navbar-2-nav-list-divider);
+
+      --color-sidebar: var(--sidebar);
+      --color-sidebar-line: var(--sidebar-line);
+      --color-sidebar-divider: var(--sidebar-divider);
+      --color-sidebar-nav-foreground: var(--sidebar-nav-foreground);
+      --color-sidebar-nav-hover: var(--sidebar-nav-hover);
+      --color-sidebar-nav-focus: var(--sidebar-nav-focus);
+      --color-sidebar-nav-active: var(--sidebar-nav-active);
+      --color-sidebar-nav-list-divider: var(--sidebar-nav-list-divider);
+      --color-sidebar-inverse: var(--sidebar-inverse);
+
+      --color-sidebar-1: var(--sidebar-1);
+      --color-sidebar-1-line: var(--sidebar-1-line);
+      --color-sidebar-1-divider: var(--sidebar-1-divider);
+      --color-sidebar-1-nav-foreground: var(--sidebar-1-nav-foreground);
+      --color-sidebar-1-nav-hover: var(--sidebar-1-nav-hover);
+      --color-sidebar-1-nav-focus: var(--sidebar-1-nav-focus);
+      --color-sidebar-1-nav-active: var(--sidebar-1-nav-active);
+      --color-sidebar-1-nav-list-divider: var(--sidebar-1-nav-list-divider);
+
+      --color-sidebar-2: var(--sidebar-2);
+      --color-sidebar-2-line: var(--sidebar-2-line);
+      --color-sidebar-2-divider: var(--sidebar-2-divider);
+      --color-sidebar-2-nav-foreground: var(--sidebar-2-nav-foreground);
+      --color-sidebar-2-nav-hover: var(--sidebar-2-nav-hover);
+      --color-sidebar-2-nav-focus: var(--sidebar-2-nav-focus);
+      --color-sidebar-2-nav-active: var(--sidebar-2-nav-active);
+      --color-sidebar-2-nav-list-divider: var(--sidebar-2-nav-list-divider);
+
+      --color-card: var(--card);
+      --color-card-line: var(--card-line);
+      --color-card-divider: var(--card-divider);
+      --color-card-header: var(--card-header);
+      --color-card-footer: var(--card-footer);
+      --color-card-inverse: var(--card-inverse);
+
+      --color-dropdown: var(--dropdown);
+      --color-dropdown-1: var(--dropdown-1);
+      --color-dropdown-line: var(--dropdown-line);
+      --color-dropdown-divider: var(--dropdown-divider);
+      --color-dropdown-header: var(--dropdown-header);
+      --color-dropdown-footer: var(--dropdown-footer);
+      --color-dropdown-item-foreground: var(--dropdown-item-foreground);
+      --color-dropdown-item-hover: var(--dropdown-item-hover);
+      --color-dropdown-item-focus: var(--dropdown-item-focus);
+      --color-dropdown-item-active: var(--dropdown-item-active);
+      --color-dropdown-inverse: var(--dropdown-inverse);
+
+      --color-select: var(--select);
+      --color-select-1: var(--select-1);
+      --color-select-line: var(--select-line);
+      --color-select-item-foreground: var(--select-item-foreground);
+      --color-select-item-hover: var(--select-item-hover);
+      --color-select-item-focus: var(--select-item-focus);
+      --color-select-item-active: var(--select-item-active);
+      --color-select-inverse: var(--select-inverse);
+
+      --color-overlay: var(--overlay);
+      --color-overlay-line: var(--overlay-line);
+      --color-overlay-divider: var(--overlay-divider);
+      --color-overlay-header: var(--overlay-header);
+      --color-overlay-footer: var(--overlay-footer);
+      --color-overlay-inverse: var(--overlay-inverse);
+
+      --color-popover: var(--popover);
+      --color-popover-line: var(--popover-line);
+      --color-tooltip: var(--tooltip);
+      --color-tooltip-line: var(--tooltip-line);
+      --color-tooltip-foreground: var(--tooltip-foreground);
+      --color-table-line: var(--table-line);
+      --color-switch: var(--switch);
+      --color-footer: var(--footer);
+      --color-footer-line: var(--footer-line);
+      --color-footer-inverse: var(--footer-inverse);
+
+      --color-scrollbar-track: var(--scrollbar-track);
+      --color-scrollbar-thumb: var(--scrollbar-thumb);
+      --color-scrollbar-track-inverse: var(--scrollbar-track-inverse);
+      --color-scrollbar-thumb-inverse: var(--scrollbar-thumb-inverse);
+
+      --color-chart-primary: var(--chart-primary);
+      --color-chart-1: var(--chart-1);
+      --color-chart-2: var(--chart-2);
+      --color-chart-3: var(--chart-3);
+      --color-chart-4: var(--chart-4);
+      --color-chart-5: var(--chart-5);
+      --color-chart-6: var(--chart-6);
+      --color-chart-7: var(--chart-7);
+      --color-chart-8: var(--chart-8);
+      --color-chart-9: var(--chart-9);
+      --color-chart-10: var(--chart-10);
+    }
+
+    /* === Default light tokens === */
+    :root {
+      --background: var(--color-white);
+      --background-1: var(--color-gray-50);
+      --background-2: var(--color-gray-100);
+      --background-plain: var(--color-white);
+      --foreground: var(--color-gray-800);
+      --foreground-inverse: var(--color-white);
+      --inverse: var(--color-gray-800);
+
+      --border: var(--color-gray-200);
+      --border-line-inverse: var(--color-white);
+      --border-line-1: var(--color-gray-100);
+      --border-line-2: var(--color-gray-200);
+      --border-line-3: var(--color-gray-300);
+      --border-line-4: var(--color-gray-400);
+      --border-line-5: var(--color-gray-500);
+      --border-line-6: var(--color-gray-600);
+      --border-line-7: var(--color-gray-700);
+      --border-line-8: var(--color-gray-800);
+
+      --primary-50: var(--color-blue-50);
+      --primary-100: var(--color-blue-100);
+      --primary-200: var(--color-blue-200);
+      --primary-300: var(--color-blue-300);
+      --primary-400: var(--color-blue-400);
+      --primary-500: var(--color-blue-500);
+      --primary-600: var(--color-blue-600);
+      --primary-700: var(--color-blue-700);
+      --primary-800: var(--color-blue-800);
+      --primary-900: var(--color-blue-900);
+      --primary-950: var(--color-blue-950);
+      --primary: var(--color-primary-600);
+      --primary-line: transparent;
+      --primary-foreground: var(--color-white);
+      --primary-hover: var(--color-primary-700);
+      --primary-focus: var(--color-primary-700);
+      --primary-active: var(--color-primary-700);
+      --primary-checked: var(--color-primary-600);
+
+      --secondary: var(--color-gray-900);
+      --secondary-line: transparent;
+      --secondary-foreground: var(--color-white);
+      --secondary-hover: var(--color-gray-800);
+      --secondary-focus: var(--color-gray-800);
+      --secondary-active: var(--color-gray-800);
+
+      --layer: var(--color-white);
+      --layer-line: var(--color-gray-200);
+      --layer-foreground: var(--color-gray-800);
+      --layer-hover: var(--color-gray-50);
+      --layer-focus: var(--color-gray-50);
+      --layer-active: var(--color-gray-50);
+
+      --surface: var(--color-gray-100);
+      --surface-1: var(--color-gray-200);
+      --surface-2: var(--color-gray-300);
+      --surface-3: var(--color-gray-400);
+      --surface-4: var(--color-gray-500);
+      --surface-5: var(--color-gray-600);
+      --surface-line: transparent;
+      --surface-foreground: var(--color-gray-800);
+      --surface-hover: var(--color-gray-200);
+      --surface-focus: var(--color-gray-200);
+      --surface-active: var(--color-gray-200);
+
+      --muted: var(--color-gray-50);
+      --muted-foreground: var(--color-gray-400);
+      --muted-foreground-1: var(--color-gray-500);
+      --muted-foreground-2: var(--color-gray-600);
+      --muted-hover: var(--color-gray-100);
+      --muted-focus: var(--color-gray-100);
+      --muted-active: var(--color-gray-100);
+
+      --destructive: var(--color-red-500);
+      --destructive-foreground: var(--color-white);
+      --destructive-hover: var(--color-red-600);
+      --destructive-focus: var(--color-red-600);
+
+      --navbar: var(--color-white);
+      --navbar-line: var(--color-gray-200);
+      --navbar-divider: var(--color-gray-200);
+      --navbar-nav-foreground: var(--color-gray-800);
+      --navbar-nav-hover: var(--color-gray-100);
+      --navbar-nav-focus: var(--color-gray-100);
+      --navbar-nav-active: var(--color-gray-100);
+      --navbar-nav-list-divider: var(--color-gray-200);
+      --navbar-inverse: var(--color-primary-950);
+
+      --navbar-1: var(--color-gray-50);
+      --navbar-1-line: var(--color-gray-200);
+      --navbar-1-divider: var(--color-gray-200);
+      --navbar-1-nav-foreground: var(--color-gray-800);
+      --navbar-1-nav-hover: var(--color-gray-200);
+      --navbar-1-nav-focus: var(--color-gray-200);
+      --navbar-1-nav-active: var(--color-gray-200);
+      --navbar-1-nav-list-divider: var(--color-gray-200);
+
+      --navbar-2: var(--color-gray-100);
+      --navbar-2-line: transparent;
+      --navbar-2-divider: var(--color-gray-300);
+      --navbar-2-nav-foreground: var(--color-gray-800);
+      --navbar-2-nav-hover: var(--color-gray-200);
+      --navbar-2-nav-focus: var(--color-gray-200);
+      --navbar-2-nav-active: var(--color-gray-200);
+      --navbar-2-nav-list-divider: var(--color-gray-200);
+
+      --sidebar: var(--color-white);
+      --sidebar-line: var(--color-gray-200);
+      --sidebar-divider: var(--color-gray-200);
+      --sidebar-nav-foreground: var(--color-gray-800);
+      --sidebar-nav-hover: var(--color-gray-100);
+      --sidebar-nav-focus: var(--color-gray-100);
+      --sidebar-nav-active: var(--color-gray-100);
+      --sidebar-nav-list-divider: var(--color-gray-200);
+      --sidebar-inverse: var(--color-primary-950);
+
+      --sidebar-1: var(--color-gray-50);
+      --sidebar-1-line: var(--color-gray-200);
+      --sidebar-1-divider: var(--color-gray-200);
+      --sidebar-1-nav-foreground: var(--color-gray-800);
+      --sidebar-1-nav-hover: var(--color-gray-200);
+      --sidebar-1-nav-focus: var(--color-gray-200);
+      --sidebar-1-nav-active: var(--color-gray-200);
+      --sidebar-1-nav-list-divider: var(--color-gray-200);
+
+      --sidebar-2: var(--color-gray-100);
+      --sidebar-2-line: transparent;
+      --sidebar-2-divider: var(--color-gray-200);
+      --sidebar-2-nav-foreground: var(--color-gray-800);
+      --sidebar-2-nav-hover: var(--color-gray-200);
+      --sidebar-2-nav-focus: var(--color-gray-200);
+      --sidebar-2-nav-active: var(--color-gray-200);
+      --sidebar-2-nav-list-divider: var(--color-gray-200);
+
+      --card: var(--color-white);
+      --card-line: var(--color-gray-200);
+      --card-divider: var(--color-gray-200);
+      --card-header: var(--color-gray-200);
+      --card-footer: var(--color-gray-200);
+      --card-inverse: var(--color-gray-900);
+
+      --dropdown: var(--color-white);
+      --dropdown-1: var(--color-white);
+      --dropdown-line: transparent;
+      --dropdown-divider: var(--color-gray-200);
+      --dropdown-header: var(--color-gray-200);
+      --dropdown-footer: var(--color-gray-200);
+      --dropdown-item-foreground: var(--color-gray-800);
+      --dropdown-item-hover: var(--color-gray-100);
+      --dropdown-item-focus: var(--color-gray-100);
+      --dropdown-item-active: var(--color-gray-100);
+      --dropdown-inverse: var(--color-gray-900);
+
+      --select: var(--color-white);
+      --select-1: var(--color-white);
+      --select-line: transparent;
+      --select-item-foreground: var(--color-gray-800);
+      --select-item-hover: var(--color-gray-100);
+      --select-item-focus: var(--color-gray-100);
+      --select-item-active: var(--color-gray-100);
+      --select-inverse: var(--color-gray-900);
+
+      --overlay: var(--color-white);
+      --overlay-line: transparent;
+      --overlay-divider: var(--color-gray-200);
+      --overlay-header: var(--color-gray-200);
+      --overlay-footer: var(--color-gray-200);
+      --overlay-inverse: var(--color-gray-900);
+
+      --popover: var(--color-white);
+      --popover-line: var(--color-gray-100);
+      --tooltip: var(--color-gray-900);
+      --tooltip-line: transparent;
+      --tooltip-foreground: var(--color-white);
+      --table-line: var(--color-gray-200);
+      --switch: var(--color-white);
+
+      --footer: var(--color-white);
+      --footer-line: var(--color-gray-200);
+      --footer-inverse: var(--color-gray-900);
+
+      --scrollbar-track: var(--color-gray-100);
+      --scrollbar-thumb: var(--color-gray-300);
+      --scrollbar-track-inverse: transparent;
+      --scrollbar-thumb-inverse: var(--color-white);
+
+      --chart-primary: var(--color-primary-600);
+      --chart-1: var(--color-primary-50);
+      --chart-2: var(--color-primary-200);
+      --chart-3: var(--color-primary-400);
+      --chart-4: var(--color-primary-800);
+      --chart-5: var(--color-purple-600);
+      --chart-6: var(--color-cyan-400);
+      --chart-7: var(--color-orange-500);
+      --chart-8: var(--color-gray-100);
+      --chart-9: var(--color-gray-200);
+      --chart-10: var(--color-gray-300);
+    }
+
+    /* === Default dark tokens === */
+    .dark {
+      --background: var(--color-neutral-800);
+      --background-1: var(--color-neutral-900);
+      --background-2: var(--color-neutral-900);
+      --foreground: var(--color-neutral-200);
+      --inverse: var(--color-neutral-950);
+
+      --border: var(--color-neutral-700);
+      --border-line-1: var(--color-neutral-800);
+      --border-line-2: var(--color-neutral-700);
+      --border-line-3: var(--color-neutral-600);
+      --border-line-4: var(--color-neutral-500);
+      --border-line-5: var(--color-neutral-400);
+      --border-line-6: var(--color-neutral-300);
+      --border-line-7: var(--color-neutral-200);
+      --border-line-8: var(--color-neutral-100);
+
+      --primary: var(--color-primary-500);
+      --primary-line: transparent;
+      --primary-foreground: var(--color-white);
+      --primary-hover: var(--color-primary-600);
+      --primary-focus: var(--color-primary-600);
+      --primary-active: var(--color-primary-600);
+      --primary-checked: var(--color-primary-500);
+
+      --secondary: var(--color-white);
+      --secondary-line: transparent;
+      --secondary-foreground: var(--color-neutral-800);
+      --secondary-hover: var(--color-neutral-100);
+      --secondary-focus: var(--color-neutral-100);
+      --secondary-active: var(--color-neutral-100);
+
+      --layer: var(--color-neutral-800);
+      --layer-line: var(--color-neutral-700);
+      --layer-foreground: var(--color-white);
+      --layer-hover: var(--color-neutral-700);
+      --layer-focus: var(--color-neutral-700);
+      --layer-active: var(--color-neutral-700);
+
+      --surface: var(--color-neutral-700);
+      --surface-1: var(--color-neutral-600);
+      --surface-2: var(--color-neutral-500);
+      --surface-3: var(--color-neutral-600);
+      --surface-4: var(--color-neutral-500);
+      --surface-5: var(--color-neutral-400);
+      --surface-line: transparent;
+      --surface-foreground: var(--color-neutral-200);
+      --surface-hover: var(--color-neutral-600);
+      --surface-focus: var(--color-neutral-600);
+      --surface-active: var(--color-neutral-600);
+
+      --muted: var(--color-neutral-800);
+      --muted-foreground: var(--color-neutral-500);
+      --muted-foreground-1: var(--color-neutral-400);
+      --muted-foreground-2: var(--color-neutral-300);
+      --muted-hover: var(--color-neutral-700);
+      --muted-focus: var(--color-neutral-700);
+      --muted-active: var(--color-neutral-700);
+
+      --destructive: var(--color-red-500);
+      --destructive-foreground: var(--color-white);
+      --destructive-hover: var(--color-red-600);
+      --destructive-focus: var(--color-red-600);
+
+      --navbar: var(--color-neutral-800);
+      --navbar-line: var(--color-neutral-700);
+      --navbar-divider: var(--color-neutral-700);
+      --navbar-nav-foreground: var(--color-neutral-200);
+      --navbar-nav-hover: var(--color-neutral-700);
+      --navbar-nav-focus: var(--color-neutral-700);
+      --navbar-nav-active: var(--color-neutral-700);
+      --navbar-nav-list-divider: var(--color-neutral-700);
+      --navbar-inverse: var(--color-neutral-950);
+
+      --navbar-1: var(--color-neutral-900);
+      --navbar-1-line: var(--color-neutral-700);
+      --navbar-1-divider: var(--color-neutral-700);
+      --navbar-1-nav-foreground: var(--color-neutral-200);
+      --navbar-1-nav-hover: var(--color-neutral-700);
+      --navbar-1-nav-focus: var(--color-neutral-700);
+      --navbar-1-nav-active: var(--color-neutral-700);
+      --navbar-1-nav-list-divider: var(--color-neutral-700);
+
+      --navbar-2: var(--color-neutral-900);
+      --navbar-2-line: transparent;
+      --navbar-2-divider: var(--color-neutral-700);
+      --navbar-2-nav-foreground: var(--color-neutral-200);
+      --navbar-2-nav-hover: var(--color-neutral-800);
+      --navbar-2-nav-focus: var(--color-neutral-800);
+      --navbar-2-nav-active: var(--color-neutral-800);
+      --navbar-2-nav-list-divider: var(--color-neutral-800);
+
+      --sidebar: var(--color-neutral-800);
+      --sidebar-line: var(--color-neutral-700);
+      --sidebar-divider: var(--color-neutral-700);
+      --sidebar-nav-foreground: var(--color-neutral-200);
+      --sidebar-nav-hover: var(--color-neutral-700);
+      --sidebar-nav-focus: var(--color-neutral-700);
+      --sidebar-nav-active: var(--color-neutral-700);
+      --sidebar-nav-list-divider: var(--color-neutral-700);
+      --sidebar-inverse: var(--color-neutral-950);
+
+      --sidebar-1: var(--color-neutral-900);
+      --sidebar-1-line: var(--color-neutral-700);
+      --sidebar-1-divider: var(--color-neutral-700);
+      --sidebar-1-nav-foreground: var(--color-neutral-200);
+      --sidebar-1-nav-hover: var(--color-neutral-700);
+      --sidebar-1-nav-focus: var(--color-neutral-700);
+      --sidebar-1-nav-active: var(--color-neutral-700);
+      --sidebar-1-nav-list-divider: var(--color-neutral-700);
+
+      --sidebar-2: var(--color-neutral-900);
+      --sidebar-2-line: transparent;
+      --sidebar-2-divider: var(--color-neutral-800);
+      --sidebar-2-nav-foreground: var(--color-neutral-200);
+      --sidebar-2-nav-hover: var(--color-neutral-800);
+      --sidebar-2-nav-focus: var(--color-neutral-800);
+      --sidebar-2-nav-active: var(--color-neutral-800);
+      --sidebar-2-nav-list-divider: var(--color-neutral-800);
+
+      --card: var(--color-neutral-800);
+      --card-line: var(--color-neutral-700);
+      --card-divider: var(--color-neutral-700);
+      --card-header: var(--color-neutral-700);
+      --card-footer: var(--color-neutral-700);
+      --card-inverse: var(--color-neutral-900);
+
+      --dropdown: var(--color-neutral-900);
+      --dropdown-1: var(--color-neutral-950);
+      --dropdown-line: transparent;
+      --dropdown-divider: var(--color-neutral-800);
+      --dropdown-header: var(--color-neutral-700);
+      --dropdown-footer: var(--color-neutral-700);
+      --dropdown-item-foreground: var(--color-neutral-200);
+      --dropdown-item-hover: var(--color-neutral-800);
+      --dropdown-item-focus: var(--color-neutral-800);
+      --dropdown-item-active: var(--color-neutral-800);
+      --dropdown-inverse: var(--color-neutral-900);
+
+      --select: var(--color-neutral-900);
+      --select-1: var(--color-neutral-950);
+      --select-line: transparent;
+      --select-item-foreground: var(--color-neutral-200);
+      --select-item-hover: var(--color-neutral-800);
+      --select-item-focus: var(--color-neutral-800);
+      --select-item-active: var(--color-neutral-800);
+      --select-inverse: var(--color-neutral-900);
+
+      --overlay: var(--color-neutral-800);
+      --overlay-line: transparent;
+      --overlay-divider: var(--color-neutral-700);
+      --overlay-header: var(--color-neutral-700);
+      --overlay-footer: var(--color-neutral-700);
+      --overlay-inverse: var(--color-neutral-900);
+
+      --popover: var(--color-neutral-900);
+      --popover-line: var(--color-neutral-700);
+      --tooltip: var(--color-white);
+      --tooltip-line: transparent;
+      --tooltip-foreground: var(--color-neutral-800);
+      --table-line: var(--color-neutral-700);
+
+      --footer: var(--color-neutral-800);
+      --footer-line: var(--color-neutral-700);
+      --footer-inverse: var(--color-neutral-900);
+
+      --scrollbar-track: var(--color-neutral-700);
+      --scrollbar-thumb: var(--color-neutral-500);
+      --scrollbar-track-inverse: var(--color-neutral-500);
+      --scrollbar-thumb-inverse: var(--color-neutral-700);
+
+      --chart-primary: var(--color-primary-500);
+      --chart-8: var(--color-neutral-700);
+      --chart-9: var(--color-neutral-500);
+      --chart-10: var(--color-neutral-700);
+    }
+  </style>
+
+  <!-- Pasted theme CSS will be injected here -->
+  <style type="text/tailwindcss" id="theme-css"></style>
+
+  <!-- Layout-only styles (not theme-related) -->
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    .preview-section { padding: 2rem 0; border-bottom: 1px solid var(--border, #e5e7eb); }
+    .preview-section:last-child { border-bottom: none; }
+    .section-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground, #9ca3af); margin-bottom: 1rem; }
+    .controls-bar { position: sticky; top: 0; z-index: 100; backdrop-filter: blur(12px); }
+    .chart-bar { border-radius: 4px 4px 0 0; min-width: 32px; transition: height 0.3s ease; }
+    .swatch { width: 48px; height: 48px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: 600; }
+    .toggle-track { width: 44px; height: 24px; border-radius: 12px; position: relative; cursor: pointer; transition: background 0.2s; }
+    .toggle-knob { width: 20px; height: 20px; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: transform 0.2s; }
+    .dark .toggle-knob { transform: translateX(20px); }
+  </style>
+</head>
+
+<body style="background: var(--background, #fff); color: var(--foreground, #1f2937); transition: background 0.3s, color 0.3s;">
+
+  <!-- ==================== CONTROLS BAR ==================== -->
+  <div class="controls-bar" style="background: var(--navbar, #fff); border-bottom: 1px solid var(--navbar-line, #e5e7eb); padding: 0.75rem 1.5rem;">
+    <div style="max-width: 1200px; margin: 0 auto; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
+      <strong style="font-size: 0.85rem; white-space: nowrap;">Theme Preview</strong>
+
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <label for="theme-name" style="font-size: 0.75rem; color: var(--muted-foreground, #9ca3af); white-space: nowrap;">Theme:</label>
+        <input id="theme-name" type="text" placeholder="theme-name" value="" style="font-size: 0.75rem; padding: 0.25rem 0.5rem; border: 1px solid var(--border, #e5e7eb); border-radius: 6px; background: var(--background, #fff); color: var(--foreground, #1f2937); width: 140px;">
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 0.5rem;">
+        <label style="font-size: 0.75rem; color: var(--muted-foreground, #9ca3af);">Dark:</label>
+        <div class="toggle-track" id="dark-toggle" style="background: var(--surface, #f3f4f6);">
+          <div class="toggle-knob" style="background: var(--primary, #2563eb);"></div>
+        </div>
+      </div>
+
+      <button id="toggle-paste-btn" style="font-size: 0.75rem; padding: 0.25rem 0.75rem; border-radius: 6px; border: 1px solid var(--border, #e5e7eb); background: var(--surface, #f3f4f6); color: var(--foreground, #1f2937); cursor: pointer; white-space: nowrap;">Paste CSS</button>
+    </div>
+
+    <!-- Paste zone (hidden by default) -->
+    <div id="paste-zone" style="display: none; max-width: 1200px; margin: 0.75rem auto 0;">
+      <textarea id="css-input" rows="8" placeholder="Paste the generated theme CSS here..." style="width: 100%; font-family: ui-monospace, monospace; font-size: 0.7rem; padding: 0.75rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: var(--background-1, #f9fafb); color: var(--foreground, #1f2937); resize: vertical;"></textarea>
+      <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+        <button id="apply-btn" style="font-size: 0.75rem; padding: 0.25rem 0.75rem; border-radius: 6px; border: none; background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); cursor: pointer;">Apply CSS</button>
+        <button id="clear-btn" style="font-size: 0.75rem; padding: 0.25rem 0.75rem; border-radius: 6px; border: 1px solid var(--border, #e5e7eb); background: var(--surface, #f3f4f6); color: var(--foreground, #1f2937); cursor: pointer;">Clear</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <div style="max-width: 1200px; margin: 0 auto; padding: 0 1.5rem;">
+
+    <!-- ===== NAVBAR SECTION ===== -->
+    <section class="preview-section">
+      <div class="section-label">Navbar</div>
+
+      <!-- Base navbar -->
+      <nav style="background: var(--navbar, #fff); border: 1px solid var(--navbar-line, #e5e7eb); border-radius: 12px; padding: 0.75rem 1.25rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+        <span style="font-weight: 600; font-size: 0.9rem; color: var(--foreground, #1f2937);">Logo</span>
+        <div style="display: flex; gap: 1.5rem; align-items: center;">
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-nav-foreground, #1f2937); text-decoration: none;">Home</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-nav-foreground, #1f2937); text-decoration: none; padding: 0.25rem 0.5rem; border-radius: 6px; background: var(--navbar-nav-active, #f3f4f6);">Active</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-nav-foreground, #1f2937); text-decoration: none;">About</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-nav-foreground, #1f2937); text-decoration: none;">Contact</a>
+        </div>
+      </nav>
+
+      <!-- Navbar variant 1 (tinted) -->
+      <nav style="background: var(--navbar-1, #f9fafb); border: 1px solid var(--navbar-1-line, #e5e7eb); border-radius: 12px; padding: 0.75rem 1.25rem; display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+        <span style="font-weight: 600; font-size: 0.9rem; color: var(--foreground, #1f2937);">Navbar-1</span>
+        <div style="display: flex; gap: 1.5rem; align-items: center;">
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-1-nav-foreground, #1f2937); text-decoration: none;">Item</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-1-nav-foreground, #1f2937); text-decoration: none; padding: 0.25rem 0.5rem; border-radius: 6px; background: var(--navbar-1-nav-active, #e5e7eb);">Active</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-1-nav-foreground, #1f2937); text-decoration: none;">Item</a>
+        </div>
+      </nav>
+
+      <!-- Navbar variant 2 (stronger) -->
+      <nav style="background: var(--navbar-2, #f3f4f6); border-radius: 12px; padding: 0.75rem 1.25rem; display: flex; align-items: center; justify-content: space-between;">
+        <span style="font-weight: 600; font-size: 0.9rem; color: var(--foreground, #1f2937);">Navbar-2</span>
+        <div style="display: flex; gap: 1.5rem; align-items: center;">
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-2-nav-foreground, #1f2937); text-decoration: none;">Item</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-2-nav-foreground, #1f2937); text-decoration: none; padding: 0.25rem 0.5rem; border-radius: 6px; background: var(--navbar-2-nav-active, #e5e7eb);">Active</a>
+          <a href="#" style="font-size: 0.85rem; color: var(--navbar-2-nav-foreground, #1f2937); text-decoration: none;">Item</a>
+        </div>
+      </nav>
+    </section>
+
+    <!-- ===== BUTTONS SECTION ===== -->
+    <section class="preview-section">
+      <div class="section-label">Buttons</div>
+      <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
+        <!-- Primary -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: none; background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Primary</button>
+
+        <!-- Primary hover -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: none; background: var(--primary-hover, #1d4ed8); color: var(--primary-foreground, #fff); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Primary Hover</button>
+
+        <!-- Secondary -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: none; background: var(--secondary, #111827); color: var(--secondary-foreground, #fff); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Secondary</button>
+
+        <!-- Destructive -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: none; background: var(--destructive, #ef4444); color: var(--destructive-foreground, #fff); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Destructive</button>
+
+        <!-- Layer (outlined) -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: 1px solid var(--layer-line, #e5e7eb); background: var(--layer, #fff); color: var(--layer-foreground, #1f2937); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Layer</button>
+
+        <!-- Muted -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: none; background: var(--muted, #f9fafb); color: var(--muted-foreground-2, #4b5563); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Muted</button>
+
+        <!-- Primary outline -->
+        <button style="padding: 0.5rem 1.25rem; border-radius: 8px; border: 1px solid var(--primary, #2563eb); background: transparent; color: var(--primary, #2563eb); font-size: 0.85rem; font-weight: 500; cursor: pointer;">Outline</button>
+      </div>
+
+      <!-- Primary ramp swatches -->
+      <div style="margin-top: 1rem;">
+        <div style="font-size: 0.7rem; color: var(--muted-foreground, #9ca3af); margin-bottom: 0.5rem;">Primary Ramp (50 - 950)</div>
+        <div style="display: flex; gap: 4px;">
+          <div class="swatch" style="background: var(--primary-50, #eff6ff); color: var(--primary-900, #1e3a5f);">50</div>
+          <div class="swatch" style="background: var(--primary-100, #dbeafe); color: var(--primary-900, #1e3a5f);">100</div>
+          <div class="swatch" style="background: var(--primary-200, #bfdbfe); color: var(--primary-900, #1e3a5f);">200</div>
+          <div class="swatch" style="background: var(--primary-300, #93c5fd); color: var(--primary-900, #1e3a5f);">300</div>
+          <div class="swatch" style="background: var(--primary-400, #60a5fa); color: #fff;">400</div>
+          <div class="swatch" style="background: var(--primary-500, #3b82f6); color: #fff;">500</div>
+          <div class="swatch" style="background: var(--primary-600, #2563eb); color: #fff;">600</div>
+          <div class="swatch" style="background: var(--primary-700, #1d4ed8); color: #fff;">700</div>
+          <div class="swatch" style="background: var(--primary-800, #1e40af); color: #fff;">800</div>
+          <div class="swatch" style="background: var(--primary-900, #1e3a8a); color: #fff;">900</div>
+          <div class="swatch" style="background: var(--primary-950, #172554); color: #fff;">950</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== FORMS SECTION ===== -->
+    <section class="preview-section">
+      <div class="section-label">Forms</div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem;">
+        <!-- Text input -->
+        <div>
+          <label style="font-size: 0.8rem; font-weight: 500; color: var(--foreground, #1f2937); display: block; margin-bottom: 0.35rem;">Text Input</label>
+          <input type="text" placeholder="Enter text..." style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: var(--background, #fff); color: var(--foreground, #1f2937); font-size: 0.85rem;">
+        </div>
+
+        <!-- Select -->
+        <div>
+          <label style="font-size: 0.8rem; font-weight: 500; color: var(--foreground, #1f2937); display: block; margin-bottom: 0.35rem;">Select</label>
+          <select style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: var(--select, #fff); color: var(--select-item-foreground, #1f2937); font-size: 0.85rem;">
+            <option>Option 1</option>
+            <option>Option 2</option>
+            <option>Option 3</option>
+          </select>
+        </div>
+
+        <!-- Textarea -->
+        <div>
+          <label style="font-size: 0.8rem; font-weight: 500; color: var(--foreground, #1f2937); display: block; margin-bottom: 0.35rem;">Textarea</label>
+          <textarea rows="3" placeholder="Write something..." style="width: 100%; padding: 0.5rem 0.75rem; border: 1px solid var(--border, #e5e7eb); border-radius: 8px; background: var(--background, #fff); color: var(--foreground, #1f2937); font-size: 0.85rem; resize: vertical;"></textarea>
+        </div>
+
+        <!-- Checkbox + Radio + Switch -->
+        <div style="display: flex; flex-direction: column; gap: 0.75rem;">
+          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--foreground, #1f2937); cursor: pointer;">
+            <input type="checkbox" checked style="accent-color: var(--primary, #2563eb); width: 16px; height: 16px;">
+            Checkbox
+          </label>
+          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--foreground, #1f2937); cursor: pointer;">
+            <input type="radio" name="preview-radio" checked style="accent-color: var(--primary, #2563eb); width: 16px; height: 16px;">
+            Radio option
+          </label>
+          <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; color: var(--foreground, #1f2937); cursor: pointer;">
+            <div class="toggle-track" style="background: var(--primary, #2563eb); width: 40px; height: 22px; border-radius: 11px;">
+              <div style="width: 18px; height: 18px; border-radius: 50%; background: var(--switch, #fff); position: absolute; top: 2px; left: 20px;"></div>
+            </div>
+            Toggle on
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== CARDS SECTION ===== -->
+    <section class="preview-section">
+      <div class="section-label">Cards</div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem;">
+
+        <!-- Default card -->
+        <div style="background: var(--card, #fff); border: 1px solid var(--card-line, #e5e7eb); border-radius: 12px; overflow: hidden;">
+          <div style="padding: 0.75rem 1rem; background: var(--card-header, #f3f4f6); border-bottom: 1px solid var(--card-divider, #e5e7eb); font-size: 0.85rem; font-weight: 600; color: var(--foreground, #1f2937);">
+            Card Header
+          </div>
+          <div style="padding: 1rem;">
+            <p style="font-size: 0.85rem; color: var(--foreground, #1f2937); margin-bottom: 0.5rem;">Default card with header and footer. Uses <code style="background: var(--muted, #f9fafb); padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.75rem;">--card</code>, <code style="background: var(--muted, #f9fafb); padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.75rem;">--card-line</code>, <code style="background: var(--muted, #f9fafb); padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.75rem;">--card-divider</code>.</p>
+            <p style="font-size: 0.8rem; color: var(--muted-foreground, #9ca3af);">Muted helper text</p>
+          </div>
+          <div style="padding: 0.75rem 1rem; background: var(--card-footer, #f3f4f6); border-top: 1px solid var(--card-divider, #e5e7eb); font-size: 0.8rem; color: var(--muted-foreground, #9ca3af);">
+            Card Footer
+          </div>
+        </div>
+
+        <!-- Surface card -->
+        <div style="background: var(--surface, #f3f4f6); border: 1px solid var(--surface-line, transparent); border-radius: 12px; padding: 1.25rem;">
+          <div style="font-size: 0.85rem; font-weight: 600; color: var(--surface-foreground, #1f2937); margin-bottom: 0.5rem;">Surface Card</div>
+          <p style="font-size: 0.8rem; color: var(--foreground, #1f2937); margin-bottom: 0.75rem;">Uses surface tokens for elevated appearance.</p>
+          <div style="display: flex; gap: 0.5rem;">
+            <span style="padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--surface-1, #e5e7eb); font-size: 0.7rem; color: var(--surface-foreground, #1f2937);">Surface-1</span>
+            <span style="padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--surface-2, #d1d5db); font-size: 0.7rem; color: var(--surface-foreground, #1f2937);">Surface-2</span>
+            <span style="padding: 0.2rem 0.6rem; border-radius: 999px; background: var(--surface-3, #9ca3af); font-size: 0.7rem; color: #fff;">Surface-3</span>
+          </div>
+        </div>
+
+        <!-- Inverse card -->
+        <div style="background: var(--card-inverse, #111827); border-radius: 12px; padding: 1.25rem; color: #fff;">
+          <div style="font-size: 0.85rem; font-weight: 600; margin-bottom: 0.5rem;">Inverse Card</div>
+          <p style="font-size: 0.8rem; opacity: 0.8; margin-bottom: 0.75rem;">Uses <code style="opacity: 0.7;">--card-inverse</code> for a contrasting panel.</p>
+          <button style="padding: 0.35rem 1rem; border-radius: 6px; border: none; background: var(--primary, #2563eb); color: var(--primary-foreground, #fff); font-size: 0.8rem; cursor: pointer;">Action</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SIDEBAR NAVIGATION ===== -->
+    <section class="preview-section">
+      <div class="section-label">Sidebar Navigation</div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1.25rem;">
+
+        <!-- Sidebar base -->
+        <div style="background: var(--sidebar, #fff); border: 1px solid var(--sidebar-line, #e5e7eb); border-radius: 12px; padding: 0.75rem;">
+          <div style="font-size: 0.7rem; color: var(--muted-foreground, #9ca3af); padding: 0.35rem 0.5rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Sidebar (base)</div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-nav-foreground, #1f2937); text-decoration: none; background: var(--sidebar-nav-active, #f3f4f6);">Dashboard (active)</a>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-nav-foreground, #1f2937); text-decoration: none;">Analytics</a>
+          <div style="height: 1px; background: var(--sidebar-nav-list-divider, #e5e7eb); margin: 0.35rem 0.5rem;"></div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-nav-foreground, #1f2937); text-decoration: none;">Settings</a>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-nav-foreground, #1f2937); text-decoration: none;">Users</a>
+        </div>
+
+        <!-- Sidebar variant 1 -->
+        <div style="background: var(--sidebar-1, #f9fafb); border: 1px solid var(--sidebar-1-line, #e5e7eb); border-radius: 12px; padding: 0.75rem;">
+          <div style="font-size: 0.7rem; color: var(--muted-foreground, #9ca3af); padding: 0.35rem 0.5rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Sidebar-1 (tinted)</div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-1-nav-foreground, #1f2937); text-decoration: none; background: var(--sidebar-1-nav-active, #e5e7eb);">Projects (active)</a>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-1-nav-foreground, #1f2937); text-decoration: none;">Tasks</a>
+          <div style="height: 1px; background: var(--sidebar-1-nav-list-divider, #e5e7eb); margin: 0.35rem 0.5rem;"></div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: var(--sidebar-1-nav-foreground, #1f2937); text-decoration: none;">Archive</a>
+        </div>
+
+        <!-- Sidebar inverse -->
+        <div style="background: var(--sidebar-inverse, #1e3a8a); border-radius: 12px; padding: 0.75rem; color: #fff;">
+          <div style="font-size: 0.7rem; opacity: 0.7; padding: 0.35rem 0.5rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Sidebar Inverse</div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: #fff; text-decoration: none; background: rgba(255,255,255,0.15);">Active Item</a>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: rgba(255,255,255,0.85); text-decoration: none;">Another Item</a>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.85rem; color: rgba(255,255,255,0.85); text-decoration: none;">Last Item</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== DROPDOWN ===== -->
+    <section class="preview-section">
+      <div class="section-label">Dropdown</div>
+      <div style="display: flex; gap: 1.25rem; flex-wrap: wrap;">
+        <div style="background: var(--dropdown, #fff); border: 1px solid var(--dropdown-line, #e5e7eb); border-radius: 12px; min-width: 200px; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.08);">
+          <div style="padding: 0.5rem 0.75rem; background: var(--dropdown-header, #f3f4f6); border-bottom: 1px solid var(--dropdown-divider, #e5e7eb); font-size: 0.75rem; font-weight: 600; color: var(--dropdown-item-foreground, #1f2937);">
+            Dropdown Header
+          </div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; font-size: 0.85rem; color: var(--dropdown-item-foreground, #1f2937); text-decoration: none; background: var(--dropdown-item-active, #f3f4f6);">Active item</a>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; font-size: 0.85rem; color: var(--dropdown-item-foreground, #1f2937); text-decoration: none;">Normal item</a>
+          <div style="height: 1px; background: var(--dropdown-divider, #e5e7eb);"></div>
+          <a href="#" style="display: block; padding: 0.5rem 0.75rem; font-size: 0.85rem; color: var(--dropdown-item-foreground, #1f2937); text-decoration: none;">After divider</a>
+          <div style="padding: 0.5rem 0.75rem; background: var(--dropdown-footer, #f3f4f6); border-top: 1px solid var(--dropdown-divider, #e5e7eb); font-size: 0.75rem; color: var(--muted-foreground, #9ca3af);">
+            Footer
+          </div>
+        </div>
+
+        <!-- Tooltip preview -->
+        <div style="display: flex; flex-direction: column; gap: 0.75rem; justify-content: center;">
+          <div style="background: var(--tooltip, #111827); color: var(--tooltip-foreground, #fff); padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.8rem; display: inline-block; max-width: 220px;">
+            This is a tooltip using <code style="opacity: 0.8;">--tooltip</code> and <code style="opacity: 0.8;">--tooltip-foreground</code>.
+          </div>
+          <div style="background: var(--popover, #fff); border: 1px solid var(--popover-line, #f3f4f6); padding: 0.75rem; border-radius: 8px; font-size: 0.8rem; color: var(--foreground, #1f2937); max-width: 220px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
+            Popover using <code style="background: var(--muted, #f9fafb); padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.7rem;">--popover</code> tokens.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== CHART COLORS ===== -->
+    <section class="preview-section">
+      <div class="section-label">Chart Colors (Apexcharts Palette)</div>
+
+      <!-- Color swatches -->
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 1.5rem;">
+        <div class="swatch" style="background: var(--chart-primary, var(--primary, #2563eb)); color: #fff;" title="chart-primary">Pri</div>
+        <div class="swatch" style="background: var(--chart-1, #eff6ff); color: #1e3a5f;" title="chart-1">C1</div>
+        <div class="swatch" style="background: var(--chart-2, #bfdbfe); color: #1e3a5f;" title="chart-2">C2</div>
+        <div class="swatch" style="background: var(--chart-3, #60a5fa); color: #fff;" title="chart-3">C3</div>
+        <div class="swatch" style="background: var(--chart-4, #1e40af); color: #fff;" title="chart-4">C4</div>
+        <div class="swatch" style="background: var(--chart-5, #9333ea); color: #fff;" title="chart-5">C5</div>
+        <div class="swatch" style="background: var(--chart-6, #22d3ee); color: #1e3a5f;" title="chart-6">C6</div>
+        <div class="swatch" style="background: var(--chart-7, #f97316); color: #fff;" title="chart-7">C7</div>
+        <div class="swatch" style="background: var(--chart-8, #f3f4f6); color: #1f2937;" title="chart-8">C8</div>
+        <div class="swatch" style="background: var(--chart-9, #e5e7eb); color: #1f2937;" title="chart-9">C9</div>
+        <div class="swatch" style="background: var(--chart-10, #d1d5db); color: #1f2937;" title="chart-10">C10</div>
+      </div>
+
+      <!-- Mock bar chart -->
+      <div style="display: flex; align-items: flex-end; gap: 6px; height: 160px; padding: 1rem; background: var(--background-1, #f9fafb); border: 1px solid var(--border, #e5e7eb); border-radius: 12px;">
+        <div class="chart-bar" style="flex: 1; height: 70%; background: var(--chart-1, #eff6ff);"></div>
+        <div class="chart-bar" style="flex: 1; height: 85%; background: var(--chart-2, #bfdbfe);"></div>
+        <div class="chart-bar" style="flex: 1; height: 60%; background: var(--chart-3, #60a5fa);"></div>
+        <div class="chart-bar" style="flex: 1; height: 95%; background: var(--chart-primary, var(--primary, #2563eb));"></div>
+        <div class="chart-bar" style="flex: 1; height: 45%; background: var(--chart-4, #1e40af);"></div>
+        <div class="chart-bar" style="flex: 1; height: 75%; background: var(--chart-5, #9333ea);"></div>
+        <div class="chart-bar" style="flex: 1; height: 55%; background: var(--chart-6, #22d3ee);"></div>
+        <div class="chart-bar" style="flex: 1; height: 80%; background: var(--chart-7, #f97316);"></div>
+        <div class="chart-bar" style="flex: 1; height: 40%; background: var(--chart-8, #f3f4f6); border: 1px solid var(--border, #e5e7eb);"></div>
+        <div class="chart-bar" style="flex: 1; height: 65%; background: var(--chart-9, #e5e7eb);"></div>
+        <div class="chart-bar" style="flex: 1; height: 50%; background: var(--chart-10, #d1d5db);"></div>
+      </div>
+      <div style="display: flex; justify-content: space-between; padding: 0.25rem 1rem; font-size: 0.6rem; color: var(--muted-foreground, #9ca3af);">
+        <span>C1</span><span>C2</span><span>C3</span><span>Pri</span><span>C4</span><span>C5</span><span>C6</span><span>C7</span><span>C8</span><span>C9</span><span>C10</span>
+      </div>
+    </section>
+
+    <!-- ===== TYPOGRAPHY & MUTED ===== -->
+    <section class="preview-section">
+      <div class="section-label">Typography & Surfaces</div>
+      <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.25rem;">
+        <div>
+          <h1 style="font-size: 1.5rem; font-weight: 700; color: var(--foreground, #1f2937); margin-bottom: 0.5rem;">Heading (foreground)</h1>
+          <p style="font-size: 0.9rem; color: var(--foreground, #1f2937); margin-bottom: 0.5rem;">Body text using <code style="background: var(--muted, #f9fafb); padding: 0.1rem 0.3rem; border-radius: 4px; font-size: 0.75rem;">--foreground</code>.</p>
+          <p style="font-size: 0.85rem; color: var(--muted-foreground, #9ca3af); margin-bottom: 0.35rem;">Muted text (muted-foreground)</p>
+          <p style="font-size: 0.85rem; color: var(--muted-foreground-1, #6b7280); margin-bottom: 0.35rem;">Muted-foreground-1</p>
+          <p style="font-size: 0.85rem; color: var(--muted-foreground-2, #4b5563); margin-bottom: 0.35rem;">Muted-foreground-2</p>
+          <p style="font-size: 0.85rem; color: var(--foreground-inverse, #fff); background: var(--inverse, #1f2937); padding: 0.25rem 0.5rem; border-radius: 4px; display: inline-block;">Inverse text</p>
+        </div>
+
+        <!-- Background layers -->
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div style="padding: 0.5rem 0.75rem; background: var(--background, #fff); border: 1px solid var(--border, #e5e7eb); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">--background</div>
+          <div style="padding: 0.5rem 0.75rem; background: var(--background-1, #f9fafb); border: 1px solid var(--border, #e5e7eb); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">--background-1</div>
+          <div style="padding: 0.5rem 0.75rem; background: var(--background-2, #f3f4f6); border: 1px solid var(--border, #e5e7eb); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">--background-2</div>
+          <div style="padding: 0.5rem 0.75rem; background: var(--muted, #f9fafb); border: 1px solid var(--border, #e5e7eb); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">--muted</div>
+          <div style="padding: 0.5rem 0.75rem; background: var(--surface, #f3f4f6); border-radius: 6px; font-size: 0.75rem; color: var(--surface-foreground, #1f2937);">--surface</div>
+          <div style="padding: 0.5rem 0.75rem; background: var(--layer, #fff); border: 1px solid var(--layer-line, #e5e7eb); border-radius: 6px; font-size: 0.75rem; color: var(--layer-foreground, #1f2937);">--layer</div>
+        </div>
+
+        <!-- Border scale -->
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <div style="font-size: 0.7rem; color: var(--muted-foreground, #9ca3af); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Border Scale</div>
+          <div style="padding: 0.4rem 0.75rem; border: 1px solid var(--border-line-1, #f3f4f6); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">line-1</div>
+          <div style="padding: 0.4rem 0.75rem; border: 1px solid var(--border-line-2, #e5e7eb); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">line-2</div>
+          <div style="padding: 0.4rem 0.75rem; border: 1px solid var(--border-line-3, #d1d5db); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">line-3</div>
+          <div style="padding: 0.4rem 0.75rem; border: 1px solid var(--border-line-4, #9ca3af); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">line-4</div>
+          <div style="padding: 0.4rem 0.75rem; border: 1px solid var(--border-line-5, #6b7280); border-radius: 6px; font-size: 0.75rem; color: var(--foreground, #1f2937);">line-5</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TABLE ===== -->
+    <section class="preview-section">
+      <div class="section-label">Table</div>
+      <table style="width: 100%; border-collapse: collapse; font-size: 0.85rem;">
+        <thead>
+          <tr style="border-bottom: 2px solid var(--table-line, #e5e7eb);">
+            <th style="text-align: left; padding: 0.5rem 0.75rem; color: var(--foreground, #1f2937); font-weight: 600;">Name</th>
+            <th style="text-align: left; padding: 0.5rem 0.75rem; color: var(--foreground, #1f2937); font-weight: 600;">Role</th>
+            <th style="text-align: left; padding: 0.5rem 0.75rem; color: var(--foreground, #1f2937); font-weight: 600;">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="border-bottom: 1px solid var(--table-line, #e5e7eb);">
+            <td style="padding: 0.5rem 0.75rem; color: var(--foreground, #1f2937);">Alice</td>
+            <td style="padding: 0.5rem 0.75rem; color: var(--muted-foreground-1, #6b7280);">Admin</td>
+            <td style="padding: 0.5rem 0.75rem;"><span style="padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--primary-100, #dbeafe); color: var(--primary-700, #1d4ed8); font-size: 0.75rem;">Active</span></td>
+          </tr>
+          <tr style="border-bottom: 1px solid var(--table-line, #e5e7eb);">
+            <td style="padding: 0.5rem 0.75rem; color: var(--foreground, #1f2937);">Bob</td>
+            <td style="padding: 0.5rem 0.75rem; color: var(--muted-foreground-1, #6b7280);">Editor</td>
+            <td style="padding: 0.5rem 0.75rem;"><span style="padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--muted, #f9fafb); color: var(--muted-foreground-2, #4b5563); font-size: 0.75rem;">Inactive</span></td>
+          </tr>
+          <tr>
+            <td style="padding: 0.5rem 0.75rem; color: var(--foreground, #1f2937);">Carol</td>
+            <td style="padding: 0.5rem 0.75rem; color: var(--muted-foreground-1, #6b7280);">Viewer</td>
+            <td style="padding: 0.5rem 0.75rem;"><span style="padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--destructive, #ef4444); color: var(--destructive-foreground, #fff); font-size: 0.75rem;">Blocked</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ===== FOOTER ===== -->
+    <section class="preview-section">
+      <div class="section-label">Footer</div>
+      <footer style="background: var(--footer, #fff); border: 1px solid var(--footer-line, #e5e7eb); border-radius: 12px; padding: 1rem 1.25rem; display: flex; justify-content: space-between; align-items: center;">
+        <span style="font-size: 0.8rem; color: var(--muted-foreground, #9ca3af);">Footer using --footer tokens</span>
+        <div style="display: flex; gap: 1rem;">
+          <a href="#" style="font-size: 0.8rem; color: var(--foreground, #1f2937); text-decoration: none;">Privacy</a>
+          <a href="#" style="font-size: 0.8rem; color: var(--foreground, #1f2937); text-decoration: none;">Terms</a>
+        </div>
+      </footer>
+    </section>
+
+  </div><!-- /main content -->
+
+  <div style="padding: 2rem; text-align: center; font-size: 0.7rem; color: var(--muted-foreground, #9ca3af);">
+    Preline Theme Preview &mdash; Paste generated CSS above to see your theme in action.
+  </div>
+
+  <!-- ==================== JAVASCRIPT ==================== -->
+  <script>
+    const html = document.documentElement;
+    const themeInput = document.getElementById('theme-name');
+    const darkToggle = document.getElementById('dark-toggle');
+    const cssInput = document.getElementById('css-input');
+    const themeStyle = document.getElementById('theme-css');
+    const pasteBtn = document.getElementById('toggle-paste-btn');
+    const pasteZone = document.getElementById('paste-zone');
+    const applyBtn = document.getElementById('apply-btn');
+    const clearBtn = document.getElementById('clear-btn');
+
+    // Toggle paste zone
+    pasteBtn.addEventListener('click', () => {
+      pasteZone.style.display = pasteZone.style.display === 'none' ? 'block' : 'none';
+    });
+
+    // Apply CSS
+    function applyCSS() {
+      let css = cssInput.value;
+      // Remove @import lines (they reference local files that don't exist here)
+      css = css.replace(/@import\s+[^;]+;/g, '');
+      themeStyle.textContent = css;
+
+      // Auto-detect theme name from CSS
+      const match = css.match(/theme-([a-z0-9-]+)/);
+      if (match && !themeInput.value) {
+        themeInput.value = 'theme-' + match[1];
+        html.setAttribute('data-theme', themeInput.value);
+      }
+    }
+
+    applyBtn.addEventListener('click', applyCSS);
+
+    // Clear CSS
+    clearBtn.addEventListener('click', () => {
+      cssInput.value = '';
+      themeStyle.textContent = '';
+      themeInput.value = '';
+      html.removeAttribute('data-theme');
+    });
+
+    // Theme name binding
+    themeInput.addEventListener('input', () => {
+      const name = themeInput.value.trim();
+      if (name) {
+        html.setAttribute('data-theme', name);
+      } else {
+        html.removeAttribute('data-theme');
+      }
+    });
+
+    // Dark mode toggle
+    darkToggle.addEventListener('click', () => {
+      html.classList.toggle('dark');
+    });
+
+    // Paste event: auto-apply
+    cssInput.addEventListener('paste', () => {
+      setTimeout(applyCSS, 50);
+    });
+  </script>
+</body>
+</html>

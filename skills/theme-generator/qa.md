@@ -175,3 +175,4 @@ Before returning, confirm all are true:
 - [ ] Dark mode overrides are complete and readable
 - [ ] CSS syntax is valid
 - [ ] No HTML utility class changes required
+- [ ] Visual preview checked in `preview/theme-preview.html` (buttons, forms, cards, nav, chart colors)

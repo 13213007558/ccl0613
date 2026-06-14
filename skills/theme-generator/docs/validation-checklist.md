@@ -27,6 +27,9 @@
 - [ ] If behavior overrides exist, they are theme-scoped only
 - [ ] Chart/map tokens use variable references matching shipped theme patterns
 
+## Visual preview
+- [ ] Visual preview checked: buttons, forms, cards, navigation, and chart colors render correctly in both light and dark modes (use `preview/theme-preview.html`)
+
 ## Dark mode consistency
 - [ ] Dark mode uses CSS variables (`var(--color-*)`) not hardcoded color literals
 - [ ] Dark mode uses one consistent grayscale family unless there is a deliberate, reference-backed reason not to
