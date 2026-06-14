@@ -18,10 +18,11 @@ class Slack(ChatNotifier):
         self.token = token
 
     def send_run_started_interactively_message(self, event: pipeline_events.RunStarted):
-        text = (':hatching_chick: *' + event.user
-                + '* manually triggered run of ' +
+        user_display = f'*{event.user}* ' if event.user else ''
+        text = (':hatching_chick: ' + user_display
+                + 'manually triggered run of ' +
                 ('pipeline <' + config.base_url() + '/' + '/'.join(event.node_path) + '|'
-                 + '/'.join(event.node_path) + ' >' if not event.is_root_pipeline else 'root pipeline'))
+                 + '/'.join(event.node_path) + '>' if not event.is_root_pipeline else 'root pipeline'))
 
         if event.node_ids:
             text += ', nodes ' + ', '.join([f'`{node}`' for node in event.node_ids])
@@ -35,24 +36,28 @@ class Slack(ChatNotifier):
 
     def send_task_failed_message(self, event: pipeline_events.NodeFinished):
         path = '/'.join(event.node_path)
-        text = '\n:baby_chick: Ooops, a hiccup in ' + '_ <' + config.base_url() + '/' + path \
-               + ' | ' + path + ' > _'
+        if path:
+            text = '\n:baby_chick: Ooops, a hiccup in _<' + config.base_url() + '/' + path \
+                   + '|' + path + '>_'
+        else:
+            text = '\n:baby_chick: Ooops, a hiccup in _root pipeline_'
 
         attachments = []
         key = tuple(event.node_path)
 
-        if self.node_output[key][False]:
-            attachments.append({
-                'text': self._format_output(self.node_output[key][False]),
-                'mrkdwn_in': ['text']
-            })
+        if key in self.node_output:
+            if self.node_output[key][False]:
+                attachments.append({
+                    'text': self._format_output(self.node_output[key][False]),
+                    'mrkdwn_in': ['text']
+                })
 
-        if self.node_output[key][True]:
-            attachments.append({
-                'text': self._format_output(self.node_output[key][True]),
-                'color': '#eb4d5c',
-                'mrkdwn_in': ['text']
-            })
+            if self.node_output[key][True]:
+                attachments.append({
+                    'text': self._format_output(self.node_output[key][True]),
+                    'color': '#eb4d5c',
+                    'mrkdwn_in': ['text']
+                })
 
         self._send_message({'text': text, 'attachments': attachments})
 

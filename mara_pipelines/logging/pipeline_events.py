@@ -48,7 +48,7 @@ class RunStarted(PipelineEvent):
         self.is_root_pipeline = is_root_pipeline
         self.node_ids = node_ids or []
 
-        self.user: str = get_user_display_name(interactively_started)
+        self.user: t.Optional[str] = get_user_display_name(interactively_started)
 
 
 class RunFinished(PipelineEvent):
@@ -139,7 +139,9 @@ def get_user_display_name(interactively_started: bool) -> t.Optional[str]:
     Patch if you have more sophisticated needs.
     """
     if 'MARA_RUN_USER_DISPLAY_NAME' in os.environ:
-        return os.environ.get('MARA_RUN_USER_DISPLAY_NAME')
+        name = os.environ.get('MARA_RUN_USER_DISPLAY_NAME')
+        if name:
+            return name
     if not interactively_started:
         return None
     try:

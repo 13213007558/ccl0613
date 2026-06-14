@@ -11,7 +11,7 @@ class ChatNotifier(events.EventHandler, abc.ABC):
         """ Abstract class for sending notifications to chat bots when pipeline errors occur"""
 
         # keep a list of log messages and error log messages for each node
-        self.node_output: Dict[tuple, Dict[bool, List[events.Event]]] = None
+        self.node_output: Dict[tuple, Dict[bool, List[events.Event]]] = {}
 
 
     def handle_event(self, event: events.Event):
@@ -43,13 +43,13 @@ class ChatNotifier(events.EventHandler, abc.ABC):
             if event.interactively_started:
                 self.send_run_started_interactively_message(event)
             # reset the saved outputs, just to be sure...
-            self.node_output = None
+            self.node_output = {}
 
         elif isinstance(event, pipeline_events.RunFinished):
             if event.interactively_started:
                 self.send_run_finished_interactively_message(event)
             # reset the saved outputs
-            self.node_output = None
+            self.node_output = {}
 
     @abc.abstractmethod
     def send_run_started_interactively_message(self, event: pipeline_events.RunStarted):

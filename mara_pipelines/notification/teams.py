@@ -17,8 +17,9 @@ class Teams(ChatNotifier):
         self.token = token
 
     def send_run_started_interactively_message(self, event: pipeline_events.RunStarted):
-        text = ('<font size="4">&#x1F423;</font> ' + event.user
-                + ' manually triggered run of ' +
+        user_display = event.user + ' ' if event.user else ''
+        text = ('<font size="4">&#x1F423;</font> ' + user_display
+                + 'manually triggered run of ' +
                 ('pipeline [_' + '/'.join(event.node_path).replace("_", "\\_") + '_]' +
                  '(' + (config.base_url() + '/' + '/'.join(event.node_path) + ')'
                         if not event.is_root_pipeline else 'root pipeline')))
@@ -33,16 +34,21 @@ class Teams(ChatNotifier):
             self._send_message({'text': '<font size="4">&#x1F424;</font> <font color="red">failed</font>'})
 
     def send_task_failed_message(self, event: pipeline_events.NodeFinished):
-        text = '<font size="4">&#x1F424;</font> Ooops, a hiccup in [_' + '/'.join(event.node_path).replace("_", "\\_") \
-               + '_](' + config.base_url() + '/' + '/'.join(event.node_path) + ')'
+        path = '/'.join(event.node_path)
+        if path:
+            text = '<font size="4">&#x1F424;</font> Ooops, a hiccup in [_' + path.replace("_", "\\_") \
+                   + '_](' + config.base_url() + '/' + path + ')'
+        else:
+            text = '<font size="4">&#x1F424;</font> Ooops, a hiccup in _root pipeline_'
 
         key = tuple(event.node_path)
 
-        if self.node_output[key][False]:
-            text += self._format_output(self.node_output[key][False])
+        if key in self.node_output:
+            if self.node_output[key][False]:
+                text += self._format_output(self.node_output[key][False])
 
-        if self.node_output[key][True]:
-            text += self._format_output(self.node_output[key][True])
+            if self.node_output[key][True]:
+                text += self._format_output(self.node_output[key][True])
 
         # Shortening message to 2000 because Teams does not display message greater than 28 KB.
         # https://docs.microsoft.com/en-us/microsoftteams/limits-specifications-teams#chat
