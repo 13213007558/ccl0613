@@ -310,9 +310,13 @@ def import_file(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
         raise TypeError("Usage: .import filename table")
 
     filename, table = args
-    cur.execute('PRAGMA table_info("%s")' % table)
+    # Escape double-quote characters so the identifier is safe to embed in
+    # double-quoted SQL.  SQLite requires `"` inside an identifier to be
+    # written as `""`.
+    safe_table = table.replace('"', '""')
+    cur.execute('PRAGMA table_info("%s")' % safe_table)
     ncols = len(cur.fetchall())
-    insert_tmpl = 'INSERT INTO "%s" VALUES (?%s)' % (table, ",?" * (ncols - 1))
+    insert_tmpl = 'INSERT INTO "%s" VALUES (?%s)' % (safe_table, ",?" * (ncols - 1))
 
     with open(filename, "r") as csvfile:
         dialect = csv.Sniffer().sniff(csvfile.read(1024))

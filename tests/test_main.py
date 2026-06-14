@@ -265,6 +265,77 @@ def test_import_command(executor):
     assert expected in "".join(result.output)
 
 
+@dbtest
+def test_import_command_table_with_space(executor):
+    """Table names that contain spaces must be handled correctly."""
+    data_file = os.path.join(project_dir, "tests", "data", "import_data.csv")
+    run(executor, """create table "my table"(one varchar(10), two smallint)""")
+
+    # The table name is double-quoted so shlex will strip the quotes.
+    run(executor, """.import %s "my table" """ % data_file)
+
+    # verify
+    sql = 'select * from "my table";'
+    runner = CliRunner()
+    result = runner.invoke(cli, args=CLI_ARGS + ["--csv"], input=sql)
+
+    expected = """one","two"
+"t1","11"
+"t2","22"
+"""
+    assert result.exit_code == 0
+    assert expected in "".join(result.output)
+
+
+@dbtest
+def test_import_command_table_with_double_quote(executor):
+    """Table names that contain double-quote characters must be escaped."""
+    data_file = os.path.join(project_dir, "tests", "data", "import_data.csv")
+    # Create a table whose name literally contains a double-quote character.
+    run(executor, 'create table "tbl""name"(one varchar(10), two smallint)')
+
+    # Pass the table name single-quoted so shlex keeps the embedded double-quote.
+    run(executor, """.import %s 'tbl"name' """ % data_file)
+
+    # verify
+    sql = 'select * from "tbl""name";'
+    runner = CliRunner()
+    result = runner.invoke(cli, args=CLI_ARGS + ["--csv"], input=sql)
+
+    expected = """one","two"
+"t1","11"
+"t2","22"
+"""
+    assert result.exit_code == 0
+    assert expected in "".join(result.output)
+
+
+@dbtest
+def test_import_command_column_mismatch(executor, tmp_path, capsys):
+    """Rows whose column count does not match the table must be reported."""
+    # Create a CSV with a mismatched row (3 columns instead of 2).
+    csv_file = tmp_path / "bad_data.csv"
+    # Put enough consistent rows first so csv.Sniffer detects the comma
+    # delimiter, then a mismatched row.
+    lines = ["v%d,%d" % (i, i) for i in range(20)]
+    lines.append("bad,21,extra")
+    csv_file.write_text("\n".join(lines) + "\n")
+
+    run(executor, "create table tbl_mismatch(one varchar(10), two smallint)")
+
+    result = run(executor, ".import %s tbl_mismatch" % str(csv_file))
+
+    # The status message should report 20 inserted, 1 ignored.
+    status = result[0]["status"]
+    assert "20" in status
+    assert "1" in status
+    assert "ignored" in status.lower() or "ignore" in status.lower()
+
+    # stderr should contain a warning about the mismatched row.
+    captured = capsys.readouterr()
+    assert "expected 2 columns but found 3" in captured.err
+
+
 def test_startup_commands(executor):
     m = LiteCli(liteclirc=default_config_file)
     assert m.startup_commands
