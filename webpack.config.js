@@ -6,18 +6,82 @@ const MiniCssExtractPlugin = require("mini-css-extract-plugin");
 const INCLUDE_PATTERN =
   /<include\s+src=["'](.+?)["']\s*\/?>\s*(?:<\/include>)?/gis;
 
-const processNestedHtml = (content, loaderContext, dir = null) =>
-  !INCLUDE_PATTERN.test(content)
-    ? content
-    : content.replace(INCLUDE_PATTERN, (m, src) => {
-        const filePath = path.resolve(dir || loaderContext.context, src);
-        loaderContext.dependency(filePath);
-        return processNestedHtml(
-          loaderContext.fs.readFileSync(filePath, "utf8"),
-          loaderContext,
-          path.dirname(filePath),
-        );
-      });
+const processNestedHtml = (
+  content,
+  loaderContext,
+  dir = null,
+  includeChain = [],
+  sourceFile = null,
+) => {
+  // Reset lastIndex — the 'g' flag makes .test() advance it, which would
+  // cause the subsequent .replace() to skip early matches.
+  INCLUDE_PATTERN.lastIndex = 0;
+  if (!INCLUDE_PATTERN.test(content)) return content;
+  INCLUDE_PATTERN.lastIndex = 0;
+
+  const currentFile = sourceFile || loaderContext.resourcePath || "(entry)";
+
+  return content.replace(INCLUDE_PATTERN, (_match, src) => {
+    const resolvedPath = path.resolve(dir || loaderContext.context, src);
+    const pretty = (p) => path.relative(loaderContext.rootContext, p);
+
+    // ── Circular include guard ────────────────────────────────────────
+    if (includeChain.includes(resolvedPath)) {
+      const cycle = [
+        loaderContext.resourcePath,
+        ...includeChain,
+        resolvedPath,
+      ].map(pretty);
+      const msg = [
+        `[include] Circular include detected`,
+        `  ${pretty(currentFile)} → src="${src}"`,
+        `  Resolved: ${pretty(resolvedPath)}`,
+        `  Chain:    ${cycle.join(" → ")}`,
+      ].join("\n");
+
+      if (typeof loaderContext.emitWarning === "function") {
+        loaderContext.emitWarning(new Error(msg));
+      } else {
+        console.warn(msg);
+      }
+      return `<!-- [include] circular: ${src} -->`;
+    }
+
+    // ── Read partial (missing-file guard) ──────────────────────────────
+    let partialContent;
+    try {
+      partialContent = loaderContext.fs.readFileSync(resolvedPath, "utf8");
+    } catch (err) {
+      if (err.code !== "ENOENT") throw err;
+      const chainStr = includeChain.length
+        ? `  Via:      ${[loaderContext.resourcePath, ...includeChain, resolvedPath]
+            .map(pretty)
+            .join(" → ")}\n`
+        : "";
+      throw new Error(
+        [
+          `[include] File not found`,
+          `  File:     ${pretty(currentFile)}`,
+          `  Include:  src="${src}"`,
+          `  Resolved: ${pretty(resolvedPath)}`,
+          chainStr.trimEnd(),
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    }
+
+    // ── Happy path ────────────────────────────────────────────────────
+    loaderContext.dependency(resolvedPath);
+    return processNestedHtml(
+      partialContent,
+      loaderContext,
+      path.dirname(resolvedPath),
+      [...includeChain, resolvedPath],
+      resolvedPath,
+    );
+  });
+};
 
 // HTML generation
 const paths = [];
