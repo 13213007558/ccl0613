@@ -200,7 +200,8 @@ def any2dict(f, ext="xml", html5=False, path=None):
         tree = next(xpath(root, replaced)) if replaced else root
         content = etree2dict(tree)
     elif ext == "json":
-        content = next(items(f, path))
+        results = list(items(f, path))
+        content = results[0] if len(results) == 1 else results
     else:
         raise TypeError("Invalid file type: '%s'" % ext)
 

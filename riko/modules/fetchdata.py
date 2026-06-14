@@ -23,6 +23,7 @@ Attributes:
     DEFAULTS (dict): The default parser options
 """
 from os import path as p
+from urllib.parse import urlparse
 
 import pygogo as gogo
 
@@ -75,7 +76,8 @@ def async_parser(_, objconf, skip=False, **kwargs):
         stream = kwargs["stream"]
     else:
         url = get_abspath(objconf.url)
-        ext = p.splitext(url)[1].lstrip(".")
+        clean_url = urlparse(url)._replace(query="", fragment="").geturl()
+        ext = p.splitext(clean_url)[1].lstrip(".")
         f = yield io.async_url_open(url)
         stream = any2dict(f, ext, objconf.html5, path=objconf.path)
         f.close()
@@ -112,7 +114,8 @@ def parser(_, objconf, skip=False, **kwargs):
         stream = kwargs["stream"]
     else:
         url = get_abspath(objconf.url)
-        ext = p.splitext(url)[1].lstrip(".")
+        clean_url = urlparse(url)._replace(query="", fragment="").geturl()
+        ext = p.splitext(clean_url)[1].lstrip(".")
 
         with fetch(**objconf) as f:
             ext = ext or f.ext
