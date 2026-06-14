@@ -129,6 +129,25 @@ class TestMongoDocManager(MongoTestCase):
         for i, r in enumerate(res):
             self.assertEqual(r["weight"], 2 * i)
 
+    def test_bulk_upsert_same_id_different_namespaces(self):
+        """Regression test: bulk_upsert of documents sharing the same _id but
+        living in different namespaces must produce a distinct meta record for
+        each namespace.
+
+        With use_single_meta_collection=True all namespaces share one meta
+        collection, so a meta selector that omits "ns" would let the second
+        namespace's record overwrite the first one.
+        """
+        ns1, ns2 = self.namespaces_inc
+        self.choosy_docman.bulk_upsert(iter([{"_id": "1", "name": "a"}]), ns1, 1)
+        self.choosy_docman.bulk_upsert(iter([{"_id": "1", "name": "b"}]), ns2, 2)
+
+        meta_docs = list(self.choosy_docman.search(0, 10))
+        self.assertEqual(len(meta_docs), 2)
+        self.assertEqual(sorted(d["ns"] for d in meta_docs), sorted([ns1, ns2]))
+        for d in meta_docs:
+            self.assertEqual(d[self.id_field], "1")
+
     def test_remove(self):
         """Ensure we can properly delete from Mongo via DocManager.
         """
