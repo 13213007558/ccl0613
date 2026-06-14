@@ -336,6 +336,240 @@ Set minimum size constraints.
 </div>
 ```
 
+### Pattern 3: Code Workspace (IDE-like Layout)
+
+A full code-workspace layout that combines **horizontal** and **vertical** splitter groups. The outer horizontal group divides the viewport into three columns — file tree, editor area, and properties panel. The editor column itself contains a vertical group that stacks a code preview on top of a terminal/output panel.
+
+**Layout diagram:**
+
+```
+┌───────────┬──────────────────────────────┬──────────────┐
+│           │                              │              │
+│  File     │     Code Editor / Preview    │  Properties  │
+│  Tree     │                              │  Panel       │
+│  (15 %)   │         (65 %)               │  (20 %)      │
+│           ├──────────────────────────────┤              │
+│  min 8 %  │                              │  min 12 %    │
+│           │     Terminal / Output        │              │
+│           │         (30 %)               │              │
+│           │     min 15 %                 │              │
+└───────────┴──────────────────────────────┴──────────────┘
+```
+
+**HTML:**
+
+```html
+<!-- Outer container — activates the plugin and defines handle markup -->
+<div
+  id="code-workspace"
+  class="h-screen w-full bg-gray-950 text-gray-200"
+  data-hs-layout-splitter='{
+    "horizontalSplitterClasses": "relative flex w-1.5 bg-gray-800 hover:bg-blue-500 transition-colors cursor-col-resize",
+    "horizontalSplitterTemplate": "<div class=\"flex items-center justify-center\"><span class=\"block w-0.5 h-8 rounded-full bg-gray-500 hs-layout-splitter-dragging:bg-blue-400\"></span></div>",
+    "verticalSplitterClasses": "relative flex h-1.5 bg-gray-800 hover:bg-blue-500 transition-colors cursor-row-resize",
+    "verticalSplitterTemplate": "<div class=\"flex items-center justify-center\"><span class=\"block h-0.5 w-8 rounded-full bg-gray-500 hs-layout-splitter-dragging:bg-blue-400\"></span></div>"
+  }'
+>
+  <!-- ===== Horizontal group: 3 columns ===== -->
+  <div class="flex h-full" data-hs-layout-splitter-horizontal-group>
+
+    <!-- Column 1 — File Tree -->
+    <div
+      id="ws-file-tree"
+      class="h-full overflow-y-auto bg-gray-900 border-e border-gray-800"
+      data-hs-layout-splitter-item='{"dynamicSize": 15.0, "minSize": 8.0}'
+    >
+      <div class="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
+        Explorer
+      </div>
+      <ul class="px-2 text-sm space-y-0.5">
+        <li class="flex items-center gap-1.5 px-2 py-1 rounded bg-gray-800 text-white cursor-default">
+          <svg class="shrink-0 size-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"/></svg>
+          src
+        </li>
+        <li class="flex items-center gap-1.5 ps-6 px-2 py-1 rounded hover:bg-gray-800 cursor-default">
+          <svg class="shrink-0 size-4 text-blue-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 0 1 2-2h4.586A2 2 0 0 1 12 2.586L15.414 6A2 2 0 0 1 16 7.414V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4z" clip-rule="evenodd"/></svg>
+          index.ts
+        </li>
+        <li class="flex items-center gap-1.5 ps-6 px-2 py-1 rounded hover:bg-gray-800 cursor-default">
+          <svg class="shrink-0 size-4 text-green-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 0 1 2-2h4.586A2 2 0 0 1 12 2.586L15.414 6A2 2 0 0 1 16 7.414V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4z" clip-rule="evenodd"/></svg>
+          styles.css
+        </li>
+        <li class="flex items-center gap-1.5 ps-6 px-2 py-1 rounded hover:bg-gray-800 cursor-default">
+          <svg class="shrink-0 size-4 text-orange-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 0 1 2-2h4.586A2 2 0 0 1 12 2.586L15.414 6A2 2 0 0 1 16 7.414V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4z" clip-rule="evenodd"/></svg>
+          utils.ts
+        </li>
+        <li class="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-gray-800 cursor-default">
+          <svg class="shrink-0 size-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 0 1 2-2h5l2 2h5a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6z"/></svg>
+          public
+        </li>
+        <li class="flex items-center gap-1.5 px-2 py-1 rounded hover:bg-gray-800 cursor-default">
+          <svg class="shrink-0 size-4 text-gray-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 0 1 2-2h4.586A2 2 0 0 1 12 2.586L15.414 6A2 2 0 0 1 16 7.414V16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4z" clip-rule="evenodd"/></svg>
+          package.json
+        </li>
+      </ul>
+    </div>
+
+    <!-- Column 2 — Center area (contains a vertical group) -->
+    <div
+      id="ws-center"
+      class="h-full"
+      data-hs-layout-splitter-item='{"dynamicSize": 65.0}'
+    >
+      <!-- Vertical group: editor + terminal -->
+      <div class="flex flex-col h-full" data-hs-layout-splitter-vertical-group>
+
+        <!-- Editor / Preview -->
+        <div
+          id="ws-editor"
+          class="overflow-auto"
+          data-hs-layout-splitter-item='{"dynamicSize": 70.0, "minSize": 25.0}'
+        >
+          <!-- Tab bar -->
+          <div class="flex items-center bg-gray-900 border-b border-gray-800 text-sm">
+            <span class="px-4 py-2 bg-gray-950 border-e border-gray-800 text-white">index.ts</span>
+            <span class="px-4 py-2 text-gray-500 hover:text-gray-300 cursor-default">styles.css</span>
+            <span class="px-4 py-2 text-gray-500 hover:text-gray-300 cursor-default">utils.ts</span>
+          </div>
+          <!-- Code content -->
+          <pre class="p-4 text-sm leading-relaxed font-mono text-gray-300 overflow-auto"><code><span class="text-purple-400">import</span> { HSLayoutSplitter } <span class="text-purple-400">from</span> <span class="text-green-400">'@preline/layout-splitter'</span>;
+
+<span class="text-gray-500">// Initialize the workspace splitter</span>
+<span class="text-purple-400">const</span> <span class="text-blue-300">workspace</span> = <span class="text-purple-400">new</span> <span class="text-yellow-300">HSLayoutSplitter</span>(
+  document.<span class="text-blue-300">querySelector</span>(<span class="text-green-400">'#code-workspace'</span>)
+);
+
+<span class="text-purple-400">export interface</span> <span class="text-yellow-300">WorkspaceConfig</span> {
+  <span class="text-blue-300">showTerminal</span>: <span class="text-yellow-300">boolean</span>;
+  <span class="text-blue-300">theme</span>: <span class="text-green-400">'dark'</span> | <span class="text-green-400">'light'</span>;
+  <span class="text-blue-300">fontSize</span>: <span class="text-yellow-300">number</span>;
+}
+
+<span class="text-purple-400">function</span> <span class="text-yellow-300">initEditor</span>(<span class="text-blue-300">config</span>: <span class="text-yellow-300">WorkspaceConfig</span>) {
+  <span class="text-purple-400">const</span> { showTerminal, theme, fontSize } = config;
+  <span class="text-purple-400">return</span> { showTerminal, theme, fontSize };
+}</code></pre>
+        </div>
+
+        <!-- Terminal / Output -->
+        <div
+          id="ws-terminal"
+          class="overflow-auto bg-gray-900"
+          data-hs-layout-splitter-item='{"dynamicSize": 30.0, "minSize": 15.0}'
+        >
+          <!-- Terminal tabs -->
+          <div class="flex items-center bg-gray-900 border-b border-gray-800 text-sm">
+            <span class="px-4 py-2 bg-gray-950 border-e border-gray-800 text-white">Terminal</span>
+            <span class="px-4 py-2 text-gray-500 hover:text-gray-300 cursor-default">Output</span>
+            <span class="px-4 py-2 text-gray-500 hover:text-gray-300 cursor-default">Problems</span>
+          </div>
+          <!-- Terminal content -->
+          <div class="p-3 font-mono text-xs leading-relaxed text-gray-400 space-y-1">
+            <div><span class="text-green-400">$</span> npm run build</div>
+            <div class="text-gray-500">> preline@4.2.0 build</div>
+            <div class="text-gray-500">> npm run pretty && npm run build:js && npm run build:mjs</div>
+            <div class="text-gray-300 mt-2">✓ Compiled successfully in 1.2s</div>
+            <div class="text-gray-300">✓ 12 modules transformed</div>
+            <div class="text-blue-400">dist/layout-splitter.js   16.5 kB</div>
+            <div class="text-blue-400">dist/layout-splitter.mjs  13.4 kB</div>
+            <div class="mt-1"><span class="text-green-400">$</span> <span class="animate-pulse">▊</span></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- Column 3 — Properties Panel -->
+    <div
+      id="ws-properties"
+      class="h-full overflow-y-auto bg-gray-900 border-s border-gray-800"
+      data-hs-layout-splitter-item='{"dynamicSize": 20.0, "minSize": 12.0}'
+    >
+      <div class="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-gray-500 border-b border-gray-800">
+        Properties
+      </div>
+      <!-- Property sections -->
+      <div class="p-3 space-y-4 text-sm">
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">File Name</label>
+          <input type="text" value="index.ts" readonly
+            class="w-full px-2.5 py-1.5 bg-gray-800 border border-gray-700 rounded text-gray-300 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Language</label>
+          <select class="w-full px-2.5 py-1.5 bg-gray-800 border border-gray-700 rounded text-gray-300 text-sm focus:outline-none focus:border-blue-500">
+            <option>TypeScript</option>
+            <option>JavaScript</option>
+            <option>CSS</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Font Size</label>
+          <input type="number" value="14" min="10" max="24"
+            class="w-full px-2.5 py-1.5 bg-gray-800 border border-gray-700 rounded text-gray-300 text-sm focus:outline-none focus:border-blue-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Theme</label>
+          <div class="flex gap-2">
+            <button class="flex-1 px-2 py-1.5 bg-blue-600 text-white rounded text-xs font-medium">Dark</button>
+            <button class="flex-1 px-2 py-1.5 bg-gray-800 text-gray-400 rounded text-xs font-medium hover:bg-gray-700">Light</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Encoding</label>
+          <span class="text-gray-400">UTF-8</span>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-500 mb-1">Line Endings</label>
+          <span class="text-gray-400">LF</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+```
+
+**Key configuration details:**
+
+| Panel | `dynamicSize` | `minSize` | Purpose |
+| --- | --- | --- | --- |
+| File Tree (`#ws-file-tree`) | 15 % | 8 % | Narrow sidebar; collapses gracefully |
+| Center Column (`#ws-center`) | 65 % | — | Takes remaining space; holds vertical group |
+| ↳ Editor (`#ws-editor`) | 70 % | 25 % | Primary editing area; needs most vertical room |
+| ↳ Terminal (`#ws-terminal`) | 30 % | 15 % | Output panel; keeps enough room for logs |
+| Properties (`#ws-properties`) | 20 % | 12 % | Right sidebar; form controls need minimum width |
+
+**Handle styling notes:**
+- Horizontal handles use `cursor-col-resize` and a vertical grip bar (`w-0.5 h-8`).
+- Vertical handles use `cursor-row-resize` and a horizontal grip bar (`h-0.5 w-8`).
+- Both handles transition to `bg-blue-500` on hover for discoverability.
+- The grip bar changes to `bg-blue-400` during drag via the `hs-layout-splitter-dragging` custom variant.
+
+**Listening to workspace events (optional):**
+
+```javascript
+const instance = HSLayoutSplitter.getInstance('#code-workspace', true);
+
+if (instance) {
+  const { element } = instance;
+
+  // Highlight panels when they reach their minimum size
+  element.on('onPrevLimit', (prev) => {
+    prev.classList.add('opacity-50');
+  });
+  element.on('onNextLimit', (next) => {
+    next.classList.add('opacity-50');
+  });
+
+  // Remove highlight once the user drags away from the limit
+  element.on('drag', ({ prev, next, previousFlexSize, nextFlexSize }) => {
+    if (previousFlexSize > 10) prev.classList.remove('opacity-50');
+    if (nextFlexSize > 10) next.classList.remove('opacity-50');
+  });
+}
+```
+
 ## License
 
 Copyright (c) 2024 Htmlstream.
