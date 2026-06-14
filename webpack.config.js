@@ -43,7 +43,16 @@ module.exports = {
   ],
   optimization: {
     minimizer: [
-      new CssMinimizerPlugin()
+      // parallel:false avoids a jest-worker DataCloneError on Node 18+ where the
+      // CSS lexer error can't be serialized across worker threads.
+      // calc:false skips postcss-calc, whose bundled parser can't handle Tailwind
+      // v4's `calc(infinity * 1px)` output (used by rounded-full).
+      new CssMinimizerPlugin({
+        parallel: false,
+        minimizerOptions: {
+          preset: ['default', { calc: false }]
+        }
+      })
     ]
   },
 };

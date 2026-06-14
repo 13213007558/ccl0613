@@ -1,5 +1,96 @@
 import ApexCharts from 'apexcharts';
 
+const arrowUpPath = 'M5.293 7.707a1 1 0 010-1.414l4-4a1 1 0 011.414 0l4 4a1 1 0 01-1.414 1.414L11 5.414V17a1 1 0 11-2 0V5.414L6.707 7.707a1 1 0 01-1.414 0z';
+const arrowDownPath = 'M14.707 12.293a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 14.586V3a1 1 0 012 0v11.586l2.293-2.293a1 1 0 011.414 0z';
+
+const salesData = {
+	yesterday: {
+		label: 'Yesterday',
+		subtitle: 'Sales yesterday',
+		range: 'Sep 21, 2021',
+		total: '$2,340',
+		change: -2.1,
+		categories: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'],
+		revenue: [180, 220, 340, 520, 480, 600],
+		previous: [200, 240, 300, 560, 500, 540],
+	},
+	today: {
+		label: 'Today',
+		subtitle: 'Sales today',
+		range: 'Sep 22, 2021',
+		total: '$1,890',
+		change: 8.4,
+		categories: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00'],
+		revenue: [160, 210, 360, 540, 510, 110],
+		previous: [180, 230, 320, 500, 470, 520],
+	},
+	last7: {
+		label: 'Last 7 days',
+		subtitle: 'Sales this week',
+		range: 'Sep 16, 2021 - Sep 22, 2021',
+		total: '$45,385',
+		change: 12.5,
+		categories: ['01 Feb', '02 Feb', '03 Feb', '04 Feb', '05 Feb', '06 Feb', '07 Feb'],
+		revenue: [6356, 6218, 6156, 6526, 6356, 6256, 6056],
+		previous: [6556, 6725, 6424, 6356, 6586, 6756, 6616],
+	},
+	last30: {
+		label: 'Last 30 days',
+		subtitle: 'Sales this month',
+		range: 'Aug 23, 2021 - Sep 22, 2021',
+		total: '$182,140',
+		change: 6.8,
+		categories: ['Aug 24', 'Aug 31', 'Sep 07', 'Sep 14', 'Sep 21'],
+		revenue: [38200, 41500, 36800, 44100, 42600],
+		previous: [35100, 39800, 38200, 40500, 41200],
+	},
+	last90: {
+		label: 'Last 90 days',
+		subtitle: 'Sales this quarter',
+		range: 'Jun 24, 2021 - Sep 22, 2021',
+		total: '$521,760',
+		change: -3.4,
+		categories: ['Jul 01', 'Jul 15', 'Aug 01', 'Aug 15', 'Sep 01', 'Sep 15'],
+		revenue: [82400, 91200, 78600, 88100, 95300, 86160],
+		previous: [85100, 88600, 84200, 90500, 92800, 94000],
+	},
+};
+
+let currentPeriod = 'last7';
+
+const updateMainChartInfo = () => {
+	const period = salesData[currentPeriod];
+
+	const totalEl = document.getElementById('main-chart-total');
+	if (totalEl) totalEl.textContent = period.total;
+
+	const subtitleEl = document.getElementById('main-chart-subtitle');
+	if (subtitleEl) subtitleEl.textContent = period.subtitle;
+
+	const buttonLabelEl = document.getElementById('weekly-sales-button-label');
+	if (buttonLabelEl) buttonLabelEl.textContent = period.label;
+
+	const rangeEl = document.getElementById('weekly-sales-range');
+	if (rangeEl) rangeEl.textContent = period.range;
+
+	const isPositive = period.change >= 0;
+
+	const changeValueEl = document.getElementById('main-chart-change-value');
+	if (changeValueEl) changeValueEl.textContent = Math.abs(period.change).toFixed(1) + '%';
+
+	const changeEl = document.getElementById('main-chart-change');
+	if (changeEl) {
+		changeEl.className = 'flex items-center justify-end flex-1 text-base font-medium ' +
+			(isPositive ? 'text-green-500 dark:text-green-400' : 'text-red-500 dark:text-red-400');
+	}
+
+	const changeIconEl = document.getElementById('main-chart-change-icon');
+	if (changeIconEl) {
+		const iconPath = changeIconEl.querySelector('path');
+		if (iconPath) iconPath.setAttribute('d', isPositive ? arrowUpPath : arrowDownPath);
+	}
+};
+
 const getMainChartOptions = () => {
 	let mainChartColors = {}
 
@@ -18,6 +109,8 @@ const getMainChartOptions = () => {
 			opacityTo: 0,
 		}
 	}
+
+	const period = salesData[currentPeriod];
 
 	return {
 		chart: {
@@ -58,12 +151,12 @@ const getMainChartOptions = () => {
 		series: [
 			{
 				name: 'Revenue',
-				data: [6356, 6218, 6156, 6526, 6356, 6256, 6056],
+				data: period.revenue,
 				color: '#1A56DB'
 			},
 			{
 				name: 'Revenue (previous period)',
-				data: [6556, 6725, 6424, 6356, 6586, 6756, 6616],
+				data: period.previous,
 				color: '#FDBA8C'
 			}
 		],
@@ -76,7 +169,7 @@ const getMainChartOptions = () => {
 			}
 		},
 		xaxis: {
-			categories: ['01 Feb', '02 Feb', '03 Feb', '04 Feb', '05 Feb', '06 Feb', '07 Feb'],
+			categories: period.categories,
 			labels: {
 				style: {
 					colors: [mainChartColors.labelColor],
@@ -141,11 +234,28 @@ const getMainChartOptions = () => {
 if (document.getElementById('main-chart')) {
 	const chart = new ApexCharts(document.getElementById('main-chart'), getMainChartOptions());
 	chart.render();
+	updateMainChartInfo();
 
 	// init again when toggling dark mode
 	document.addEventListener('dark-mode', function () {
 		chart.updateOptions(getMainChartOptions());
 	});
+
+	// drive the chart + summary from the Weekly Sales dropdown
+	const salesDropdown = document.getElementById('weekly-sales-dropdown');
+	if (salesDropdown) {
+		salesDropdown.querySelectorAll('a[data-period]').forEach(function (item) {
+			item.addEventListener('click', function (event) {
+				event.preventDefault();
+				const period = item.getAttribute('data-period');
+				if (!salesData[period]) return;
+				currentPeriod = period;
+				chart.updateOptions(getMainChartOptions());
+				updateMainChartInfo();
+				salesDropdown.classList.add('hidden');
+			});
+		});
+	}
 }
 
 if (document.getElementById('new-products-chart')) {
