@@ -43,7 +43,15 @@ module.exports = {
   ],
   optimization: {
     minimizer: [
-      new CssMinimizerPlugin()
+      new CssMinimizerPlugin({
+        // parallel:false keeps CSS errors legible on Node >=17 (the worker
+        // otherwise crashes with DataCloneError while serializing them).
+        parallel: false,
+        // Tailwind v4 emits calc(infinity * 1px) for utilities like rounded-full;
+        // the bundled (old) postcss-calc can't parse "infinity", so skip the calc
+        // optimization. The CSS is still minified and calc() is valid as-is.
+        minimizerOptions: { preset: ['default', { calc: false }] },
+      })
     ]
   },
 };

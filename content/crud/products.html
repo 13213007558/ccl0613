@@ -39,6 +39,16 @@ group: crud
                         <input type="text" name="email" id="products-search" class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500" placeholder="Search for products">
                     </div>
                 </form>
+                <div class="flex items-center mt-1 space-x-2 sm:pr-3">
+                    <label for="products-filter-technology" class="sr-only">Filter by technology</label>
+                    <select id="products-filter-technology" class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
+                        <option value="">All technology</option>
+                    </select>
+                    <label for="products-filter-discount" class="sr-only">Filter by discount</label>
+                    <select id="products-filter-discount" class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
+                        <option value="">All discounts</option>
+                    </select>
+                </div>
                 <div class="flex items-center w-full sm:justify-end">
                     <div class="flex pl-2 space-x-1">
                         <a href="#" class="inline-flex justify-center p-1 text-gray-500 rounded cursor-pointer hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">
@@ -101,7 +111,7 @@ group: crud
                     <tbody class="bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700">
                         {{< products.inline >}}
                         {{- range (index $.Site.Data "products") }}
-                        <tr class="hover:bg-gray-100 dark:hover:bg-gray-700">
+                        <tr class="product-row hover:bg-gray-100 dark:hover:bg-gray-700" data-product-name="{{ .name }}" data-product-technology="{{ .technology }}" data-product-discount="{{ .discount }}">
                             <td class="w-4 p-4">
                                 <div class="flex items-center">
                                     <input id="checkbox-{{ .id }}" aria-describedby="checkbox-1" type="checkbox"
@@ -132,6 +142,15 @@ group: crud
                         </tr>
                         {{ end -}}
                         {{< /products.inline >}}                       
+                        <tr id="products-empty-row" class="hidden">
+                            <td colspan="8" class="p-4 text-base font-normal text-gray-500 dark:text-gray-400">
+                                <div class="flex flex-col items-center justify-center py-10">
+                                    <svg class="w-10 h-10 mb-3 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                                    <p class="mb-1 text-lg font-semibold text-gray-900 dark:text-white">No products found</p>
+                                    <p class="text-sm text-gray-500 dark:text-gray-400">Try adjusting your search or filters.</p>
+                                </div>
+                            </td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -147,7 +166,7 @@ group: crud
         <a href="#" class="inline-flex justify-center p-1 mr-2 text-gray-500 rounded cursor-pointer hover:text-gray-900 hover:bg-gray-100 dark:hover:bg-gray-700 dark:hover:text-white">
             <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path></svg>
         </a>
-        <span class="text-sm font-normal text-gray-500 dark:text-gray-400">Showing <span class="font-semibold text-gray-900 dark:text-white">1-20</span> of <span class="font-semibold text-gray-900 dark:text-white">2290</span></span>
+        <span class="text-sm font-normal text-gray-500 dark:text-gray-400">Showing <span id="products-showing-count" class="font-semibold text-gray-900 dark:text-white">{{< showingcount.inline >}}{{ len (index $.Site.Data "products") }}{{< /showingcount.inline >}}</span> of <span id="products-total-count" class="font-semibold text-gray-900 dark:text-white">{{< totalcount.inline >}}{{ len (index $.Site.Data "products") }}{{< /totalcount.inline >}}</span></span>
     </div>
     <div class="flex items-center space-x-3">
         <a href="#" class="inline-flex items-center justify-center flex-1 px-3 py-2 text-sm font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">
