@@ -538,6 +538,190 @@ prepend_sys_path = [
             ],
         )
 
+    def test_toml_path_separator_with_ini_version_locations(
+        self, pyproject_only_env
+    ):
+        """Test that path_separator from TOML is used when version_locations
+        is in .ini.  Previously, _get_file_separator_char only read from .ini
+        via get_main_option(), so a TOML-only path_separator caused legacy
+        splitting that mangled Windows paths (colons) and paths with spaces.
+        """
+        cfg = pyproject_only_env
+
+        # Write TOML with path_separator only (no version_locations in TOML)
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+path_separator = ";"
+
+"""
+            )
+
+        # Write version_locations into the .ini file (with Windows paths
+        # containing colons and spaces that would break legacy splitting)
+        with cfg._config_file_path.open("w") as file_:
+            file_.write(
+                "[alembic]\n"
+                "version_locations = "
+                r"C:\Project A\versions;C:\Project B\versions"
+                "\n"
+            )
+
+        new_cfg = config.Config(
+            file_=cfg.config_file_name, toml_file=cfg._toml_file_path
+        )
+        result = new_cfg.get_version_locations_list()
+        eq_(
+            result,
+            [r"C:\Project A\versions", r"C:\Project B\versions"],
+        )
+
+    def test_toml_path_separator_with_ini_prepend_sys_path(
+        self, pyproject_only_env
+    ):
+        """Same as above but for prepend_sys_path."""
+        cfg = pyproject_only_env
+
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+path_separator = ":"
+
+"""
+            )
+
+        with cfg._config_file_path.open("w") as file_:
+            file_.write(
+                "[alembic]\n"
+                "prepend_sys_path = "
+                "/Project A/lib:/Project B/lib"
+                "\n"
+            )
+
+        new_cfg = config.Config(
+            file_=cfg.config_file_name, toml_file=cfg._toml_file_path
+        )
+
+        restore_path = list(sys.path)
+        try:
+            sys.path.clear()
+            ScriptDirectory.from_config(new_cfg)
+            eq_(sys.path, ["/Project A/lib", "/Project B/lib"])
+        finally:
+            sys.path = restore_path
+
+    def test_toml_path_separator_os_with_ini_version_locations(
+        self, pyproject_only_env
+    ):
+        """Test path_separator='os' in TOML with ini version_locations."""
+        cfg = pyproject_only_env
+
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+path_separator = "os"
+
+"""
+            )
+
+        sep = os.pathsep
+        with cfg._config_file_path.open("w") as file_:
+            file_.write(
+                "[alembic]\n"
+                f"version_locations = "
+                f"/path one{sep}/path two"
+                "\n"
+            )
+
+        new_cfg = config.Config(
+            file_=cfg.config_file_name, toml_file=cfg._toml_file_path
+        )
+        result = new_cfg.get_version_locations_list()
+        eq_(result, ["/path one", "/path two"])
+
+    def test_toml_version_locations_windows_paths(
+        self, pyproject_only_env
+    ):
+        """Test that TOML array version_locations preserves Windows drive
+        letters, spaces, and %(here)s without any ini-style splitting.
+        """
+        cfg = pyproject_only_env
+        here = cfg._toml_file_path.absolute().parent.as_posix()
+
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+
+version_locations = [
+    "C:\\Program Files\\app\\versions",
+    "%(here)s/migrations with spaces",
+    "D:\\another drive\\path",
+]
+
+"""
+            )
+
+        if "toml_alembic_config" in cfg.__dict__:
+            cfg.__dict__.pop("toml_alembic_config")
+
+        eq_(
+            cfg.get_version_locations_list(),
+            [
+                r"C:\Program Files\app\versions",
+                f"{here}/migrations with spaces",
+                r"D:\another drive\path",
+            ],
+        )
+
+    def test_toml_prepend_sys_path_windows_paths(
+        self, pyproject_only_env
+    ):
+        """Test that TOML array prepend_sys_path preserves Windows drive
+        letters, spaces, and %(here)s without any ini-style splitting.
+        """
+        cfg = pyproject_only_env
+        here = cfg._toml_file_path.absolute().parent.as_posix()
+
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+
+prepend_sys_path = [
+    "C:\\Program Files\\python\\lib",
+    "%(here)s/my lib",
+    ".",
+]
+
+"""
+            )
+
+        if "toml_alembic_config" in cfg.__dict__:
+            cfg.__dict__.pop("toml_alembic_config")
+
+        eq_(
+            cfg.get_prepend_sys_paths_list(),
+            [
+                r"C:\Program Files\python\lib",
+                f"{here}/my lib",
+                ".",
+            ],
+        )
+
     def test_write_hooks(self, pyproject_only_env):
 
         cfg = pyproject_only_env

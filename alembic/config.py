@@ -532,8 +532,20 @@ class Config:
         )
 
     def _get_file_separator_char(self, *names: str) -> Optional[str]:
+        separator = None
         for name in names:
-            separator = self.get_main_option(name)
+            # Check .ini first (safe check to avoid raising when section
+            # doesn't exist, e.g. TOML-only setups)
+            if self.file_config.has_section(self.config_ini_section):
+                if self.file_config.has_option(self.config_ini_section, name):
+                    separator = self.file_config.get(
+                        self.config_ini_section, name
+                    )
+            # Fallback to TOML if not found in .ini
+            if separator is None:
+                toml_val = self.toml_alembic_config.get(name)
+                if isinstance(toml_val, str):
+                    separator = toml_val
             if separator is not None:
                 break
         else:
