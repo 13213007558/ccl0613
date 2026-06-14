@@ -281,6 +281,66 @@ class RetakePipeline:
         return decoded_video, decoded_audio
 
 
+# Tolerance (seconds) for floating-point boundary comparison.
+# ~1 µs — far below any frame duration, only catches rounding errors.
+_TIME_EPS = 1e-6
+
+
+def validate_time_window(
+    start_time: float,
+    end_time: float,
+    num_frames: int,
+    fps: float,
+) -> float:
+    """Validate ``[start_time, end_time]`` against the video's actual duration.
+
+    Parameters
+    ----------
+    start_time, end_time : float
+        Requested time window in seconds.
+    num_frames : int
+        Total number of frames in the source video.
+    fps : float
+        Frame rate of the source video.
+
+    Returns
+    -------
+    float
+        The computed video duration in seconds (``num_frames / fps``).
+
+    Raises
+    ------
+    ValueError
+        If the time window falls outside ``[0, duration]`` (with a small
+        floating-point tolerance so the exact last-frame boundary is *not*
+        rejected).
+    """
+    duration = num_frames / fps
+
+    if start_time < -_TIME_EPS:
+        raise ValueError(
+            f"start_time ({start_time:.6f}s) must be >= 0. "
+            f"Video duration is {duration:.6f}s ({num_frames} frames @ {fps:.3f} fps)."
+        )
+    if end_time <= _TIME_EPS:
+        raise ValueError(
+            f"end_time ({end_time:.6f}s) must be > 0. "
+            f"Video duration is {duration:.6f}s ({num_frames} frames @ {fps:.3f} fps)."
+        )
+    if end_time > duration + _TIME_EPS:
+        raise ValueError(
+            f"end_time ({end_time:.6f}s) exceeds video duration "
+            f"({duration:.6f}s = {num_frames} frames @ {fps:.3f} fps). "
+            f"Clamp --end-time to at most {duration:.6f}s."
+        )
+    if start_time > duration + _TIME_EPS:
+        raise ValueError(
+            f"start_time ({start_time:.6f}s) exceeds video duration "
+            f"({duration:.6f}s = {num_frames} frames @ {fps:.3f} fps)."
+        )
+    return duration
+
+
 @torch.inference_mode()
 def main() -> None:
     """CLI entry point for retake (regenerate a time region)."""
@@ -295,6 +355,10 @@ def main() -> None:
     # Validate frame count (8k+1) and resolution (multiples of 32) at CLI stage
     video_scale = SpatioTemporalScaleFactors.default()
     src = get_videostream_metadata(args.video_path)
+
+    # ---- Time-window pre-check (before any model loading) ----
+    validate_time_window(args.start_time, args.end_time, src.frames, src.fps)
+
     if (src.frames - 1) % video_scale.time != 0:
         snapped = ((src.frames - 1) // video_scale.time) * video_scale.time + 1
         raise ValueError(
