@@ -510,6 +510,18 @@ def lipdub_arg_parser(
         default=1.0,
         help="Strength for IC-LoRA video reference conditioning (default: 1.0).",
     )
+    parser.add_argument(
+        "--reference-start-time",
+        type=float,
+        default=0.0,
+        help="Start time in seconds for trimming the reference material (both video and audio). Default: 0.0 (beginning).",
+    )
+    parser.add_argument(
+        "--reference-max-duration",
+        type=float,
+        default=None,
+        help="Maximum duration in seconds for the reference material (both video and audio). Default: None (use full length).",
+    )
     return parser
 
 

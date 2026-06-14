@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import Iterator
 
 import torch
@@ -40,6 +41,10 @@ from ltx_pipelines.utils.denoisers import SimpleDenoiser
 from ltx_pipelines.utils.helpers import assert_resolution, combined_image_conditionings, get_device
 from ltx_pipelines.utils.media_io import decode_audio_from_file, encode_video, get_videostream_metadata
 from ltx_pipelines.utils.types import ModalitySpec, OffloadMode
+
+#: Minimum reference duration in seconds. Shorter clips are unlikely to carry
+#: useful lip-motion or audio identity information.
+MIN_REFERENCE_DURATION_SECONDS: float = 1.0
 
 
 def _snap_frames_to_8k1(frames: int) -> int:
@@ -110,6 +115,7 @@ class LipDubPipeline:
         num_frames: int,
         video_encoder: VideoEncoder,
         encode_tiling: TilingConfig | None,
+        starting_frame: int = 0,
     ) -> list:
         conditionings = combined_image_conditionings(
             images=images,
@@ -132,11 +138,14 @@ class LipDubPipeline:
             conditioning_attention_strength=1.0,
             conditioning_attention_mask=None,
             tiling_config=encode_tiling,
+            starting_frame=starting_frame,
         )
         return conditionings
 
-    def _encode_reference_audio_vae_latent(self, video_path: str) -> torch.Tensor:
-        audio = decode_audio_from_file(video_path, self.device)
+    def _encode_reference_audio_vae_latent(
+        self, video_path: str, start_time: float = 0.0, max_duration: float | None = None
+    ) -> torch.Tensor:
+        audio = decode_audio_from_file(video_path, self.device, start_time=start_time, max_duration=max_duration)
         if audio is None:
             msg = f"No audio stream found in {video_path}"
             raise ValueError(msg)
@@ -156,12 +165,63 @@ class LipDubPipeline:
         tiling_config: TilingConfig | None = None,
         stage_1_sigmas: torch.Tensor = DISTILLED_SIGMAS,
         stage_2_sigmas: torch.Tensor = STAGE_2_DISTILLED_SIGMAS,
+        reference_start_time: float = 0.0,
+        reference_max_duration: float | None = None,
     ) -> tuple[Iterator[torch.Tensor], Audio]:
         assert_resolution(height=height, width=width, is_two_stage=True)
 
         meta = get_videostream_metadata(reference_video_path)
-        num_frames = _snap_frames_to_8k1(meta.frames)
-        frame_rate = float(meta.fps)
+        fps = float(meta.fps)
+        total_frames = meta.frames
+
+        # --- Resolve trim window -------------------------------------------
+        start_frame = int(round(reference_start_time * fps))
+        if start_frame < 0:
+            msg = f"reference_start_time ({reference_start_time}s) resolves to negative frame index ({start_frame})."
+            raise ValueError(msg)
+        if start_frame >= total_frames:
+            msg = (
+                f"reference_start_time ({reference_start_time}s, frame {start_frame}) "
+                f"is beyond the end of the reference video ({total_frames} frames at {fps:.2f} fps)."
+            )
+            raise ValueError(msg)
+
+        remaining_frames = total_frames - start_frame
+        if reference_max_duration is not None:
+            if reference_max_duration < MIN_REFERENCE_DURATION_SECONDS:
+                msg = (
+                    f"reference_max_duration ({reference_max_duration}s) is shorter than "
+                    f"the minimum allowed duration ({MIN_REFERENCE_DURATION_SECONDS}s)."
+                )
+                raise ValueError(msg)
+            max_frames_from_duration = int(math.floor(reference_max_duration * fps))
+            num_raw_frames = min(remaining_frames, max_frames_from_duration)
+        else:
+            num_raw_frames = remaining_frames
+
+        num_frames = _snap_frames_to_8k1(num_raw_frames)
+        if num_frames < 1:
+            msg = (
+                f"Reference clip is too short after trimming: {num_raw_frames} frames "
+                f"(needs at least 1 after snapping to 8k+1). "
+                f"Increase --reference-max-duration or decrease --reference-start-time."
+            )
+            raise ValueError(msg)
+        frame_rate = fps
+
+        # Effective audio duration to match the snapped video frame count.
+        effective_audio_duration = num_frames / frame_rate
+
+        logging.info(
+            "Reference trim: start=%.3fs, max_duration=%s, "
+            "start_frame=%d, num_frames=%d (snapped from %d), fps=%.2f",
+            reference_start_time,
+            f"{reference_max_duration}s" if reference_max_duration is not None else "full",
+            start_frame,
+            num_frames,
+            num_raw_frames,
+            frame_rate,
+        )
 
         generator = torch.Generator(device=self.device).manual_seed(seed)
         noiser = GaussianNoiser(generator=generator)
@@ -194,6 +254,7 @@ class LipDubPipeline:
                     num_frames=num_frames,
                     video_encoder=enc,
                     encode_tiling=encode_tiling,
+                    starting_frame=start_frame,
                 )
             )
 
@@ -207,7 +268,9 @@ class LipDubPipeline:
 
         stage_1_conditionings = build_image_conditionings(stage_1_output_shape)
 
-        ref_vae = self._encode_reference_audio_vae_latent(reference_video_path)
+        ref_vae = self._encode_reference_audio_vae_latent(
+            reference_video_path, start_time=reference_start_time, max_duration=effective_audio_duration
+        )
         audio_conditionings = [build_audio_ref_conditioning(ref_vae)]
 
         stage_1_sigmas_tensor = stage_1_sigmas.to(dtype=torch.float32, device=self.device)
@@ -299,6 +362,15 @@ def main() -> None:
     if not args.lora or len(args.lora) != 1:
         raise ValueError("LipDub requires exactly one --lora (the lip-dub IC-LoRA).")
 
+    # --- Lightweight validation for trim arguments -------------------------
+    if args.reference_start_time < 0:
+        raise ValueError(f"--reference-start-time must be non-negative, got {args.reference_start_time}")
+    if args.reference_max_duration is not None and args.reference_max_duration < MIN_REFERENCE_DURATION_SECONDS:
+        raise ValueError(
+            f"--reference-max-duration must be at least {MIN_REFERENCE_DURATION_SECONDS}s, "
+            f"got {args.reference_max_duration}"
+        )
+
     pipeline = LipDubPipeline(
         distilled_checkpoint_path=args.distilled_checkpoint_path,
         spatial_upsampler_path=args.spatial_upsampler_path,
@@ -309,8 +381,28 @@ def main() -> None:
         offload_mode=args.offload_mode,
     )
     tiling_config = TilingConfig.default()
+
+    # Compute effective frame count for video_chunks_number calculation.
     src = get_videostream_metadata(args.reference_video)
-    video_chunks_number = get_video_chunks_number(_snap_frames_to_8k1(src.frames), tiling_config)
+    fps = float(src.fps)
+    start_frame = int(round(args.reference_start_time * fps))
+    remaining_frames = src.frames - start_frame
+    if args.reference_max_duration is not None:
+        max_frames = int(math.floor(args.reference_max_duration * fps))
+        raw_frames = min(remaining_frames, max_frames)
+    else:
+        raw_frames = remaining_frames
+    effective_frames = _snap_frames_to_8k1(raw_frames)
+
+    if effective_frames < 1:
+        raise ValueError(
+            f"Reference clip too short after trimming: {raw_frames} frames "
+            f"(start_time={args.reference_start_time}s, "
+            f"max_duration={args.reference_max_duration}s, fps={fps:.2f}). "
+            f"Increase --reference-max-duration or decrease --reference-start-time."
+        )
+
+    video_chunks_number = get_video_chunks_number(effective_frames, tiling_config)
     video, audio = pipeline(
         prompt=args.prompt,
         seed=args.seed,
@@ -321,10 +413,12 @@ def main() -> None:
         reference_strength=args.reference_strength,
         tiling_config=tiling_config,
         enhance_prompt=args.enhance_prompt,
+        reference_start_time=args.reference_start_time,
+        reference_max_duration=args.reference_max_duration,
     )
     encode_video(
         video=video,
-        fps=int(src.fps),
+        fps=int(fps),
         audio=audio,
         output_path=args.output_path,
         video_chunks_number=video_chunks_number,
