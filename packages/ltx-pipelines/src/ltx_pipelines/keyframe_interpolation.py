@@ -232,6 +232,39 @@ class KeyframeInterpolationPipeline:
         return decoded_video, decoded_audio
 
 
+def _validate_keyframe_indices(images: list[ImageConditioningInput], num_frames: int) -> None:
+    """Validate ``--image`` keyframe indices against ``--num-frames``.
+
+    Keyframe indices are 0-based, so the valid range is ``[0, num_frames - 1]`` (the first and last
+    frames are ``0`` and ``num_frames - 1``). This runs before the model is loaded so the CLI fails
+    fast with a clear message instead of erroring deep inside the diffusion run. All problems are
+    collected and reported together. Raises ``ValueError`` describing every offending index.
+    """
+    errors: list[str] = []
+    paths_by_index: dict[int, list[str]] = {}
+    for image in images:
+        idx = image.frame_idx
+        if idx < 0:
+            errors.append(f"--image {image.path}: frame index {idx} is negative (must be >= 0).")
+        elif idx >= num_frames:
+            errors.append(
+                f"--image {image.path}: frame index {idx} is out of range for --num-frames "
+                f"{num_frames} (valid range is 0 to {num_frames - 1})."
+            )
+        paths_by_index.setdefault(idx, []).append(image.path)
+
+    for idx, paths in paths_by_index.items():
+        if len(paths) > 1:
+            errors.append(
+                f"frame index {idx} is assigned to multiple keyframes ({', '.join(paths)}); "
+                f"each --image must target a distinct frame index."
+            )
+
+    if errors:
+        joined = "\n".join(f"  - {error}" for error in errors)
+        raise ValueError(f"Invalid --image keyframe indices:\n{joined}")
+
+
 @torch.inference_mode()
 def main() -> None:
     logging.basicConfig(level=logging.INFO)
@@ -239,6 +272,10 @@ def main() -> None:
     params = detect_params(checkpoint_path)
     parser = default_2_stage_arg_parser(params=params)
     args = parser.parse_args()
+    try:
+        _validate_keyframe_indices(args.images, args.num_frames)
+    except ValueError as exc:
+        parser.error(str(exc))
     pipeline = KeyframeInterpolationPipeline(
         checkpoint_path=args.checkpoint_path,
         distilled_lora=args.distilled_lora,
