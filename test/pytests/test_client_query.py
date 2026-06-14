@@ -284,6 +284,18 @@ def test_run_query_writes_checkpoint(monkeypatch, tmp_path) -> None:
     assert state['checkpoint_path'].read_text(encoding='utf-8') == 'select 1;\n'
 
 
+def test_run_query_checkpoint_excludes_show_warnings(monkeypatch, tmp_path) -> None:
+    """When --show-warnings is enabled, the internal SHOW WARNINGS query
+    must NOT be written to the checkpoint file — only the user's original
+    SQL should appear so that --resume can correctly replay the batch."""
+    state = run_query_with_state(monkeypatch, tmp_path, warnings_enabled=True)
+
+    # Warnings were fetched (SHOW WARNINGS was executed) …
+    assert 'SHOW WARNINGS' in state['run_calls']
+    # … but the checkpoint contains ONLY the user's original query.
+    assert state['checkpoint_path'].read_text(encoding='utf-8') == 'select 1;\n'
+
+
 def test_get_last_query_returns_none() -> None:
     cli = make_bare_mycli()
 
