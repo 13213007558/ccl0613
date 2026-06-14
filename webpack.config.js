@@ -43,7 +43,15 @@ module.exports = {
   ],
   optimization: {
     minimizer: [
-      new CssMinimizerPlugin()
+      new CssMinimizerPlugin({
+        parallel: false,
+        minimizerOptions: {
+          preset: [
+            "default",
+            { calc: false }
+          ]
+        }
+      })
     ]
   },
 };

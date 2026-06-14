@@ -1,6 +1,77 @@
 import ApexCharts from 'apexcharts';
 
-const getMainChartOptions = () => {
+// ---------------------------------------------------------------------------
+// Range datasets for the Weekly Sales card
+// ---------------------------------------------------------------------------
+const rangeData = {
+	yesterday: {
+		categories: ['00:00', '03:00', '06:00', '09:00', '12:00', '15:00', '18:00', '21:00'],
+		series: [
+			{ name: 'Revenue', data: [420, 380, 510, 680, 750, 810, 640, 530] },
+			{ name: 'Revenue (previous period)', data: [380, 350, 490, 620, 710, 780, 600, 490] }
+		],
+		total: '$5,720',
+		growth: '8.2%',
+		growthUp: true,
+		dateRange: 'Sep 21, 2021',
+		label: 'Yesterday'
+	},
+	today: {
+		categories: ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00'],
+		series: [
+			{ name: 'Revenue', data: [510, 620, 780, 850, 920, 880, 760, 690] },
+			{ name: 'Revenue (previous period)', data: [540, 660, 830, 910, 970, 930, 810, 720] }
+		],
+		total: '$6,010',
+		growth: '3.1%',
+		growthUp: false,
+		dateRange: 'Sep 22, 2021',
+		label: 'Today'
+	},
+	'7d': {
+		categories: ['01 Feb', '02 Feb', '03 Feb', '04 Feb', '05 Feb', '06 Feb', '07 Feb'],
+		series: [
+			{ name: 'Revenue', data: [6356, 6218, 6156, 6526, 6356, 6256, 6056] },
+			{ name: 'Revenue (previous period)', data: [6556, 6725, 6424, 6356, 6586, 6756, 6616] }
+		],
+		total: '$45,385',
+		growth: '12.5%',
+		growthUp: true,
+		dateRange: 'Sep 16, 2021 - Sep 22, 2021',
+		label: 'Last 7 days'
+	},
+	'30d': {
+		categories: ['Week 1', 'Week 2', 'Week 3', 'Week 4'],
+		series: [
+			{ name: 'Revenue', data: [45385, 48200, 43950, 47600] },
+			{ name: 'Revenue (previous period)', data: [41200, 44500, 42800, 45100] }
+		],
+		total: '$185,135',
+		growth: '7.8%',
+		growthUp: true,
+		dateRange: 'Aug 23, 2021 - Sep 22, 2021',
+		label: 'Last 30 days'
+	},
+	'90d': {
+		categories: ['Jul', 'Aug', 'Sep'],
+		series: [
+			{ name: 'Revenue', data: [165000, 178500, 185135] },
+			{ name: 'Revenue (previous period)', data: [148000, 160200, 172400] }
+		],
+		total: '$528,635',
+		growth: '15.3%',
+		growthUp: true,
+		dateRange: 'Jun 24, 2021 - Sep 22, 2021',
+		label: 'Last 90 days'
+	}
+};
+
+let currentRange = '7d';
+
+// ---------------------------------------------------------------------------
+// Main chart options factory (accepts optional series / categories)
+// ---------------------------------------------------------------------------
+const getMainChartOptions = (series, categories) => {
 	let mainChartColors = {}
 
 	if (document.documentElement.classList.contains('dark')) {
@@ -18,6 +89,13 @@ const getMainChartOptions = () => {
 			opacityTo: 0,
 		}
 	}
+
+	const defaultData = rangeData['7d'];
+	const chartSeries = (series || defaultData.series).map(s => ({
+		...s,
+		color: s.name === 'Revenue' ? '#1A56DB' : '#FDBA8C'
+	}));
+	const chartCategories = categories || defaultData.categories;
 
 	return {
 		chart: {
@@ -55,18 +133,7 @@ const getMainChartOptions = () => {
 				bottom: 15
 			}
 		},
-		series: [
-			{
-				name: 'Revenue',
-				data: [6356, 6218, 6156, 6526, 6356, 6256, 6056],
-				color: '#1A56DB'
-			},
-			{
-				name: 'Revenue (previous period)',
-				data: [6556, 6725, 6424, 6356, 6586, 6756, 6616],
-				color: '#FDBA8C'
-			}
-		],
+		series: chartSeries,
 		markers: {
 			size: 5,
 			strokeColors: '#ffffff',
@@ -76,7 +143,7 @@ const getMainChartOptions = () => {
 			}
 		},
 		xaxis: {
-			categories: ['01 Feb', '02 Feb', '03 Feb', '04 Feb', '05 Feb', '06 Feb', '07 Feb'],
+			categories: chartCategories,
 			labels: {
 				style: {
 					colors: [mainChartColors.labelColor],
@@ -138,13 +205,62 @@ const getMainChartOptions = () => {
 	};
 }
 
+// ---------------------------------------------------------------------------
+// Initialise main chart + range-switching logic
+// ---------------------------------------------------------------------------
 if (document.getElementById('main-chart')) {
-	const chart = new ApexCharts(document.getElementById('main-chart'), getMainChartOptions());
+	const chart = new ApexCharts(
+		document.getElementById('main-chart'),
+		getMainChartOptions(rangeData[currentRange].series, rangeData[currentRange].categories)
+	);
 	chart.render();
 
-	// init again when toggling dark mode
+	// Apply a range: update chart data, summary numbers, and button label
+	const switchRange = (range) => {
+		const data = rangeData[range];
+		if (!data) return;
+		currentRange = range;
+
+		// Update chart series + categories (re-read colours for current theme)
+		chart.updateOptions(
+			getMainChartOptions(data.series, data.categories)
+		);
+
+		// Summary numbers
+		const totalEl = document.getElementById('sales-total');
+		const growthContainer = document.getElementById('sales-growth');
+		const growthValueEl = document.getElementById('sales-growth-value');
+		const dateRangeEl = document.getElementById('sales-date-range');
+		const rangeLabelEl = document.getElementById('sales-range-label');
+
+		if (totalEl) totalEl.textContent = data.total;
+
+		if (growthContainer && growthValueEl) {
+			growthValueEl.textContent = data.growth;
+			growthContainer.className = data.growthUp
+				? 'flex items-center justify-end flex-1 text-base font-medium text-green-500 dark:text-green-400'
+				: 'flex items-center justify-end flex-1 text-base font-medium text-red-500 dark:text-red-400';
+			// Flip arrow: up for positive growth, down for negative
+			const arrow = growthContainer.querySelector('svg');
+			if (arrow) arrow.style.transform = data.growthUp ? '' : 'rotate(180deg)';
+		}
+
+		if (dateRangeEl) dateRangeEl.textContent = data.dateRange;
+		if (rangeLabelEl) rangeLabelEl.textContent = data.label;
+	};
+
+	// Bind dropdown items
+	document.querySelectorAll('#weekly-sales-dropdown [data-range]').forEach(link => {
+		link.addEventListener('click', (e) => {
+			e.preventDefault();
+			switchRange(link.getAttribute('data-range'));
+		});
+	});
+
+	// Re-apply current range's colours when dark mode is toggled
 	document.addEventListener('dark-mode', function () {
-		chart.updateOptions(getMainChartOptions());
+		const data = rangeData[currentRange];
+		chart.updateOptions(getMainChartOptions(data.series, data.categories));
 	});
 }
 
