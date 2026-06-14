@@ -63,7 +63,7 @@ def kill_all():
     for cluster in clusters["sharded_clusters"]:
         requests.delete(_mo_url("sharded_clusters", cluster["id"]))
     for rs in repl_sets["replica_sets"]:
-        requests.delete(_mo_url("relica_sets", rs["id"]))
+        requests.delete(_mo_url("replica_sets", rs["id"]))
     for server in servers["servers"]:
         requests.delete(_mo_url("servers", server["id"]))
 
