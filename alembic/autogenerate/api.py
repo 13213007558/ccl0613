@@ -10,6 +10,7 @@ from typing import Optional
 from typing import Sequence
 from typing import Set
 from typing import TYPE_CHECKING
+from typing import Tuple
 from typing import Union
 
 from sqlalchemy import inspect
@@ -213,7 +214,7 @@ def render_python_code(
     render_item: Optional[RenderItemFn] = None,
     migration_context: Optional[MigrationContext] = None,
     user_module_prefix: Optional[str] = None,
-) -> str:
+) -> Tuple[str, Set[str]]:
     """Render Python code given an :class:`.UpgradeOps` or
     :class:`.DowngradeOps` object.
 
@@ -228,8 +229,16 @@ def render_python_code(
     :param render_item: callable to render items
     :param migration_context: optional :class:`.MigrationContext`
     :param user_module_prefix: optional string prefix for user-defined types
+    :return: a tuple of (rendered_code, imports) where rendered_code is the
+        rendered Python code string and imports is the set of import
+        statements accumulated during rendering. The imports set is
+        isolated per call.
 
      .. versionadded:: 1.11.0
+
+     .. versionchanged:: 2.0.0
+        The return type is now a tuple of (rendered_code, imports) instead
+        of just the rendered code string.
 
     """
     opts = {
@@ -250,9 +259,10 @@ def render_python_code(
 
     autogen_context = AutogenContext(migration_context, opts=opts)
     autogen_context.imports = set(imports)
-    return render._indent(
+    rendered_code = render._indent(
         render._render_cmd_body(up_or_down_op, autogen_context)
     )
+    return rendered_code, autogen_context.imports
 
 
 def _render_migration_diffs(
