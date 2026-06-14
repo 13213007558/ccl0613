@@ -290,6 +290,95 @@ class AutogenDefaultSchemaTest(AutogenFixtureTest, TestBase):
         eq_(diffs[0][1].schema, default_schema)
         eq_(diffs[0][1].c.keys(), ["x"])
 
+    def test_explicit_default_schema_with_include_name(self):
+        """Test that include_name filter works correctly with explicit default schema.
+
+        When metadata has tables with explicit schema that matches default_schema_name,
+        and include_name filter is applied, both DB and metadata tables should be
+        filtered consistently using normalized schema names (None for default).
+        """
+        default_schema = self.bind.dialect.default_schema_name
+
+        m1 = MetaData()
+        m2 = MetaData()
+
+        # DB has table in default schema
+        Table("a", m1, Column("x", String(50)))
+        # Metadata has same table with explicit default schema
+        Table("a", m2, Column("x", String(50)), schema=default_schema)
+
+        # Filter that only includes tables where schema_name is None (default schema)
+        def include_name(name, type_, parent_names):
+            if type_ == "table":
+                return parent_names.get("schema_name") is None
+            return True
+
+        diffs = self._fixture(
+            m1, m2, include_schemas=True, name_filters=include_name
+        )
+        # Should be no diffs - both DB and metadata tables are in default schema
+        # and both should be included by the filter
+        eq_(diffs, [])
+
+    def test_explicit_default_schema_include_name_receives_normalized_schema(self):
+        """Test that include_name receives normalized schema names for metadata tables.
+
+        When metadata has tables with explicit default schema, the include_name filter
+        should receive schema_name=None (normalized) not the explicit schema name.
+        """
+        default_schema = self.bind.dialect.default_schema_name
+
+        m1 = MetaData()
+        m2 = MetaData()
+
+        Table("a", m1, Column("x", String(50)))
+        Table("a", m2, Column("x", String(50)), schema=default_schema)
+
+        received_schemas = []
+
+        def include_name(name, type_, parent_names):
+            if type_ == "table" and name == "a":
+                received_schemas.append(parent_names.get("schema_name"))
+            return True
+
+        diffs = self._fixture(
+            m1, m2, include_schemas=True, name_filters=include_name
+        )
+
+        # Both DB and metadata tables should be filtered with schema_name=None
+        # DB table is filtered once, metadata table is filtered once
+        eq_(len(received_schemas), 2)
+        # Both should receive None (normalized default schema)
+        eq_(received_schemas, [None, None])
+        eq_(diffs, [])
+
+    def test_explicit_default_schema_include_name_filter_excludes(self):
+        """Test that include_name can filter out tables in default schema.
+
+        When include_name filter excludes tables in default schema (schema_name=None),
+        both DB and metadata tables should be excluded consistently.
+        """
+        default_schema = self.bind.dialect.default_schema_name
+
+        m1 = MetaData()
+        m2 = MetaData()
+
+        Table("a", m1, Column("x", String(50)))
+        Table("a", m2, Column("x", String(50)), schema=default_schema)
+
+        # Filter that excludes tables in default schema
+        def include_name(name, type_, parent_names):
+            if type_ == "table":
+                return parent_names.get("schema_name") != None
+            return True
+
+        diffs = self._fixture(
+            m1, m2, include_schemas=True, name_filters=include_name
+        )
+        # Both DB and metadata tables are in default schema and should be filtered out
+        # So no comparison happens, no diffs
+        eq_(diffs, [])
+
 
 class AutogenDefaultSchemaIsNoneTest(AutogenFixtureTest, TestBase):
     __only_on__ = "sqlite"
