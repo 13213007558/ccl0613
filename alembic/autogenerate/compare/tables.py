@@ -276,7 +276,12 @@ def _compare_columns(
             metadata_col, colname, "column", False, conn_col
         ):
             continue
-        alter_column_op = ops.AlterColumnOp(tname, colname, schema=schema)
+        alter_column_op = ops.AlterColumnOp(
+            tname,
+            colname,
+            schema=schema,
+            existing_type=conn_col.type,
+        )
 
         autogen_context.comparators.dispatch(
             "column", qualifier=autogen_context.dialect.name

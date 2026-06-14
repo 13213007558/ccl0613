@@ -1289,6 +1289,97 @@ class AutogenerateCustomCompareTypeTest(AutogenTest, TestBase):
         eq_(diffs[1][0][0], "modify_type")
 
 
+class AutogenerateCompareTypeFalseExistingTypeTest(AutogenTest, TestBase):
+    """test that when compare_type returns False, existing_type is still
+    preserved for non-type alter_column changes like nullable."""
+
+    __only_on__ = "sqlite"
+
+    @classmethod
+    def _get_db_schema(cls):
+        m = MetaData()
+        Table(
+            "sometable",
+            m,
+            Column("id", Integer, primary_key=True),
+            Column("value", Integer, nullable=True),
+        )
+        return m
+
+    @classmethod
+    def _get_model_schema(cls):
+        m = MetaData()
+        Table(
+            "sometable",
+            m,
+            Column("id", Integer, primary_key=True),
+            Column("value", Integer, nullable=False),
+        )
+        return m
+
+    def test_compare_type_returns_False_existing_type_preserved_for_nullable(
+        self,
+    ):
+        """when user compare_type returns False but nullable differs,
+        existing_type must still be set on the AlterColumnOp and rendered."""
+        my_compare_type = mock.Mock()
+        my_compare_type.return_value = False
+        self.context._user_compare_type = my_compare_type
+
+        ctx = self.autogen_context
+        uo = ops.UpgradeOps(ops=[])
+        autogenerate._produce_net_changes(ctx, uo)
+
+        # should have one ModifyTableOps with one AlterColumnOp
+        eq_(len(uo.ops), 1)
+        modify_ops = uo.ops[0]
+        eq_(len(modify_ops.ops), 1)
+
+        alter_op = modify_ops.ops[0]
+        is_(isinstance(alter_op, ops.AlterColumnOp), True)
+
+        # type was not modified (callback returned False)
+        is_(alter_op.modify_type, None)
+
+        # nullable was modified
+        eq_(alter_op.modify_nullable, False)
+
+        # existing_type must still be populated from the DB column
+        is_(alter_op.existing_type is not None, True)
+        eq_(type(alter_op.existing_type), INTEGER)
+
+        # the rendered output must include existing_type
+        rendered = autogenerate.render_op_text(ctx, alter_op)
+        is_("existing_type=" in rendered, True)
+
+    def test_compare_type_disabled_existing_type_preserved_for_nullable(self):
+        """when compare_type=False (disabled) but nullable differs,
+        existing_type must still be set on the AlterColumnOp and rendered."""
+        self.context._user_compare_type = False
+
+        ctx = self.autogen_context
+        uo = ops.UpgradeOps(ops=[])
+        autogenerate._produce_net_changes(ctx, uo)
+
+        eq_(len(uo.ops), 1)
+        modify_ops = uo.ops[0]
+        eq_(len(modify_ops.ops), 1)
+
+        alter_op = modify_ops.ops[0]
+        is_(isinstance(alter_op, ops.AlterColumnOp), True)
+
+        is_(alter_op.modify_type, None)
+        eq_(alter_op.modify_nullable, False)
+
+        # existing_type must still be populated even when compare_type
+        # is disabled entirely
+        is_(alter_op.existing_type is not None, True)
+        eq_(type(alter_op.existing_type), INTEGER)
+
+        rendered = autogenerate.render_op_text(ctx, alter_op)
+        is_("existing_type=" in rendered, True)
+
+
 class IncludeFiltersAPITest(AutogenTest, TestBase):
     @classmethod
     def _get_db_schema(cls):
