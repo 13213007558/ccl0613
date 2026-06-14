@@ -44,10 +44,22 @@ def get_string(content, start, end):
     # TODO: remove the closing tag if using an HTML tag stripped of HTML tags
     # TODO: clean html with Tidy
     content = encode(content)
-    start_pos = content.find(encode(start)) if start else 0
-    right = content[start_pos + (len(start) if start else 0) :]
-    end_pos = right[1:].find(encode(end)) + 1 if end else len(right)
-    return right[:end_pos] if end_pos > 0 else right
+
+    if start:
+        start_pos = content.find(encode(start))
+        if start_pos == -1:
+            return b""
+        right = content[start_pos + len(start) :]
+    else:
+        right = content
+
+    if end:
+        end_pos = right[1:].find(encode(end)) + 1
+        if end_pos == 0:
+            return b""
+        return right[:end_pos]
+
+    return right
 
 
 @coroutine
