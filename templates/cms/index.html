@@ -1307,18 +1307,18 @@
 
             <div class="h-8">
               <!-- Account Dropdown -->
-              <div class="hs-dropdown inline-flex [--strategy:absolute] [--auto-close:inside] [--placement:bottom-right] relative text-start">
+              <div id="account-switcher" class="hs-dropdown inline-flex [--strategy:absolute] [--auto-close:inside] [--placement:bottom-right] relative text-start">
                 <button id="hs-dnad" type="button" class="p-0.5 inline-flex shrink-0 items-center gap-x-3 text-start text-navbar-nav-foreground rounded-full hover:bg-navbar-nav-hover focus:outline-hidden focus:bg-navbar-nav-focus" aria-haspopup="menu" aria-expanded="false" aria-label="Dropdown">
-                  <img class="shrink-0 size-7 rounded-full" src="https://images.unsplash.com/photo-1659482633369-9fe69af50bfb?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=facearea&facepad=3&w=320&h=320&q=80" alt="Avatar">
+                  <img class="shrink-0 size-7 rounded-full" src="https://images.unsplash.com/photo-1659482633369-9fe69af50bfb?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=facearea&facepad=3&w=320&h=320&q=80" alt="Avatar" data-account-avatar>
                 </button>
 
                 <!-- Account Dropdown -->
                 <div class="hs-dropdown-menu hs-dropdown-open:opacity-100 w-60 transition-[opacity,margin] duration opacity-0 hidden z-20 bg-dropdown border border-dropdown-line rounded-xl shadow-xl" role="menu" aria-orientation="vertical" aria-labelledby="hs-dnad">
                   <div class="py-2 px-3.5">
-                    <span class="font-medium text-foreground">
+                    <span class="font-medium text-foreground" data-account-name>
                       James Collison
                     </span>
-                    <p class="text-sm text-muted-foreground-1">
+                    <p class="text-sm text-muted-foreground-1" data-account-email>
                       jamescollison@site.com
                     </p>
                     <div class="mt-1.5">
@@ -1364,6 +1364,43 @@
                     </div>
                     <!-- End Switch/Toggle -->
                   </div>
+                  <!-- Switch Account (demo, fake data) -->
+                  <div class="p-1 border-t border-dropdown-divider">
+                    <span class="block py-1.5 px-3 text-xs uppercase text-muted-foreground-1">
+                      Switch account
+                    </span>
+                    <button type="button" data-account-id="james" aria-pressed="true" class="w-full flex items-center gap-x-3 py-2 px-3 rounded-lg text-sm text-dropdown-item-foreground hover:bg-dropdown-item-hover disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-dropdown-item-focus">
+                      <img class="shrink-0 size-7 rounded-full" src="https://images.unsplash.com/photo-1659482633369-9fe69af50bfb?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=facearea&facepad=3&w=320&h=320&q=80" alt="">
+                      <span class="flex-1 min-w-0 text-start">
+                        <span class="block font-medium text-foreground truncate">James Collison</span>
+                        <span class="block text-xs text-muted-foreground-1 truncate">jamescollison@site.com</span>
+                      </span>
+                      <svg class="shrink-0 size-4 text-primary" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-account-check>
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </button>
+                    <button type="button" data-account-id="ava" aria-pressed="false" class="w-full flex items-center gap-x-3 py-2 px-3 rounded-lg text-sm text-dropdown-item-foreground hover:bg-dropdown-item-hover disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-dropdown-item-focus">
+                      <img class="shrink-0 size-7 rounded-full" src="https://images.unsplash.com/photo-1708443683276-8a3eb30faef2?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=facearea&facepad=3&w=320&h=320&q=80" alt="">
+                      <span class="flex-1 min-w-0 text-start">
+                        <span class="block font-medium text-foreground truncate">Ava Mitchell</span>
+                        <span class="block text-xs text-muted-foreground-1 truncate">ava.mitchell@example.com</span>
+                      </span>
+                      <svg class="shrink-0 size-4 text-primary hidden" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-account-check>
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </button>
+                    <button type="button" data-account-id="liam" aria-pressed="false" class="w-full flex items-center gap-x-3 py-2 px-3 rounded-lg text-sm text-dropdown-item-foreground hover:bg-dropdown-item-hover disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-dropdown-item-focus">
+                      <img class="shrink-0 size-7 rounded-full" src="https://images.unsplash.com/photo-1541101767792-f9b2b1c4f127?ixlib=rb-4.0.3&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=facearea&facepad=3&w=320&h=320&q=80" alt="">
+                      <span class="flex-1 min-w-0 text-start">
+                        <span class="block font-medium text-foreground truncate">Liam Carter</span>
+                        <span class="block text-xs text-muted-foreground-1 truncate">liam.carter@example.com</span>
+                      </span>
+                      <svg class="shrink-0 size-4 text-primary hidden" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" data-account-check>
+                        <path d="M20 6 9 17l-5-5" />
+                      </svg>
+                    </button>
+                  </div>
+                  <!-- End Switch Account -->
                   <div class="p-1 border-t border-dropdown-divider">
                     <a class="flex items-center gap-x-3 py-2 px-3 rounded-lg text-sm text-dropdown-item-foreground hover:bg-dropdown-item-hover disabled:opacity-50 disabled:pointer-events-none focus:outline-hidden focus:bg-dropdown-item-focus" href="#">
                       <svg class="shrink-0 mt-0.5 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2920,6 +2957,76 @@
   	    }));
   	  })();
   	});
+  </script>
+
+  <!-- Multi-Account Switcher (demo, safe fake data) -->
+  <script>
+    (function () {
+      var STORAGE_KEY = 'preline-demo-active-account';
+      var accounts = [
+        { id: 'james', name: 'James Collison', email: 'jamescollison@site.com' },
+        { id: 'ava', name: 'Ava Mitchell', email: 'ava.mitchell@example.com' },
+        { id: 'liam', name: 'Liam Carter', email: 'liam.carter@example.com' }
+      ];
+
+      var root = document.getElementById('account-switcher');
+      if (!root) return;
+
+      var headerAvatar = root.querySelector('[data-account-avatar]');
+      var currentName = root.querySelector('[data-account-name]');
+      var currentEmail = root.querySelector('[data-account-email]');
+      var rows = root.querySelectorAll('[data-account-id]');
+
+      function avatarOf(id) {
+        var row = root.querySelector('[data-account-id="' + id + '"]');
+        var img = row ? row.querySelector('img') : null;
+        return img ? img.getAttribute('src') : null;
+      }
+
+      function resolveActiveId() {
+        var saved = null;
+        try { saved = localStorage.getItem(STORAGE_KEY); } catch (e) {}
+        for (var i = 0; i < accounts.length; i++) {
+          if (accounts[i].id === saved) return saved;
+        }
+        return accounts[0].id;
+      }
+
+      function render(id) {
+        var account = accounts[0];
+        for (var i = 0; i < accounts.length; i++) {
+          if (accounts[i].id === id) { account = accounts[i]; break; }
+        }
+        if (currentName) currentName.textContent = account.name;
+        if (currentEmail) currentEmail.textContent = account.email;
+        var src = avatarOf(account.id);
+        if (headerAvatar && src) {
+          headerAvatar.setAttribute('src', src);
+          headerAvatar.setAttribute('alt', account.name);
+        }
+        for (var j = 0; j < rows.length; j++) {
+          var isActive = rows[j].getAttribute('data-account-id') === account.id;
+          rows[j].setAttribute('aria-pressed', isActive ? 'true' : 'false');
+          var check = rows[j].querySelector('[data-account-check]');
+          if (check) check.classList.toggle('hidden', !isActive);
+        }
+      }
+
+      function setActive(id) {
+        try { localStorage.setItem(STORAGE_KEY, id); } catch (e) {}
+        render(id);
+      }
+
+      for (var k = 0; k < rows.length; k++) {
+        (function (row) {
+          row.addEventListener('click', function () {
+            setActive(row.getAttribute('data-account-id'));
+          });
+        })(rows[k]);
+      }
+
+      render(resolveActiveId());
+    })();
   </script>
 
   <!-- JS THIRD PARTY PLUGINS -->
