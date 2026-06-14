@@ -394,13 +394,22 @@ def write_once(output: str) -> None:
 
 
 @export
-def unset_once_if_written() -> None:
-    """Unset the once file, if it has been written to."""
+def unset_once() -> None:
+    """Unconditionally close the once file and reset state.
+
+    Must be called after every statement completes so that ``.once``
+    captures at most one statement's output — including statements like
+    UPDATE that produce only a status message (no result rows).
+    """
     global once_file, written_to_once_file
-    if once_file and written_to_once_file:
+    if once_file:
         once_file.close()
         once_file = None
-        written_to_once_file = False
+    written_to_once_file = False
+
+
+# Keep the old name as a backward-compatible alias.
+unset_once_if_written = unset_once
 
 
 @special_command(
@@ -441,17 +450,26 @@ def write_pipe_once(output: str) -> None:
 
 
 @export
-def unset_pipe_once_if_written() -> None:
-    """Unset the pipe_once cmd, if it has been written to."""
+def unset_pipe_once() -> None:
+    """Unconditionally finalize the pipe_once subprocess and reset state.
+
+    Must be called after every statement completes so that ``\\pipe_once``
+    captures at most one statement's output.
+    """
     global pipe_once_process, written_to_pipe_once_process
-    if written_to_pipe_once_process and pipe_once_process:
+    if pipe_once_process:
+        pipe_once_process.stdin.close()
         (stdout_data, stderr_data) = pipe_once_process.communicate()
         if len(stdout_data) > 0:
             print(stdout_data.rstrip("\n"))
         if len(stderr_data) > 0:
             print(stderr_data.rstrip("\n"))
         pipe_once_process = None
-        written_to_pipe_once_process = False
+    written_to_pipe_once_process = False
+
+
+# Keep the old name as a backward-compatible alias.
+unset_pipe_once_if_written = unset_pipe_once
 
 
 @special_command(

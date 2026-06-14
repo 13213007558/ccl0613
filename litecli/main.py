@@ -489,6 +489,8 @@ class LiteCli(object):
                     except special.FinishIteration as e:
                         if e.results:
                             output_res(e.results, start)
+                        special.unset_once()
+                        special.unset_pipe_once()
                         return
                     except RuntimeError as e:
                         logger.error("sql: %r, error: %r", text, e)
@@ -526,12 +528,15 @@ class LiteCli(object):
                 # Set query attribute dynamically on formatter
                 setattr(self.formatter, "query", text)
                 successful = True
-                special.unset_once_if_written()
                 # Keep track of whether or not the query is mutating. In case
                 # of a multi-statement query, the overall query is considered
                 # mutating if any one of the component statements is mutating
                 mutating = output_res(res, start)
-                special.unset_pipe_once_if_written()
+                # Reset .once / \pipe_once after the statement's output has been
+                # consumed so they affect at most one statement — even when the
+                # statement produced no result rows (e.g. UPDATE).
+                special.unset_once()
+                special.unset_pipe_once()
             except EOFError as e:
                 raise e
             except KeyboardInterrupt:

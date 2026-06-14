@@ -40,6 +40,91 @@ def test_once_command():
         print(f"An error occurred while attempting to delete the file: {e}")
 
 
+def test_once_reset_without_output():
+    """``.once`` must reset after a statement that produces no result rows
+    (e.g. UPDATE), so that the *next* statement is not accidentally redirected.
+
+    Regression test: previously ``unset_once_if_written`` only closed the file
+    when ``written_to_once_file`` was True, leaving the file armed after
+    status-only statements.
+    """
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".txt") as f:
+        fname = f.name
+
+    try:
+        # 1. Arm .once
+        litecli.packages.special.execute(None, ".once -o " + fname)
+
+        # 2. Simulate an UPDATE-like statement: no write_once() is called
+        #    (the output() method only writes result rows, not status text).
+        #    unset_once() should still close the file.
+        litecli.packages.special.unset_once()
+
+        # 3. Simulate the *next* statement producing result rows — these
+        #    must NOT end up in the .once file.
+        litecli.packages.special.write_once("should not appear in file")
+
+        with open(fname, "rb") as f:
+            assert f.read() == b"", "File should be empty after .once was reset"
+    finally:
+        if os.path.exists(fname):
+            os.remove(fname)
+
+
+def test_once_normal_write_and_reset():
+    """Full lifecycle: .once → write → unset_once → write again.
+
+    Verifies the normal path still works: the first write goes to the file,
+    and after unset_once the second write does not.
+    """
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".txt") as f:
+        fname = f.name
+
+    try:
+        litecli.packages.special.execute(None, ".once -o " + fname)
+        litecli.packages.special.write_once("first query result")
+        litecli.packages.special.unset_once()
+
+        litecli.packages.special.write_once("second query result")
+
+        with open(fname, "rb") as f:
+            if os.name == "nt":
+                assert f.read() == b"first query result\r\n"
+            else:
+                assert f.read() == b"first query result\n"
+    finally:
+        if os.path.exists(fname):
+            os.remove(fname)
+
+
+def test_unset_once_is_idempotent():
+    """Calling unset_once() when no .once file is set must be a safe no-op."""
+    litecli.packages.special.unset_once()  # should not raise
+
+
+def test_pipe_once_reset_without_output():
+    """``\\pipe_once`` must reset even when no data was piped.
+
+    Simulates an UPDATE-like statement where write_pipe_once is never called.
+    """
+    import sys
+
+    if os.name == "nt":
+        pytest.skip("pipe_once test not reliable on Windows")
+
+    litecli.packages.special.execute(None, "\\pipe_once cat")
+    # Simulate status-only output: no write_pipe_once call.
+    litecli.packages.special.unset_pipe_once()
+
+    # After reset, writing should be a no-op (no subprocess to write to).
+    litecli.packages.special.write_pipe_once("should not be sent anywhere")
+
+
+def test_unset_pipe_once_is_idempotent():
+    """Calling unset_pipe_once() when no pipe_once is set must be a safe no-op."""
+    litecli.packages.special.unset_pipe_once()  # should not raise
+
+
 def test_pipe_once_command():
     with pytest.raises(IOError):
         litecli.packages.special.execute(None, "\\pipe_once")
