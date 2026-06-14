@@ -13,6 +13,7 @@ Create visually appealing and interactive datepickers in combination with the Da
 - [JavaScript API](#javascript-api)
 - [Events](#events)
 - [Common Patterns](#common-patterns)
+- [Hotel Booking Form](#hotel-booking-form)
 - [License](#license)
 
 ## Overview
@@ -343,6 +344,287 @@ Set a custom date format and separator.
     }
   }'>
 ```
+
+### Pattern 3: Date Range Selection
+
+Select a start and end date using `selectionDatesMode: "multiple-ranged"`.
+
+```html
+<input
+  class="hs-datepicker"
+  type="text"
+  readonly
+  data-hs-datepicker='{
+    "selectionDatesMode": "multiple-ranged",
+    "dateFormat": "YYYY-MM-DD",
+    "inputModeOptions": {
+      "dateSeparator": " – "
+    }
+  }'>
+```
+
+## Hotel Booking Form
+
+The following example demonstrates a complete hotel booking form with check-in / check-out date range selection, guest count controls, and a themed calendar. It uses `selectionDatesMode: "multiple-ranged"` so the user picks both nights in a single calendar, plus custom CSS variables to give the calendar a warm, hospitality-oriented look.
+
+### HTML
+
+```html
+<!-- Hotel Booking Card -->
+<div class="max-w-lg mx-auto bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden">
+  <!-- Header -->
+  <div class="bg-gradient-to-r from-amber-500 to-orange-500 px-6 py-5">
+    <h2 class="text-xl font-bold text-white">Book Your Stay</h2>
+    <p class="text-amber-100 text-sm mt-1">Select your dates and guest details</p>
+  </div>
+
+  <form class="p-6 space-y-5" id="hotel-booking-form">
+    <!-- Date Range Picker -->
+    <div>
+      <label class="block text-sm font-semibold text-gray-700 mb-2">
+        <svg class="inline-block size-4 me-1 -mt-0.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>
+        Check-in / Check-out
+      </label>
+      <div class="relative">
+        <input
+          id="hotel-date-range"
+          class="hs-datepicker w-full py-3 px-4 pe-10 block bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-800 focus:border-amber-500 focus:ring-amber-500 placeholder:text-gray-400"
+          type="text"
+          placeholder="Select dates"
+          readonly
+          data-hs-datepicker='{
+            "selectionDatesMode": "multiple-ranged",
+            "mode": "custom-select",
+            "dateFormat": "MMM DD, YYYY",
+            "dateMin": "today",
+            "displayMonthsCount": 2,
+            "inputModeOptions": {
+              "dateSeparator": "  →  "
+            },
+            "styles": {
+              "week": "vc-week",
+              "weekDay": "vc-week__day",
+              "dates": "vc-dates",
+              "date": "vc-date",
+              "arrowPrev": "vc-arrow vc-arrow_prev",
+              "arrowNext": "vc-arrow vc-arrow_next"
+            },
+            "templates": {
+              "arrowPrev": "<button type=\"button\"><svg class=\"size-5\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m15 18-6-6 6-6\"/></svg></button>",
+              "arrowNext": "<button type=\"button\"><svg class=\"size-5\" xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m9 18 6-6-6-6\"/></svg></button>"
+            }
+          }'>
+        <div class="absolute top-1/2 inset-e-3 -translate-y-1/2 pointer-events-none">
+          <svg class="shrink-0 size-4 text-gray-400" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <!-- Guest Selection Row -->
+    <div class="grid grid-cols-2 gap-4">
+      <!-- Adults -->
+      <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-2">
+          <svg class="inline-block size-4 me-1 -mt-0.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Adults
+        </label>
+        <div class="flex items-center bg-gray-50 border border-gray-200 rounded-xl overflow-hidden">
+          <button type="button" class="guest-btn px-3.5 py-2.5 text-gray-500 hover:text-amber-600 hover:bg-amber-50 transition-colors" data-target="adults" data-action="decrease">
+            <svg class="size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg>
+          </button>
+          <input id="adults" type="number" min="1" max="10" value="2" class="w-full text-center text-sm font-medium text-gray-800 bg-transparent border-0 focus:ring-0 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield]" readonly>
+          <button type="button" class="guest-btn px-3.5 py-2.5 text-gray-500 hover:text-amber-600 hover:bg-amber-50 transition-colors" data-target="adults" data-action="increase">
+            <svg class="size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Children -->
+      <div>
+        <label class="block text-sm font-semibold text-gray-700 mb-2">
+          <svg class="inline-block size-4 me-1 -mt-0.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Children
+        </label>
+        <div class="flex items-center bg-gray-50 border border-gray-200 rounded-xl overflow-hidden">
+          <button type="button" class="guest-btn px-3.5 py-2.5 text-gray-500 hover:text-amber-600 hover:bg-amber-50 transition-colors" data-target="children" data-action="decrease">
+            <svg class="size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg>
+          </button>
+          <input id="children" type="number" min="0" max="6" value="0" class="w-full text-center text-sm font-medium text-gray-800 bg-transparent border-0 focus:ring-0 focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none [-moz-appearance:textfield]" readonly>
+          <button type="button" class="guest-btn px-3.5 py-2.5 text-gray-500 hover:text-amber-600 hover:bg-amber-50 transition-colors" data-target="children" data-action="increase">
+            <svg class="size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Night Count Display -->
+    <div id="night-summary" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-4 py-3">
+      <div class="flex items-center justify-between text-sm">
+        <span class="text-amber-800 font-medium">
+          <svg class="inline-block size-4 me-1 -mt-0.5" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          <span id="night-count-text">0 nights</span>
+        </span>
+        <span class="text-amber-600 text-xs" id="date-range-text"></span>
+      </div>
+    </div>
+
+    <!-- Submit Button -->
+    <button type="submit" class="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-sm font-semibold rounded-xl hover:from-amber-600 hover:to-orange-600 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:ring-offset-2 transition-all disabled:opacity-50 disabled:pointer-events-none">
+      Check Availability
+    </button>
+  </form>
+</div>
+```
+
+### Themed Calendar CSS
+
+Add these styles to customize the calendar with a warm hotel-booking theme. They override the default `vc-*` classes from `styles.css`:
+
+```css
+/* Hotel-themed datepicker overrides */
+
+/* Calendar container */
+.hotel-calendar .vc {
+  @apply bg-white border-0 shadow-none rounded-2xl;
+}
+
+/* Week header (Mon–Sun) */
+.hotel-calendar .vc-week__day {
+  @apply text-xs font-semibold uppercase tracking-wider text-amber-700;
+}
+
+/* Weekend column */
+.hotel-calendar .vc-week__day:hs-vc-week-day-off:* {
+  @apply text-orange-400;
+}
+
+/* Individual date cell */
+.hotel-calendar .vc-date {
+  @apply text-sm font-medium text-gray-700 rounded-lg;
+}
+
+/* Today highlight */
+.hotel-calendar .vc-date:hs-vc-date-today:* {
+  @apply bg-amber-100 text-amber-800 font-bold;
+}
+
+/* Selected range endpoints (check-in / check-out) */
+.hotel-calendar .vc-date:hs-vc-calendar-selected-first:*,
+.hotel-calendar .vc-date:hs-vc-calendar-selected-last:* {
+  @apply bg-amber-500 text-white font-bold;
+}
+
+.hotel-calendar .vc-date:hs-vc-calendar-selected-first:*::before,
+.hotel-calendar .vc-date:hs-vc-calendar-selected-last:*::before {
+  @apply bg-amber-500;
+}
+
+/* Middle of the selected range (nights between check-in and check-out) */
+.hotel-calendar .vc-date:hs-vc-calendar-selected-middle:* {
+  @apply bg-amber-100 text-amber-900;
+}
+
+/* Hover state on dates */
+.hotel-calendar .vc-date:hover {
+  @apply text-amber-600;
+}
+
+.hotel-calendar .vc-date:hover::before {
+  @apply border-amber-400;
+}
+
+/* Disabled dates (past dates, etc.) */
+.hotel-calendar .vc-date:hs-vc-date-month-prev:*,
+.hotel-calendar .vc-date:hs-vc-date-month-next:* {
+  @apply text-gray-300;
+}
+
+/* Navigation arrows */
+.hotel-calendar .vc-arrow {
+  @apply size-9 rounded-xl text-amber-600 hover:bg-amber-50;
+}
+
+/* Month/Year select dropdowns */
+.hotel-calendar .vc-month,
+.hotel-calendar .vc-year {
+  @apply text-gray-800 font-semibold;
+}
+```
+
+### JavaScript (Guest Counter & Night Summary)
+
+```html
+<script>
+  // Guest counter buttons
+  document.querySelectorAll('.guest-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.dataset.target);
+      const min = parseInt(input.getAttribute('min'));
+      const max = parseInt(input.getAttribute('max'));
+      const current = parseInt(input.value);
+
+      if (btn.dataset.action === 'increase' && current < max) {
+        input.value = current + 1;
+      } else if (btn.dataset.action === 'decrease' && current > min) {
+        input.value = current - 1;
+      }
+    });
+  });
+
+  // Night count summary from datepicker change event
+  const dateInput = document.getElementById('hotel-date-range');
+
+  if (dateInput) {
+    // Wait for plugin to initialize, then listen for changes
+    const tryBind = setInterval(() => {
+      const instance = window.HSDatepicker?.getInstance(dateInput, true);
+      if (!instance) return;
+      clearInterval(tryBind);
+
+      instance.element.on('change', ({ selectedDates }) => {
+        const summary = document.getElementById('night-summary');
+        const nightText = document.getElementById('night-count-text');
+        const rangeText = document.getElementById('date-range-text');
+
+        if (selectedDates.length === 2) {
+          const start = new Date(selectedDates[0]);
+          const end = new Date(selectedDates[1]);
+          const nights = Math.round((end - start) / (1000 * 60 * 60 * 24));
+
+          summary.classList.remove('hidden');
+          nightText.textContent = `${nights} night${nights !== 1 ? 's' : ''}`;
+          rangeText.textContent = `${selectedDates[0]} → ${selectedDates[1]}`;
+        } else {
+          summary.classList.add('hidden');
+        }
+      });
+    }, 100);
+  }
+
+  // Form submit
+  document.getElementById('hotel-booking-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+
+    const dateRange = document.getElementById('hotel-date-range').value;
+    const adults = document.getElementById('adults').value;
+    const children = document.getElementById('children').value;
+
+    console.log('Booking:', { dateRange, adults, children });
+    // Send to your booking API
+  });
+</script>
+```
+
+### Key Configuration Explained
+
+| Option | Value | Purpose |
+| --- | --- | --- |
+| `selectionDatesMode` | `"multiple-ranged"` | Lets the user select check-in and check-out as a range |
+| `mode` | `"custom-select"` | Renders month/year as dropdown selects for compact navigation |
+| `dateFormat` | `"MMM DD, YYYY"` | Displays dates like `Jun 14, 2026` for readability |
+| `dateMin` | `"today"` | Prevents selecting past dates |
+| `displayMonthsCount` | `2` | Shows two months side by side for easier range selection |
+| `inputModeOptions.dateSeparator` | `"  →  "` | Visually separates check-in and check-out in the input |
 
 ## License
 
