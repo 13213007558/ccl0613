@@ -180,7 +180,9 @@ def pipeline_children_table(path: str):
 
     rows = []
     for node in pipeline.nodes.values():
-        [avg_duration, avg_run_time] = node_durations_and_run_times.get(tuple(node.path()), ['', ''])
+        _info = node_durations_and_run_times.get(tuple(node.path()))
+        avg_duration = _info[0] if _info and len(_info) > 0 else None
+        avg_run_time = _info[1] if _info and len(_info) > 1 else None
 
         rows.append(
             _.tr[_.td[_.a(href=views.node_url(node))[node.id.replace('_', '_<wbr>')]],

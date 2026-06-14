@@ -83,7 +83,7 @@ def run_pipeline(pipeline: pipelines.Pipeline, nodes: Optional[Set[pipelines.Nod
                 for node in nodes:
                     node_cost.compute_cost(node, node_durations_and_run_times)
                     node_queue.append(node)
-                node_queue.sort(key=lambda node: node.cost, reverse=True)
+                node_queue.sort(key=lambda node: node.cost if node.cost is not None else 0.0, reverse=True)
 
             if nodes:  # only run a set of child nodes
                 def with_all_upstreams(nodes: Set[pipelines.Node]):

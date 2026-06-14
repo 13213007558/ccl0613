@@ -2,11 +2,31 @@
 
 import functools
 import math
+from decimal import Decimal
 from typing import Dict
 
 import mara_db.config
 import mara_db.dbs
 from .. import pipelines
+
+
+def _to_float(value) -> float:
+    """Safely convert a database value to float.
+
+    Handles ``None``, ``Decimal``, empty strings and any numeric type
+    returned by PostgreSQL (``numeric`` columns come back as ``Decimal``).
+
+    Returns:
+        A plain ``float``. Missing / empty values become ``0.0``.
+    """
+    if value is None or value == '':
+        return 0.0
+    if isinstance(value, Decimal):
+        return float(value)
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def node_durations_and_run_times(node: pipelines.Node) -> Dict[tuple, object]:  # object = [float, float]
@@ -41,7 +61,10 @@ SELECT node_path,
 FROM child_nodes
 GROUP BY node_path;""", {'path': node.path(), 'level': len(node.path())})
 
-        return {tuple(row[0]): row[1:] for row in cursor.fetchall()}
+        # Coerce Decimal/None values from the database to plain floats so
+        # downstream code (sorting, arithmetic, formatting) works reliably.
+        return {tuple(row[0]): [_to_float(row[1]), _to_float(row[2])]
+                for row in cursor.fetchall()}
 
 
 def compute_cost(node: pipelines.Node, node_durations_and_run_times: Dict[tuple, object]) -> float:  # object = [float, float]
@@ -51,26 +74,39 @@ def compute_cost(node: pipelines.Node, node_durations_and_run_times: Dict[tuple,
 
     Args:
         node: The node for which to compute the cost
-        node_durations_and_run_times: Duration and run time information as computed by
+        node_durations_and_run_times: Duration and run time information as returned by
                                       the `node_durations_and_run_times` function
     """
     path = tuple(node.path())
     if node.cost is None:
-        node.cost = (
-                max([compute_cost(downstream, node_durations_and_run_times)
-                     for downstream in node.downstreams] or [0])
-                + (node_durations_and_run_times.get(path, [0, 0])[1] or 0))
+        downstream_costs = [compute_cost(downstream, node_durations_and_run_times)
+                            for downstream in node.downstreams]
+        max_downstream_cost = max(downstream_costs) if downstream_costs else 0.0
+
+        run_time_info = node_durations_and_run_times.get(path)
+        # Safely extract the run-time component (index 1). The value may be
+        # missing, None, or a Decimal when the DB returns ``numeric``.
+        if run_time_info and len(run_time_info) > 1:
+            own_run_time = _to_float(run_time_info[1])
+        else:
+            own_run_time = 0.0
+
+        node.cost = max_downstream_cost + own_run_time
+
+    # Guarantee a float even if node.cost was set externally (e.g. Decimal)
+    if not isinstance(node.cost, float):
+        node.cost = _to_float(node.cost)
 
     return node.cost
 
 
 @functools.lru_cache(maxsize=None)
-def format_duration(duration: float) -> str:
+def format_duration(duration) -> str:
     """
     Formats a duration in human readable form
 
     Args:
-        duration: A duration in seconds
+        duration: A duration in seconds (float, int, Decimal, None, or empty string)
 
     Returns:
         The duration as a string
@@ -88,8 +124,16 @@ def format_duration(duration: float) -> str:
         >>>> print(format_duration(4000))
         1:06h
     """
-    if duration in [None, '']:
+    if duration is None or duration == '':
         return ''
+
+    # Coerce Decimal or string-numeric values to float so math.floor works
+    # reliably. If the conversion fails, treat as empty.
+    if not isinstance(duration, (int, float)):
+        try:
+            duration = float(duration)
+        except (TypeError, ValueError):
+            return ''
 
     hours = math.floor(duration / 3600)
     duration -= 3600 * hours
