@@ -35,40 +35,43 @@ def test_read_ssh_config_parses_and_returns_config(monkeypatch: pytest.MonkeyPat
     assert fake_ssh_config.parsed_text == 'Host demo\n  HostName example.com\n'
 
 
-def test_read_ssh_config_reports_missing_file_and_exits(monkeypatch: pytest.MonkeyPatch) -> None:
-    secho_calls: list[tuple[str, bool, str]] = []
-
-    monkeypatch.setattr(
-        ssh_utils.click,
-        'secho',
-        lambda message, err, fg: secho_calls.append((message, err, fg)),
-    )
-
-    with pytest.raises(SystemExit) as excinfo:
+def test_read_ssh_config_raises_on_missing_file() -> None:
+    with pytest.raises(ssh_utils.SSHConfigError, match=r"No such file or directory"):
         ssh_utils.read_ssh_config('/definitely/missing/ssh_config')
 
-    assert excinfo.value.code == 1
-    assert secho_calls == [("[Errno 2] No such file or directory: '/definitely/missing/ssh_config'", True, 'red')]
 
-
-def test_read_ssh_config_reports_parse_errors_and_exits(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_read_ssh_config_raises_on_parse_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     config_path = tmp_path / 'ssh_config'
     config_path.write_text('Host broken\n', encoding='utf-8')
     fake_ssh_config = FakeSSHConfig(parse_error=RuntimeError('bad config'))
-    secho_calls: list[tuple[str, bool, str]] = []
 
     monkeypatch.setattr(ssh_utils.paramiko.config, 'SSHConfig', lambda: fake_ssh_config)
-    monkeypatch.setattr(
-        ssh_utils.click,
-        'secho',
-        lambda message, err, fg: secho_calls.append((message, err, fg)),
-    )
 
-    with pytest.raises(SystemExit) as excinfo:
+    with pytest.raises(ssh_utils.SSHConfigError, match=f"Could not parse SSH configuration file {config_path}") as excinfo:
         ssh_utils.read_ssh_config(str(config_path))
 
-    assert excinfo.value.code == 1
-    assert secho_calls == [(f'Could not parse SSH configuration file {config_path}:\nbad config ', True, 'red')]
+    assert 'bad config' in str(excinfo.value)
+
+
+def test_read_ssh_config_preserves_cause_chain_on_parse_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    config_path = tmp_path / 'ssh_config'
+    config_path.write_text('Host broken\n', encoding='utf-8')
+    original_error = RuntimeError('bad config')
+    fake_ssh_config = FakeSSHConfig(parse_error=original_error)
+
+    monkeypatch.setattr(ssh_utils.paramiko.config, 'SSHConfig', lambda: fake_ssh_config)
+
+    with pytest.raises(ssh_utils.SSHConfigError) as excinfo:
+        ssh_utils.read_ssh_config(str(config_path))
+
+    assert excinfo.value.__cause__ is original_error
+
+
+def test_read_ssh_config_preserves_cause_chain_on_missing_file() -> None:
+    with pytest.raises(ssh_utils.SSHConfigError) as excinfo:
+        ssh_utils.read_ssh_config('/definitely/missing/ssh_config')
+
+    assert isinstance(excinfo.value.__cause__, FileNotFoundError)
 
 
 def test_ssh_utils_falls_back_to_paramiko_stub_when_paramiko_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:

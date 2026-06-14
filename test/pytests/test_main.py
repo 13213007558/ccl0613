@@ -2737,3 +2737,61 @@ def test_preprocess_cli_args_returns_cli_verbosity(verbose: int, quiet: bool, ex
     cli_args.quiet = quiet
 
     assert preprocess_cli_args(cli_args, valid_connection_scheme) == expected
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_list_ssh_config_missing_file_exits_with_error() -> None:
+    runner = CliRunner()
+    args = ['--list-ssh-config', '--ssh-config-path', '/definitely/missing/ssh_config']
+    result = runner.invoke(click_entrypoint, args=args)
+    assert result.exit_code == 1
+    assert 'No such file or directory' in result.output
+
+
+@pytest.mark.skipif(os.name == 'nt', reason='todo: unknown')
+def test_ssh_config_host_missing_file_exits_with_error(monkeypatch) -> None:
+    class Formatter:
+        format_name = None
+
+    class Logger:
+        def debug(self, *args, **args_dict):
+            pass
+
+        def warning(self, *args, **args_dict):
+            pass
+
+    class MockMyCli:
+        config = {
+            'main': {},
+            'alias_dsn': {},
+            'connection': {
+                'default_keepalive_ticks': 0,
+            },
+        }
+
+        def __init__(self, **args):
+            self.logger = Logger()
+            self.destructive_warning = False
+            self.main_formatter = Formatter()
+            self.redirect_formatter = Formatter()
+            self.ssl_mode = 'auto'
+            self.my_cnf = {'client': {}, 'mysqld': {}}
+            self.default_keepalive_ticks = 0
+
+        def connect(self, **args):
+            MockMyCli.connect_args = args
+
+        def run_query(self, query, new_line=True):
+            pass
+
+    import mycli.main
+
+    monkeypatch.setattr(mycli.main, 'MyCli', MockMyCli)
+    runner = CliRunner()
+
+    result = runner.invoke(
+        mycli.main.click_entrypoint,
+        args=['--ssh-config-path', '/definitely/missing/ssh_config', '--ssh-config-host', 'test'],
+    )
+    assert result.exit_code == 1
+    assert 'No such file or directory' in result.output

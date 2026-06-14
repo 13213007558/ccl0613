@@ -16,6 +16,7 @@ from mycli.main_modes.execute import main_execute_from_cli
 from mycli.main_modes.list_dsn import main_list_dsn
 from mycli.main_modes.list_ssh_config import main_list_ssh_config
 from mycli.packages.cli_utils import is_valid_connection_scheme
+from mycli.packages import ssh_utils as _ssh_utils
 from mycli.packages.ssh_utils import read_ssh_config
 
 if TYPE_CHECKING:
@@ -256,7 +257,11 @@ def run_from_cli_args(cli_args: 'CliArgs', client_factory: ClientFactory) -> Non
         ssl = None
 
     if cli_args.ssh_config_host:
-        ssh_config = read_ssh_config(cli_args.ssh_config_path).lookup(cli_args.ssh_config_host)
+        try:
+            ssh_config = read_ssh_config(cli_args.ssh_config_path).lookup(cli_args.ssh_config_host)
+        except _ssh_utils.SSHConfigError as e:
+            click.secho(str(e), err=True, fg="red")
+            sys.exit(1)
         ssh_host = cli_args.ssh_host if cli_args.ssh_host else ssh_config.get("hostname")
         ssh_user = cli_args.ssh_user if cli_args.ssh_user else ssh_config.get("user")
         if ssh_config.get("port") and cli_args.ssh_port == 22:

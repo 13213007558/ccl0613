@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any, cast
 
 import mycli.main_modes.list_ssh_config as list_ssh_config_mode
+from mycli.packages import ssh_utils as _ssh_utils
 
 
 @dataclass
@@ -93,3 +94,23 @@ def test_main_list_ssh_config_reports_host_lookup_errors(monkeypatch) -> None:
 
     assert result == 1
     assert secho_calls == [('Error reading ssh config', True, 'red')]
+
+
+def test_main_list_ssh_config_reports_read_errors(monkeypatch) -> None:
+    secho_calls: list[tuple[str, bool | None, str | None]] = []
+
+    monkeypatch.setattr(
+        list_ssh_config_mode,
+        'read_ssh_config',
+        lambda _path: (_ for _ in ()).throw(_ssh_utils.SSHConfigError('file not found')),
+    )
+    monkeypatch.setattr(
+        list_ssh_config_mode.click,
+        'secho',
+        lambda message, err=None, fg=None: secho_calls.append((message, err, fg)),
+    )
+
+    result = main_list_ssh_config(DummyCliArgs())
+
+    assert result == 1
+    assert secho_calls == [('file not found', True, 'red')]

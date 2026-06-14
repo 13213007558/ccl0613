@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 import click
 
+from mycli.packages import ssh_utils as _ssh_utils
 from mycli.packages.ssh_utils import read_ssh_config
 
 if TYPE_CHECKING:
@@ -12,7 +13,11 @@ if TYPE_CHECKING:
 
 
 def main_list_ssh_config(mycli: 'MyCli', cli_args: 'CliArgs') -> int:
-    ssh_config = read_ssh_config(cli_args.ssh_config_path)
+    try:
+        ssh_config = read_ssh_config(cli_args.ssh_config_path)
+    except _ssh_utils.SSHConfigError as e:
+        click.secho(str(e), err=True, fg="red")
+        return 1
     try:
         host_entries = ssh_config.get_hostnames()
     except KeyError:
