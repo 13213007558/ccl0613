@@ -3,6 +3,7 @@
 import functools
 import json
 import pathlib
+import re
 import shlex
 from typing import Callable, Union, Dict, Optional, List, Tuple
 
@@ -209,6 +210,49 @@ class Copy(_SQLCommand):
                   (_.i['shell command'], html.highlight_syntax(self.shell_command(), 'bash'))]
 
 
+def _parse_max_modification_value(result: List[str]) -> Optional[str]:
+    """Parse the max modification value from the shell command output of
+    ``SELECT max(...) AS maxval FROM ...``.
+
+    The output format varies by database backend:
+    - PostgreSQL (``--tuples-only --no-align``): just the value, e.g. ``['2024-01-01 12:00:00']``
+    - Other backends may include a header, separator, and row-count lines, e.g.
+      ``['    maxval', '----------', ' 2024-01-01 12:00:00', '(1 row)']``
+
+    This function filters out the header (exact match ``maxval`` after stripping),
+    separator lines (only dashes/spaces), row-count lines (``(N rows)``), and empty
+    lines. The remaining content is joined and surrounding quotes are stripped.
+
+    Crucially, this does **not** blindly remove the substring ``maxval`` from the
+    output, which would silently corrupt data values that happen to contain that
+    text (e.g. ``'maxval_2024'``).
+
+    Returns ``None`` if no data lines remain after filtering.
+    """
+    data_lines = []
+    for line in result:
+        stripped = line.strip()
+        # skip empty lines
+        if not stripped:
+            continue
+        # skip the column header (exact match only)
+        if stripped == 'maxval':
+            continue
+        # skip separator lines like '----------'
+        if re.fullmatch(r'[-\s]+', stripped):
+            continue
+        # skip row-count lines like '(1 row)' or '(23 rows)'
+        if re.fullmatch(r'\(\d+\s+rows?\)', stripped):
+            continue
+        data_lines.append(stripped)
+
+    if not data_lines:
+        return None
+
+    value = ''.join(data_lines).strip('"')
+    return value
+
+
 class CopyIncrementally(_SQLCommand):
     """
     Incrementally loads data from one database into another.
@@ -283,7 +327,10 @@ class CopyIncrementally(_SQLCommand):
             logger.log("Found no data, not starting Copy.", format=logger.Format.VERBATIM)
             return True
         # be flexible with different output formats: remove the column header & remove whitespace & quotes
-        max_modification_value = ''.join(result).replace('maxval', '').strip().strip('"')
+        max_modification_value = _parse_max_modification_value(result)
+        if max_modification_value is None:
+            logger.log("Could not parse max modification value from query output.", format=logger.Format.VERBATIM)
+            return False
         logger.log(f"New max modification comparison value: {max_modification_value!r}", format=logger.Format.VERBATIM)
 
         # check whether target table is empty
