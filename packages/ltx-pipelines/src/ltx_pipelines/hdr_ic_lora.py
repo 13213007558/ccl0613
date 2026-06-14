@@ -26,6 +26,7 @@ to query your specific configuration.
 
 import dataclasses
 import logging
+import traceback
 from dataclasses import replace
 from pathlib import Path
 
@@ -49,6 +50,7 @@ from ltx_core.quantization import QuantizationPolicy
 from ltx_core.tiling import DimensionTilingConfig, TileCountConfig
 from ltx_core.tools import VideoLatentTools
 from ltx_core.types import VideoLatentShape, VideoPixelShape
+from ltx_pipelines.hdr_manifest import AlignmentInfo, BatchManifest, HdrConfig, VideoResult, make_manifest
 from ltx_pipelines.utils.blocks import (
     DiffusionStage,
     ImageConditioner,
@@ -681,6 +683,8 @@ def _process_single_video(  # noqa: PLR0913
     video_path: Path,
     vid_w: int,
     vid_h: int,
+    alignment: AlignmentInfo,
+    hdr_config: HdrConfig,
     num_frames: int,
     frame_rate: float,
     output_dir: Path,
@@ -691,8 +695,13 @@ def _process_single_video(  # noqa: PLR0913
     exr_executor: "ThreadPoolExecutor",  # noqa: F821
     exr_futures: list,
     high_quality_hdr: bool = False,
-) -> None:
-    """Run inference on a single video: generate EXR frames + optional H.264 .mp4 preview."""
+) -> VideoResult:
+    """Run inference on a single video: generate EXR frames + optional H.264 .mp4 preview.
+
+    Returns a :class:`VideoResult` with status, output paths, and timing.
+    Raises on any pipeline or I/O error — the caller is responsible for
+    catching exceptions and recording failures.
+    """
     import gc  # noqa: PLC0415
     import time  # noqa: PLC0415
 
@@ -723,15 +732,31 @@ def _process_single_video(  # noqa: PLR0913
     gc.collect()
     torch.cuda.empty_cache()
 
+    mp4_path: str | None = None
     if not skip_mp4:
         # Wait for EXR saves to finish before encoding.
         for fut in exr_futures:
             fut.result()
         logger.info("Encoding H.264 sRGB preview: %s", video_path.name)
         encode_exr_sequence_to_mp4(exr_dir, output_mp4, frame_rate)
+        mp4_path = str(output_mp4)
 
     elapsed = time.time() - t0
     logger.info("Decode + encode: %.1fs | %s", elapsed, output_mp4)
+
+    return VideoResult(
+        input_path=str(video_path.resolve()),
+        status="success",
+        alignment=alignment,
+        hdr_config=hdr_config,
+        num_frames=num_frames,
+        frame_rate=frame_rate,
+        seed=seed,
+        exr_dir=str(exr_dir),
+        mp4_path=mp4_path,
+        error=None,
+        elapsed_seconds=elapsed,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -854,37 +879,85 @@ def main() -> None:
     )
     logger.info("Pipeline loaded.")
 
+    hdr_cfg = HdrConfig(
+        hdr_transform=pipeline.hdr_transform,
+        reference_downscale_factor=pipeline.reference_downscale_factor,
+    )
+
     exr_executor = ThreadPoolExecutor(max_workers=4)
     exr_futures: list = []
 
     total_t0 = time.time()
-    successes = 0
+    results: list[VideoResult] = []
 
     for i, video_path in enumerate(videos, 1):
-        meta = get_videostream_metadata(str(video_path))
-        vid_w, vid_h = meta.width, meta.height
         logger.info("%s", "=" * 60)
+        logger.info("[%d/%d] %s", i, len(videos), video_path.name)
+
+        # Stage 1: read metadata + compute alignment (pure, no GPU).
+        try:
+            meta = get_videostream_metadata(str(video_path))
+            vid_w, vid_h = meta.width, meta.height
+            gen_w, gen_h, crop_w, crop_h = align_resolution(
+                vid_w, vid_h, ResizeMode.REFLECT_PAD, divisor=ALIGNMENT_DIVISOR
+            )
+            alignment = AlignmentInfo(
+                original_width=vid_w,
+                original_height=vid_h,
+                gen_width=gen_w,
+                gen_height=gen_h,
+                crop_width=crop_w,
+                crop_height=crop_h,
+            )
+        except Exception as exc:
+            logger.exception("Metadata read failed: %s", video_path.name)
+            results.append(VideoResult(
+                input_path=str(video_path.resolve()),
+                status="failed",
+                alignment=None,
+                hdr_config=hdr_cfg,
+                error=f"{type(exc).__name__}: {exc}",
+            ))
+            continue
+
         logger.info("[%d/%d] %s  (%dx%d, %df)", i, len(videos), video_path.name, vid_w, vid_h, num_frames)
 
-        _process_single_video(
-            pipeline=pipeline,
-            video_path=video_path,
-            vid_w=vid_w,
-            vid_h=vid_h,
-            num_frames=num_frames,
-            frame_rate=meta.fps,
-            output_dir=output_dir,
-            tiling_config=tiling_config,
-            seed=args.seed,
-            skip_mp4=args.skip_mp4,
-            exr_half=args.exr_half,
-            exr_executor=exr_executor,
-            exr_futures=exr_futures,
-            high_quality_hdr=high_quality,
-        )
-        successes += 1
+        # Stage 2: run pipeline inference.
+        try:
+            result = _process_single_video(
+                pipeline=pipeline,
+                video_path=video_path,
+                vid_w=vid_w,
+                vid_h=vid_h,
+                alignment=alignment,
+                hdr_config=hdr_cfg,
+                num_frames=num_frames,
+                frame_rate=meta.fps,
+                output_dir=output_dir,
+                tiling_config=tiling_config,
+                seed=args.seed,
+                skip_mp4=args.skip_mp4,
+                exr_half=args.exr_half,
+                exr_executor=exr_executor,
+                exr_futures=exr_futures,
+                high_quality_hdr=high_quality,
+            )
+            results.append(result)
+        except Exception as exc:
+            logger.exception("Processing failed: %s", video_path.name)
+            results.append(VideoResult(
+                input_path=str(video_path.resolve()),
+                status="failed",
+                alignment=alignment,
+                hdr_config=hdr_cfg,
+                num_frames=num_frames,
+                frame_rate=meta.fps,
+                seed=args.seed,
+                error=traceback.format_exc(),
+            ))
 
     infer_elapsed = time.time() - total_t0
+    successes = sum(1 for r in results if r.status == "success")
     logger.info("%s", "=" * 60)
     logger.info("All inference done in %.0fs  (%d/%d OK)", infer_elapsed, successes, len(videos))
 
@@ -896,6 +969,24 @@ def main() -> None:
         exr_wait = time.time() - t0
         if exr_wait > 0.1:
             logger.info("EXR save wait: %.1fs", exr_wait)
+
+    # Write manifest
+    manifest = make_manifest(
+        cli_args=vars(args),
+        pipeline_config={
+            "distilled_checkpoint_path": args.distilled_checkpoint_path,
+            "spatial_upsampler_path": args.spatial_upsampler_path,
+            "hdr_lora": args.hdr_lora,
+            "text_embeddings_path": args.text_embeddings,
+            "offload_mode": str(args.offload_mode),
+            "spatial_tile": args.spatial_tile,
+            "high_quality": high_quality,
+        },
+        results=results,
+    )
+    manifest_path = output_dir / "manifest.json"
+    manifest.write(manifest_path)
+    logger.info("Manifest written to %s (%d success, %d failed)", manifest_path, manifest.successes, manifest.failures)
 
     logger.info("Total wall time: %.0fs", time.time() - total_t0)
 
