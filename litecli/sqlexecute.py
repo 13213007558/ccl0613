@@ -79,8 +79,14 @@ class SQLExecute(object):
         location = urlparse(db)
         if location.scheme and location.scheme == "file":
             uri = True
+            # Connection string: keep the full URI so query parameters such as
+            # mode=ro / cache=shared are passed through to sqlite3.
             db_name = db
-            db_filename = location.path
+            # Display name: only the file path, with the scheme and any query
+            # parameters stripped, normalized to an absolute path so that the
+            # same database always shows the same name regardless of whether a
+            # relative or parameterized URI form was used.
+            db_filename = os.path.abspath(location.path)
         else:
             uri = False
             db_filename = db_name = os.path.expanduser(db)

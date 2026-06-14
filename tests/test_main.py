@@ -14,6 +14,7 @@ from prompt_toolkit import PromptSession
 
 from litecli.main import LiteCli, cli
 from litecli.packages.special.main import COMMANDS as SPECIAL_COMMANDS
+from litecli.sqlexecute import OperationalError, SQLExecute
 
 from .utils import create_db, db_connection, dbtest, run
 
@@ -390,3 +391,54 @@ def test_file_uri(tmp_path, uri, expected_dbname):
     lc.connect(uri)
 
     assert lc.get_prompt(r"\d") == expected_dbname.format(tmp_path=tmp_path)
+
+
+def test_file_uri_relative_dbname_is_stable(tmp_path, monkeypatch):
+    """Relative `file:` URIs must yield a stable display name.
+
+    The same database, referenced via equivalent relative URI forms (with or
+    without query parameters), should always show the same `\\d`, with the
+    scheme and query parameters stripped.
+    """
+    db_path = tmp_path / "test.db"
+    db_connection(str(db_path))  # create the sqlite file on disk
+    monkeypatch.chdir(tmp_path)
+
+    lc1 = LiteCli()
+    lc1.connect("file:test.db?mode=ro")
+    name1 = lc1.get_prompt(r"\d")
+
+    lc2 = LiteCli()
+    lc2.connect("file:./test.db?mode=ro&cache=shared")
+    name2 = lc2.get_prompt(r"\d")
+
+    # Equivalent URI forms for the same file produce the same display name.
+    assert name1 == name2
+    # The display name is the plain file path: no scheme, no query parameters.
+    assert "?" not in name1
+    assert not name1.startswith("file:")
+    assert os.path.isabs(name1)
+    assert os.path.basename(name1) == "test.db"
+
+
+def test_file_uri_params_passed_to_sqlite3(tmp_path):
+    """URI parameters such as mode=ro / cache=shared must reach sqlite3.
+
+    Opening an existing database with `mode=ro` must make writes fail, while
+    opening it without the parameter must allow writes. This proves the query
+    parameters are forwarded to sqlite3 rather than being swallowed by the
+    display-name handling.
+    """
+    db_path = tmp_path / "test.db"
+    db_connection(str(db_path))  # create the sqlite file on disk
+    abspath = os.path.abspath(str(db_path))
+
+    # Read-only: the parameters reached sqlite3, so writes are rejected.
+    ro = SQLExecute("file:{}?mode=ro&cache=shared".format(abspath))
+    with pytest.raises(OperationalError):
+        list(ro.run("CREATE TABLE should_fail (x)"))
+
+    # Sanity check: without mode=ro the same write succeeds.
+    rw = SQLExecute("file:{}".format(abspath))
+    list(rw.run("CREATE TABLE should_succeed (x)"))
+    assert "should_succeed" in [t[0] for t in rw.tables()]
