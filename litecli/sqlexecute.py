@@ -64,13 +64,15 @@ class SQLExecute(object):
         self._server_type: tuple[str, str] | None = None
         # Connection can be sqlite3.Connection or sqlean.sqlite3 connection.
         self.conn: Any | None = None
+        # Original connection string (preserves URI params for reconnect).
+        self._conn_str: str | None = database
         if not database:
             _logger.debug("Database is not specified. Skip connection.")
             return
         self.connect()
 
     def connect(self, database: str | None = None) -> None:
-        db = database or self.dbname
+        db = database or self._conn_str
         _logger.debug("Connection DB Params: \n\tdatabase: %r", db)
         if db is None:
             # Nothing to connect to.
@@ -96,6 +98,7 @@ class SQLExecute(object):
         self.conn = conn
         # Update them after the connection is made to ensure that it was a
         # successful connection.
+        self._conn_str = db
         self.dbname = db_filename
 
     def run(self, statement: str) -> Iterable[tuple]:

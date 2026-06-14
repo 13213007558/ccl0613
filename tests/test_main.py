@@ -14,6 +14,7 @@ from prompt_toolkit import PromptSession
 
 from litecli.main import LiteCli, cli
 from litecli.packages.special.main import COMMANDS as SPECIAL_COMMANDS
+from litecli.sqlexecute import SQLExecute
 
 from .utils import create_db, db_connection, dbtest, run
 
@@ -390,3 +391,102 @@ def test_file_uri(tmp_path, uri, expected_dbname):
     lc.connect(uri)
 
     assert lc.get_prompt(r"\d") == expected_dbname.format(tmp_path=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "uri, expected_dbname",
+    [
+        ("file:{tmp_path}/test.db", "{tmp_path}/test.db"),
+        ("file:{tmp_path}/test.db?mode=ro", "{tmp_path}/test.db"),
+        ("file:{tmp_path}/test.db?mode=ro&cache=shared", "{tmp_path}/test.db"),
+    ],
+)
+def test_file_uri_reconnect(tmp_path, uri, expected_dbname):
+    """Reconnecting should preserve URI parameters (mode=ro, cache=shared, etc.)."""
+    db_path = tmp_path / "test.db"
+    create_db(db_path)
+    db_connection(db_path)
+    uri = uri.format(tmp_path=tmp_path)
+
+    lc = LiteCli()
+    lc.connect(uri)
+
+    # Simulate reconnect (same as what the CLI loop does on OperationalError).
+    lc.sqlexecute.connect()
+
+    assert lc.get_prompt(r"\d") == expected_dbname.format(tmp_path=tmp_path)
+    # The internal connection string must still carry the original URI.
+    assert lc.sqlexecute._conn_str == uri
+
+
+def test_file_uri_mode_ro(tmp_path):
+    """file: URI with mode=ro should open the database in read-only mode."""
+    db_path = tmp_path / "test.db"
+    create_db(db_path)
+    db_connection(db_path)
+
+    executor = SQLExecute(f"file:{db_path}?mode=ro")
+    # Read should succeed.
+    list(executor.run("SELECT 1"))
+    # Write must fail because the DB is read-only.
+    with pytest.raises(Exception):
+        list(executor.run("CREATE TABLE t(x)"))
+
+
+def test_file_uri_cache_shared(tmp_path):
+    """file: URI with cache=shared should allow two connections to share a cache."""
+    db_path = tmp_path / "test.db"
+    create_db(db_path)
+    db_connection(db_path)
+
+    uri = f"file:{db_path}?cache=shared"
+    e1 = SQLExecute(uri)
+    e2 = SQLExecute(uri)
+
+    # Both connections should work and the display name should be stable.
+    assert e1.dbname == str(db_path)
+    assert e2.dbname == str(db_path)
+    list(e1.run("CREATE TABLE shared_test(x)"))
+    list(e1.run("INSERT INTO shared_test VALUES (42)"))
+    rows = list(e2.run("SELECT x FROM shared_test"))
+    # e2 should see the row written by e1 (shared cache).
+    assert any("42" in str(r) for r in rows)
+
+
+def test_file_uri_relative_path(tmp_path):
+    """file: URIs with relative paths should connect and display correctly."""
+    import os
+    db_path = tmp_path / "rel.db"
+    create_db(db_path)
+    db_connection(db_path)
+
+    orig = os.getcwd()
+    try:
+        os.chdir(tmp_path)
+        executor = SQLExecute("file:rel.db")
+        assert executor.dbname == "rel.db"
+        # Reconnect should still work.
+        executor.connect()
+        assert executor.dbname == "rel.db"
+    finally:
+        os.chdir(orig)
+
+
+def test_file_uri_relative_with_params(tmp_path):
+    """file: URI with relative path and query params should work on reconnect."""
+    import os
+    db_path = tmp_path / "rel2.db"
+    create_db(db_path)
+    db_connection(db_path)
+
+    orig = os.getcwd()
+    try:
+        os.chdir(tmp_path)
+        executor = SQLExecute("file:./rel2.db?cache=shared")
+        assert executor.dbname == "./rel2.db"
+        # Reconnect should preserve the full URI.
+        executor.connect()
+        assert executor._conn_str == "file:./rel2.db?cache=shared"
+        assert executor.dbname == "./rel2.db"
+    finally:
+        os.chdir(orig)
