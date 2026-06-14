@@ -551,8 +551,8 @@ class MigrationContext:
 
     def _has_version_table(self) -> bool:
         assert self.connection is not None
-        return sqla_compat._connectable_has_table(
-            self.connection, self.version_table, self.version_table_schema
+        return inspect(self.connection).has_table(
+            self.version_table, schema=self.version_table_schema
         )
 
     def stamp(self, script_directory: ScriptDirectory, revision: str) -> None:
