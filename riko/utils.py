@@ -263,18 +263,83 @@ class fetch(TextIOBase):
         return ext
 
 
-def def_itemgetter(attr, default=0, _type=None):
-    # like operator.itemgetter but fills in missing keys with a default value
+_MISSING = 1
+_PRESENT = 0
+
+
+class _Reverse:
+    """Wrapper that reverses comparison order.
+
+    Used so that ``(flag, _Reverse(value))`` with ``sorted(..., reverse=False)``
+    behaves like sorting *values* in descending order while the *flag* (which
+    controls whether missing keys sort last) is still compared in ascending
+    order.  This decouples sort direction from missing-key placement.
+    """
+
+    __slots__ = ("obj",)
+
+    def __init__(self, obj):
+        self.obj = obj
+
+    def __lt__(self, other):
+        return other.obj < self.obj
+
+    def __gt__(self, other):
+        return other.obj > self.obj
+
+    def __eq__(self, other):
+        return self.obj == other.obj
+
+    def __le__(self, other):
+        return other.obj <= self.obj
+
+    def __ge__(self, other):
+        return other.obj >= self.obj
+
+    def __ne__(self, other):
+        return self.obj != other.obj
+
+    def __repr__(self):
+        return f"_Reverse({self.obj!r})"
+
+
+def _is_missing(value):
+    """Check if a value is NaN-like (float or Decimal)."""
+    try:
+        return isnan(value)
+    except TypeError:
+        return False
+
+
+def def_itemgetter(attr, default=0, _type=None, reverse=False):
+    # like operator.itemgetter but fills in missing keys with a default value.
+    #
+    # Returns a (missing_flag, wrapped_value) tuple so that items whose sort
+    # key is missing or NaN are always placed **after** items with a present
+    # key, regardless of *reverse* / sort direction.
+    #
+    # When *reverse* is True the value is wrapped in _Reverse so that
+    # ``sorted(..., reverse=False)`` yields a descending value order while the
+    # missing-flag is still compared in ascending order (0 < 1 → present
+    # before missing).
     def keyfunc(item):
-        value = item.get(attr, default)
-        casted = cast(value, _type) if _type else value
+        if attr not in item:
+            return (_MISSING, _Reverse(default) if reverse else default)
 
-        try:
-            is_nan = isnan(casted)
-        except TypeError:
-            is_nan = False
+        value = item[attr]
 
-        return default if is_nan else casted
+        if _type:
+            try:
+                casted = cast(value, _type)
+            except (TypeError, ValueError, AttributeError, KeyError):
+                return (_MISSING, _Reverse(default) if reverse else default)
+        else:
+            casted = value
+
+        if _is_missing(casted):
+            return (_MISSING, _Reverse(default) if reverse else default)
+
+        return (_PRESENT, _Reverse(casted) if reverse else casted)
 
     return keyfunc
 

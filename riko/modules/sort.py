@@ -33,8 +33,8 @@ logger = gogo.Gogo(__name__, monolog=True).logger
 
 def reducer(stream, rule):
     reverse = rule.sort_dir == "desc"
-    keyfunc = itemgetter(rule.sort_key, _type=rule.type)
-    return sorted(stream, key=keyfunc, reverse=reverse)
+    keyfunc = itemgetter(rule.sort_key, _type=rule.type, reverse=reverse)
+    return sorted(stream, key=keyfunc)
 
 
 def async_parser(stream, rules, tuples, **kwargs):
