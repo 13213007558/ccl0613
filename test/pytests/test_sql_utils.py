@@ -476,6 +476,102 @@ def test_is_destructive_returns_false_when_no_query_matches_keywords() -> None:
     assert is_destructive(['drop'], 'select 1; show databases;') is False
 
 
+# ---------------------------------------------------------------------------
+# query_starts_with – comment / string-literal handling
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("sql", "prefixes", "expected"),
+    [
+        # Block comment before destructive keyword
+        ("/* deploy */ DROP DATABASE old_db;", ["drop"], True),
+        # Line comment before destructive keyword
+        ("-- deploy\nDROP DATABASE old_db;", ["drop"], True),
+        # Hash comment before destructive keyword
+        ("# deploy\nDROP DATABASE old_db;", ["drop"], True),
+        # Multiple comments before destructive keyword
+        ("/* c1 */ /* c2 */ DROP TABLE foo;", ["drop"], True),
+        # Comment containing SQL keywords should not confuse detection
+        ("/* DROP TABLE bar */ DROP TABLE foo;", ["drop"], True),
+        # Inline comment between keyword and object
+        ("DROP /* comment */ TABLE foo;", ["drop"], True),
+        # Non-destructive query should not match
+        ("SELECT 1;", ["drop"], False),
+        # Empty / whitespace-only queries
+        ("", ["drop"], False),
+        ("   ", ["drop"], False),
+    ],
+)
+def test_query_starts_with_comments(sql, prefixes, expected):
+    assert query_starts_with(sql, prefixes) is expected
+
+
+def test_query_starts_with_string_literal_not_false_positive():
+    """A keyword embedded in a string literal must not be treated as the
+    first SQL keyword of the statement."""
+    assert query_starts_with("SELECT 'DROP TABLE foo' FROM bar;", ["drop"]) is False
+    assert query_starts_with("INSERT INTO t VALUES ('DROP TABLE');", ["drop"]) is False
+
+
+# ---------------------------------------------------------------------------
+# is_destructive – comment, string literal, and multi-statement edge cases
+# ---------------------------------------------------------------------------
+
+
+def test_is_destructive_with_leading_block_comment():
+    sql = "/* deploy */ DROP DATABASE old_db;"
+    assert is_destructive(["drop"], sql) is True
+
+
+def test_is_destructive_with_leading_line_comment():
+    sql = "-- deploy\nDROP DATABASE old_db;"
+    assert is_destructive(["drop"], sql) is True
+
+
+def test_is_destructive_with_leading_hash_comment():
+    sql = "# deploy\nDROP TABLE foo;"
+    assert is_destructive(["drop"], sql) is True
+
+
+def test_is_destructive_keyword_in_string_literal_not_flagged():
+    """Keywords inside string literals must not trigger a false positive."""
+    assert is_destructive(["drop"], "SELECT 'DROP TABLE foo' FROM bar;") is False
+    assert is_destructive(["drop"], "INSERT INTO t VALUES ('DROP TABLE');") is False
+    assert is_destructive(["delete"], "SELECT * FROM t WHERE name = 'DELETE FROM t';") is False
+
+
+def test_is_destructive_safe_update_followed_by_destructive_query():
+    """A safe UPDATE (with WHERE) must not suppress detection of a later
+    destructive statement in the same batch."""
+    sql = "UPDATE test SET x = 1 WHERE id = 1; DROP DATABASE foo;"
+    assert is_destructive(["drop", "update"], sql) is True
+
+
+def test_is_destructive_multiple_safe_updates_followed_by_destructive():
+    sql = (
+        "UPDATE a SET x = 1 WHERE id = 1;"
+        "UPDATE b SET y = 2 WHERE id = 2;"
+        "DROP TABLE c;"
+    )
+    assert is_destructive(["drop", "update"], sql) is True
+
+
+def test_is_destructive_safe_update_followed_by_safe_update():
+    """Two safe UPDATEs in a row should not be flagged."""
+    sql = (
+        "UPDATE a SET x = 1 WHERE id = 1;"
+        "UPDATE b SET y = 2 WHERE id = 2;"
+    )
+    assert is_destructive(["update"], sql) is False
+
+
+def test_is_destructive_commented_drop_in_multistatement_batch():
+    """Destructive query preceded by harmless statements and a comment."""
+    sql = "SELECT 1;\nSHOW TABLES;\n/* maintenance */ DROP TABLE old_data;"
+    assert is_destructive(["drop"], sql) is True
+
+
 @pytest.mark.parametrize(
     ("sql", "has_where_clause"),
     [

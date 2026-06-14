@@ -339,10 +339,22 @@ def find_prev_keyword(sql: str) -> tuple[Token | None, str]:
 
 
 def query_starts_with(query: str, prefixes: list[str]) -> bool:
-    """Check if the query starts with any item from *prefixes*."""
+    """Check if the query starts with any item from *prefixes*.
+
+    Uses sqlparse token-based parsing to skip comments and whitespace,
+    so that leading comments (e.g. ``/* deploy */ DROP …``) are handled
+    correctly and keywords inside string literals are never mistaken for
+    the first SQL keyword.
+    """
     prefixes = [prefix.lower() for prefix in prefixes]
-    formatted_sql = sqlparse.format(query.lower(), strip_comments=True)
-    return bool(formatted_sql) and formatted_sql.split()[0] in prefixes
+    parsed = sqlparse.parse(query.lower())
+    if not parsed:
+        return False
+    for tok in parsed[0].tokens:
+        if tok.is_whitespace or isinstance(tok, sqlparse.sql.Comment):
+            continue
+        return tok.value.lower() in prefixes
+    return False
 
 
 def queries_start_with(queries: str, prefixes: list[str]) -> bool:
@@ -388,10 +400,14 @@ def is_destructive(keywords: list[str], queries: str) -> bool:
     for query in sqlparse.split(queries):
         if not query:
             continue
-        # subtle: if "UPDATE" is one of our keywords AND "query" starts with "UPDATE"
+        # Special-case UPDATE: a single-table UPDATE with a WHERE clause is
+        # considered safe.  All other keyword-matching queries are destructive.
+        # Importantly, when a safe UPDATE is found we *continue* scanning the
+        # remaining queries instead of returning False immediately — otherwise
+        # a destructive query later in the batch would be silently skipped.
         if query_starts_with(query, keywords) and query_starts_with(query, ["update"]):
             if query_has_where_clause(query) and query_is_single_table_update(query):
-                return False
+                continue
             else:
                 return True
         if query_starts_with(query, keywords):
