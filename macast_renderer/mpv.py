@@ -397,6 +397,14 @@ class MPVRenderer(Renderer):
             elif hw == SettingProperty.PlayerHW_Force.value:
                 params.append('--macos-force-dedicated-gpu=yes')
 
+            # set preset profile
+            preset_id = Setting.get(SettingProperty.PlayerPreset,
+                                    default=SettingProperty.PlayerPreset_Default.value)
+            preset = MPV_PRESETS.get(preset_id, MPV_PRESETS[SettingProperty.PlayerPreset_Default.value])
+            if preset['params']:
+                logger.info("applying mpv preset: {} ({})".format(preset['label'], preset_id))
+                params.extend(preset['params'])
+
             # start mpv
             logger.info("mpv starting")
             cherrypy.engine.publish('mpv_start')
@@ -505,12 +513,66 @@ class SettingProperty(Enum):
 
     PlayerDefaultVolume = 500
 
+    PlayerPreset = 600
+    PlayerPreset_Default = 0
+    PlayerPreset_LowLatency = 1
+    PlayerPreset_CompatibleImage = 2
+    PlayerPreset_ExternalDisplay = 3
+
+
+# Preset parameter profiles for mpv launch.
+# Each preset is a list of mpv command-line arguments that get appended
+# after the base params. Presets are mutually exclusive (only one active).
+# "Default" adds nothing, preserving the original behavior exactly.
+MPV_PRESETS = {
+    SettingProperty.PlayerPreset_Default.value: {
+        'label': 'Default',
+        'params': [],
+    },
+    SettingProperty.PlayerPreset_LowLatency.value: {
+        'label': 'Low Latency',
+        'params': [
+            '--untimed',
+            '--no-cache',
+            '--audio-buffer=0',
+            '--video-sync=display-desync',
+            '--interpolation=no',
+            '--hr-seek-framedrop=no',
+            '--vd-lavc-threads=1',
+        ],
+    },
+    SettingProperty.PlayerPreset_CompatibleImage.value: {
+        'label': 'Compatible Image',
+        'params': [
+            '--image-display-duration=inf',
+            '--demuxer-lavf-probesize=50000000',
+            '--demuxer-max-bytes=500MiB',
+            '--sws-scaler=lanczos',
+        ],
+    },
+    SettingProperty.PlayerPreset_ExternalDisplay.value: {
+        'label': 'External Display',
+        'params': [
+            '--profile=gpu-hq',
+            '--scale=ewa_lanczossharp',
+            '--cscale=ewa_lanczossharp',
+            '--video-sync=display-resample',
+            '--interpolation',
+            '--tscale=oversample',
+            '--dither-depth=auto',
+            '--correct-downscaling=yes',
+            '--sigmoid-upscaling=yes',
+        ],
+    },
+}
+
 
 class MPVRendererSetting(RendererSetting):
     def __init__(self):
         self.playerPositionItem = None
         self.playerSizeItem = None
         self.playerHWItem = None
+        self.playerPresetItem = None
         Setting.load()
         self.setting_player_size = Setting.get(SettingProperty.PlayerSize,
                                                SettingProperty.PlayerSize_Normal.value)
@@ -520,6 +582,8 @@ class MPVRendererSetting(RendererSetting):
                                              SettingProperty.PlayerHW_Enable.value)
         self.setting_player_ontop = Setting.get(SettingProperty.PlayerOntop,
                                                 SettingProperty.PlayerOntop_True.value)
+        self.setting_player_preset = Setting.get(SettingProperty.PlayerPreset,
+                                                  SettingProperty.PlayerPreset_Default.value)
 
     def build_menu(self):
         self.playerPositionItem = MenuItem(_("Player Position"),
@@ -576,12 +640,26 @@ class MPVRendererSetting(RendererSetting):
         self.playerSizeItem.items()[self.setting_player_size].checked = True
         self.playerOntopItem.checked = True if self.setting_player_ontop == 1 else False
 
+        # Build preset submenu
+        self.playerPresetItem = MenuItem(_("Player Preset"),
+                                          children=App.build_menu_item_group([
+                                              _("Default"),
+                                              _("Low Latency"),
+                                              _("Compatible Image"),
+                                              _("External Display"),
+                                          ], self.on_renderer_preset_clicked))
+        # Clamp stored preset to valid range
+        if self.setting_player_preset not in MPV_PRESETS:
+            self.setting_player_preset = SettingProperty.PlayerPreset_Default.value
+        self.playerPresetItem.items()[self.setting_player_preset].checked = True
+
         return [
             MenuItem(_("Player Settings"), enabled=False),
             self.playerPositionItem,
             self.playerSizeItem,
             self.playerHWItem,
             self.playerOntopItem,
+            self.playerPresetItem,
         ]
 
     def reloadPlayer(self):
@@ -642,4 +720,11 @@ class MPVRendererSetting(RendererSetting):
                 i.checked = False
             self.playerPositionItem.items()[4].checked = True
             Setting.set(SettingProperty.PlayerPosition, SettingProperty.PlayerPosition_Center.value)
+        self.reloadPlayer()
+
+    def on_renderer_preset_clicked(self, item):
+        for i in self.playerPresetItem.items():
+            i.checked = False
+        item.checked = True
+        Setting.set(SettingProperty.PlayerPreset, item.data)
         self.reloadPlayer()
