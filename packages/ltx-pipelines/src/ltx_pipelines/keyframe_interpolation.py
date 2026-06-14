@@ -43,6 +43,41 @@ from ltx_pipelines.utils.media_io import encode_video
 from ltx_pipelines.utils.types import ModalitySpec, OffloadMode
 
 
+def validate_keyframe_indices(
+    images: list[ImageConditioningInput],
+    num_frames: int,
+) -> None:
+    """Validate keyframe frame indices before model loading.
+
+    Raises ``SystemExit`` with a clear message when any index is negative,
+    out of range ``[0, num_frames)``, or duplicated.
+    """
+    if not images:
+        return
+
+    errors: list[str] = []
+    seen: dict[int, int] = {}  # frame_idx -> 1-based occurrence index
+
+    for i, img in enumerate(images, start=1):
+        idx = img.frame_idx
+        if idx < 0:
+            errors.append(f"--image #{i}: frame index {idx} is negative")
+        elif idx >= num_frames:
+            errors.append(
+                f"--image #{i}: frame index {idx} is out of range "
+                f"(must be 0..{num_frames - 1} for --num-frames {num_frames})"
+            )
+        if idx in seen:
+            errors.append(
+                f"--image #{i}: frame index {idx} duplicates --image #{seen[idx]}"
+            )
+        else:
+            seen[idx] = i
+
+    if errors:
+        raise SystemExit("Invalid keyframe indices:\n  " + "\n  ".join(errors))
+
+
 class KeyframeInterpolationPipeline:
     """
     Keyframe-based Two-stage video interpolation pipeline.
@@ -239,6 +274,7 @@ def main() -> None:
     params = detect_params(checkpoint_path)
     parser = default_2_stage_arg_parser(params=params)
     args = parser.parse_args()
+    validate_keyframe_indices(args.images, args.num_frames)
     pipeline = KeyframeInterpolationPipeline(
         checkpoint_path=args.checkpoint_path,
         distilled_lora=args.distilled_lora,
