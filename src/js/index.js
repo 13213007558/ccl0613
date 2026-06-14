@@ -14,6 +14,7 @@ import chart03 from "./components/charts/chart-03";
 import map01 from "./components/map-01";
 import "./components/calendar-init.js";
 import "./components/image-resize";
+import initVideoPlayer from "./components/video-player";
 
 Alpine.plugin(persist);
 window.Alpine = Alpine;
@@ -55,6 +56,7 @@ document.addEventListener("DOMContentLoaded", () => {
   chart02();
   chart03();
   map01();
+  initVideoPlayer();
 });
 
 // Get the current year

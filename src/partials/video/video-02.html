@@ -1,11 +1,48 @@
-<div class="aspect-4/3 overflow-hidden rounded-lg">
-  <iframe
-    src="https://www.youtube.com/embed/dQw4w9WgXcQ"
-    title="YouTube video"
-    frameborder="0"
-    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-    allowfullscreen
-    class="w-full h-full"
+<!--
+  Video Card Partial — 16:9 aspect ratio
+  Configure via data attributes:
+    data-video-src   — YouTube embed URL
+    data-video-title — Accessible title for the video
+-->
+<div
+  class="video-card group relative aspect-video overflow-hidden rounded-lg cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
+  data-video-src="https://www.youtube.com/embed/dQw4w9WgXcQ"
+  data-video-title="YouTube video"
+  role="button"
+  tabindex="0"
+  aria-label="Play YouTube video"
+>
+  <!-- Thumbnail -->
+  <img
+    src="./images/video-thumb/thumb-16.png"
+    alt="Video thumbnail"
+    class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+  />
+  <!-- Dark overlay -->
+  <div
+    class="absolute inset-0 bg-gray-900/30 transition-colors duration-300 group-hover:bg-gray-900/40"
+  ></div>
+  <!-- Play icon -->
+  <div
+    class="absolute inset-0 flex items-center justify-center"
+    aria-hidden="true"
   >
-  </iframe>
+    <div
+      class="flex items-center justify-center w-16 h-16 rounded-full bg-white/90 shadow-lg transition-transform duration-300 group-hover:scale-110"
+    >
+      <svg
+        class="w-7 h-7 text-gray-800 ml-1"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+      >
+        <path d="M8 5v14l11-7z" />
+      </svg>
+    </div>
+  </div>
+  <!-- Title bar -->
+  <div
+    class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-gray-900/80 to-transparent px-4 py-3"
+  >
+    <p class="text-sm font-medium text-white truncate">YouTube video</p>
+  </div>
 </div>
