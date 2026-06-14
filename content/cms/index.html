@@ -1,0 +1,734 @@
+---
+title: "Tailwind CSS Content Publishing Queue - Flowbite"
+description: "Manage drafts, scheduled posts and failed publishes from a single content publishing queue and trigger batch processing — built with Tailwind CSS and Flowbite."
+layout: dashboard
+group: cms
+---
+<div class="p-4 bg-white block sm:flex items-center justify-between border-b border-gray-200 lg:mt-1.5 dark:bg-gray-800 dark:border-gray-700">
+    <div class="w-full mb-1">
+        <div class="mb-4">
+            <nav class="flex mb-5" aria-label="Breadcrumb">
+                <ol class="inline-flex items-center space-x-1 text-sm font-medium md:space-x-2">
+                  <li class="inline-flex items-center">
+                    <a href="#" class="inline-flex items-center text-gray-700 hover:text-primary-600 dark:text-gray-300 dark:hover:text-white">
+                      <svg class="w-5 h-5 mr-2.5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z"></path></svg>
+                      Home
+                    </a>
+                  </li>
+                  <li>
+                    <div class="flex items-center">
+                      <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path></svg>
+                      <a href="#" class="ml-1 text-gray-700 hover:text-primary-600 md:ml-2 dark:text-gray-300 dark:hover:text-white">Content</a>
+                    </div>
+                  </li>
+                  <li>
+                    <div class="flex items-center">
+                      <svg class="w-6 h-6 text-gray-400" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path></svg>
+                      <span class="ml-1 text-gray-400 md:ml-2 dark:text-gray-500" aria-current="page">Publishing queue</span>
+                    </div>
+                  </li>
+                </ol>
+            </nav>
+            <h1 class="text-xl font-semibold text-gray-900 sm:text-2xl dark:text-white">Publishing queue</h1>
+        </div>
+        <div class="items-center justify-between block sm:flex">
+            <div class="flex items-center mb-4 sm:mb-0">
+                <form class="sm:pr-3" action="#" method="GET">
+                    <label for="queue-search" class="sr-only">Search</label>
+                    <div class="relative w-48 mt-1 sm:w-64 xl:w-96">
+                        <div class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+                            <svg class="w-5 h-5 text-gray-500 dark:text-gray-400" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd"></path></svg>
+                        </div>
+                        <input type="text" name="queue-search" id="queue-search" data-queue-search class="bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-10 p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500" placeholder="Search content title or author">
+                    </div>
+                </form>
+            </div>
+            <div class="flex items-center ml-auto space-x-2 sm:space-x-3">
+                <button type="button" data-modal-target="create-draft-modal" data-modal-toggle="create-draft-modal" class="inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-center text-gray-900 bg-white border border-gray-300 rounded-lg hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                    <svg class="w-5 h-5 mr-2 -ml-1" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M9 4a1 1 0 011 1v4h4a1 1 0 110 2h-4v4a1 1 0 11-2 0v-4H5a1 1 0 110-2h3V5a1 1 0 011-1z"></path></svg>
+                    New draft
+                </button>
+                <button type="button" id="process-scheduled-btn" data-mode="scheduled" data-modal-target="process-modal" data-modal-toggle="process-modal" class="inline-flex items-center justify-center px-3 py-2 text-sm font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800 disabled:opacity-50 disabled:pointer-events-none">
+                    <svg class="w-5 h-5 mr-2 -ml-1" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-12a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V6z" clip-rule="evenodd"></path></svg>
+                    Process scheduled
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Status summary cards -->
+<div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center justify-between">
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Drafts</span>
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white" data-count="draft">0</h3>
+            </div>
+            <div class="flex items-center justify-center w-10 h-10 text-gray-600 bg-gray-100 rounded-lg dark:bg-gray-700 dark:text-gray-300">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z"></path><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd"></path></svg>
+            </div>
+        </div>
+        <p class="mt-2 text-xs font-normal text-gray-500 dark:text-gray-400">Awaiting review or scheduling</p>
+    </div>
+    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center justify-between">
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Scheduled</span>
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white" data-count="scheduled">0</h3>
+            </div>
+            <div class="flex items-center justify-center w-10 h-10 text-blue-600 bg-blue-100 rounded-lg dark:bg-blue-900 dark:text-blue-300">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M6 2a1 1 0 00-1 1v1H4a2 2 0 00-2 2v10a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2h-1V3a1 1 0 10-2 0v1H7V3a1 1 0 00-1-1zm0 5a1 1 0 000 2h8a1 1 0 100-2H6z" clip-rule="evenodd"></path></svg>
+            </div>
+        </div>
+        <p class="mt-2 text-xs font-normal text-gray-500 dark:text-gray-400">Queued for a future publish time</p>
+    </div>
+    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center justify-between">
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Failed</span>
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white" data-count="failed">0</h3>
+            </div>
+            <div class="flex items-center justify-center w-10 h-10 text-red-600 bg-red-100 rounded-lg dark:bg-red-900 dark:text-red-300">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg>
+            </div>
+        </div>
+        <p class="mt-2 text-xs font-normal text-gray-500 dark:text-gray-400">Needs attention before retrying</p>
+    </div>
+    <div class="p-4 bg-white border border-gray-200 rounded-lg shadow-sm dark:border-gray-700 dark:bg-gray-800">
+        <div class="flex items-center justify-between">
+            <div>
+                <span class="text-sm font-medium text-gray-500 dark:text-gray-400">Published</span>
+                <h3 class="text-2xl font-bold text-gray-900 dark:text-white" data-count="published">0</h3>
+            </div>
+            <div class="flex items-center justify-center w-10 h-10 text-green-600 bg-green-100 rounded-lg dark:bg-green-900 dark:text-green-300">
+                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+            </div>
+        </div>
+        <p class="mt-2 text-xs font-normal text-gray-500 dark:text-gray-400">Live in the last 7 days</p>
+    </div>
+</div>
+
+<!-- Toolbar: status filters + batch actions -->
+<div class="flex flex-col gap-3 p-4 bg-white border-t border-b border-gray-200 lg:flex-row lg:items-center lg:justify-between dark:bg-gray-800 dark:border-gray-700">
+    <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by status" data-filter-group>
+        <button type="button" data-filter="all" aria-pressed="true" class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">
+            All <span class="ml-2 text-xs font-semibold" data-pill-count="all">0</span>
+        </button>
+        <button type="button" data-filter="draft" aria-pressed="false" class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-gray-900 bg-white border border-gray-200 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+            Draft <span class="ml-2 text-xs font-semibold text-gray-500 dark:text-gray-400" data-pill-count="draft">0</span>
+        </button>
+        <button type="button" data-filter="scheduled" aria-pressed="false" class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-gray-900 bg-white border border-gray-200 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+            Scheduled <span class="ml-2 text-xs font-semibold text-gray-500 dark:text-gray-400" data-pill-count="scheduled">0</span>
+        </button>
+        <button type="button" data-filter="failed" aria-pressed="false" class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-gray-900 bg-white border border-gray-200 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+            Failed <span class="ml-2 text-xs font-semibold text-gray-500 dark:text-gray-400" data-pill-count="failed">0</span>
+        </button>
+        <button type="button" data-filter="published" aria-pressed="false" class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-gray-900 bg-white border border-gray-200 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+            Published <span class="ml-2 text-xs font-semibold text-gray-500 dark:text-gray-400" data-pill-count="published">0</span>
+        </button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+        <span class="text-sm font-normal text-gray-500 dark:text-gray-400"><span class="font-semibold text-gray-900 dark:text-white" data-selected-count>0</span> selected</span>
+        <button type="button" id="retry-failed-btn" data-mode="retry" data-modal-target="process-modal" data-modal-toggle="process-modal" class="inline-flex items-center px-3 py-2 text-sm font-medium text-center rounded-lg text-yellow-800 bg-yellow-50 border border-yellow-300 hover:bg-yellow-100 focus:ring-4 focus:ring-yellow-200 dark:bg-gray-800 dark:text-yellow-300 dark:border-yellow-700 dark:hover:bg-gray-700 dark:focus:ring-yellow-900 disabled:opacity-50 disabled:pointer-events-none">
+            <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"></path></svg>
+            Retry failed
+        </button>
+        <button type="button" id="process-selected-btn" data-mode="selected" data-modal-target="process-modal" data-modal-toggle="process-modal" disabled class="inline-flex items-center px-3 py-2 text-sm font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800 disabled:opacity-50 disabled:pointer-events-none">
+            <svg class="w-4 h-4 mr-2" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"></path></svg>
+            Process selected
+        </button>
+    </div>
+</div>
+
+<!-- Queue table -->
+<div class="flex flex-col">
+    <div class="overflow-x-auto">
+        <div class="inline-block min-w-full align-middle">
+            <div class="overflow-hidden shadow">
+                <table class="min-w-full divide-y divide-gray-200 table-fixed dark:divide-gray-600">
+                    <thead class="bg-gray-100 dark:bg-gray-700">
+                        <tr>
+                            <th scope="col" class="p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-all" type="checkbox" data-select-all class="w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-all" class="sr-only">Select all</label>
+                                </div>
+                            </th>
+                            <th scope="col" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">Content</th>
+                            <th scope="col" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400 hidden lg:table-cell">Channel</th>
+                            <th scope="col" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">Scheduled for</th>
+                            <th scope="col" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">Status</th>
+                            <th scope="col" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400 hidden xl:table-cell">Last update</th>
+                            <th scope="col" class="p-4 text-xs font-medium text-left text-gray-500 uppercase dark:text-gray-400">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200 dark:bg-gray-800 dark:divide-gray-700" data-queue-body>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="1" data-status="scheduled" data-title="Spring product launch announcement" data-author="Alex Rivera">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-1" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-1" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Spring product launch announcement</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Marketing · by Alex Rivera</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Web + Email</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">15 Jun 2026, 09:00</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">2 hours ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="2" data-status="draft" data-title="How we cut build times by 40%" data-author="Priya Nadar">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-2" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-2" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">How we cut build times by 40%</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Engineering · by Priya Nadar</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Blog</td>
+                            <td class="p-4 text-sm font-normal text-gray-400 whitespace-nowrap dark:text-gray-500">&mdash;</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">1 day ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="3" data-status="failed" data-title="Customer story: Acme Corp" data-author="Alex Rivera">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-3" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-3" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Customer story: Acme Corp</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Marketing · by Alex Rivera</div>
+                                <div class="mt-1 text-xs font-normal text-red-600 dark:text-red-400">Failed: hero image asset missing</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Web</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">13 Jun 2026, 10:00</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">1 day ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="4" data-status="scheduled" data-title="Q2 changelog roundup" data-author="Sam Okafor">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-4" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-4" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Q2 changelog roundup</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Product · by Sam Okafor</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Blog</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">16 Jun 2026, 14:00</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">5 hours ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="5" data-status="published" data-title="Security advisory: TLS update" data-author="Priya Nadar">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-5" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-5" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Security advisory: TLS update</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Engineering · by Priya Nadar</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Web + Email</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">12 Jun 2026, 08:00</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">2 days ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="6" data-status="draft" data-title="Designing for dark mode" data-author="Mia Chen">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-6" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-6" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Designing for dark mode</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Design · by Mia Chen</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Blog</td>
+                            <td class="p-4 text-sm font-normal text-gray-400 whitespace-nowrap dark:text-gray-500">&mdash;</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">3 hours ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="7" data-status="failed" data-title="Release notes v2.1" data-author="Sam Okafor">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-7" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-7" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Release notes v2.1</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Product · by Sam Okafor</div>
+                                <div class="mt-1 text-xs font-normal text-red-600 dark:text-red-400">Failed: invalid front matter</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Blog + Web</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">13 Jun 2026, 12:00</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">6 hours ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="8" data-status="scheduled" data-title="Webinar: scaling Hugo sites" data-author="Alex Rivera">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-8" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-8" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Webinar: scaling Hugo sites</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Marketing · by Alex Rivera</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Email</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">18 Jun 2026, 16:30</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">30 minutes ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                        <tr class="queue-row hover:bg-gray-100 dark:hover:bg-gray-700" data-id="9" data-status="published" data-title="Welcome to the new docs" data-author="Mia Chen">
+                            <td class="w-4 p-4">
+                                <div class="flex items-center">
+                                    <input id="checkbox-9" type="checkbox" class="queue-checkbox w-4 h-4 border-gray-300 rounded bg-gray-50 focus:ring-3 focus:ring-primary-300 dark:focus:ring-primary-600 dark:ring-offset-gray-800 dark:bg-gray-700 dark:border-gray-600">
+                                    <label for="checkbox-9" class="sr-only">Select row</label>
+                                </div>
+                            </td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">
+                                <div class="text-base font-semibold text-gray-900 dark:text-white">Welcome to the new docs</div>
+                                <div class="text-sm font-normal text-gray-500 dark:text-gray-400">Docs · by Mia Chen</div>
+                            </td>
+                            <td class="p-4 text-base font-medium text-gray-900 whitespace-nowrap dark:text-white hidden lg:table-cell">Web</td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400">10 Jun 2026, 11:00</td>
+                            <td class="p-4 whitespace-nowrap" data-status-cell></td>
+                            <td class="p-4 text-sm font-normal text-gray-500 whitespace-nowrap dark:text-gray-400 hidden xl:table-cell">4 days ago</td>
+                            <td class="p-4 space-x-1 whitespace-nowrap" data-actions-cell></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <!-- Empty state when a filter or search has no matches -->
+                <div data-empty-state class="hidden p-8 text-center bg-white dark:bg-gray-800">
+                    <svg class="w-10 h-10 mx-auto mb-3 text-gray-400 dark:text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path></svg>
+                    <p class="text-sm font-normal text-gray-500 dark:text-gray-400">No content matches the current filter.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Footer / pagination -->
+<div class="sticky bottom-0 right-0 items-center w-full p-4 bg-white border-t border-gray-200 sm:flex sm:justify-between dark:bg-gray-800 dark:border-gray-700">
+    <div class="flex items-center mb-4 sm:mb-0">
+        <a href="#" class="inline-flex justify-center p-1 text-gray-500 rounded cursor-pointer hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">
+            <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+        </a>
+        <a href="#" class="inline-flex justify-center p-1 mr-2 text-gray-500 rounded cursor-pointer hover:text-gray-900 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">
+            <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path></svg>
+        </a>
+        <span class="text-sm font-normal text-gray-500 dark:text-gray-400">Showing <span class="font-semibold text-gray-900 dark:text-white" data-shown-count>0</span> of <span class="font-semibold text-gray-900 dark:text-white" data-total-count>0</span></span>
+    </div>
+    <div class="flex items-center space-x-3">
+        <a href="#" class="inline-flex items-center justify-center flex-1 px-3 py-2 text-sm font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">
+            <svg class="w-5 h-5 mr-1 -ml-1" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd"></path></svg>
+            Previous
+        </a>
+        <a href="#" class="inline-flex items-center justify-center flex-1 px-3 py-2 text-sm font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">
+            Next
+            <svg class="w-5 h-5 ml-1 -mr-1" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd"></path></svg>
+        </a>
+    </div>
+</div>
+
+<!-- Process confirmation modal -->
+<div class="fixed left-0 right-0 z-50 items-center justify-center hidden overflow-x-hidden overflow-y-auto top-4 md:inset-0 h-modal sm:h-full" id="process-modal">
+    <div class="relative w-full h-full max-w-md px-4 md:h-auto">
+        <div class="relative bg-white rounded-lg shadow dark:bg-gray-800">
+            <div class="flex justify-end p-2">
+                <button type="button" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center dark:hover:bg-gray-700 dark:hover:text-white" data-modal-hide="process-modal">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                    <span class="sr-only">Close modal</span>
+                </button>
+            </div>
+            <div class="p-6 pt-0 text-center">
+                <svg class="w-16 h-16 mx-auto text-primary-600 dark:text-primary-500" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"></path></svg>
+                <h3 class="mt-5 text-lg font-semibold text-gray-900 dark:text-white" data-modal-title>Process publishing queue</h3>
+                <p class="mt-2 mb-6 text-sm text-gray-500 dark:text-gray-400" data-modal-desc>This will publish the selected content items.</p>
+                <button type="button" id="confirm-process-btn" data-modal-hide="process-modal" class="text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 font-medium rounded-lg text-sm inline-flex items-center px-5 py-2.5 text-center mr-2 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">
+                    Yes, process now
+                </button>
+                <button type="button" data-modal-hide="process-modal" class="text-gray-900 bg-white hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 border border-gray-200 font-medium inline-flex items-center rounded-lg text-sm px-5 py-2.5 text-center dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- New draft modal -->
+<div class="fixed left-0 right-0 z-50 items-center justify-center hidden overflow-x-hidden overflow-y-auto top-4 md:inset-0 h-modal sm:h-full" id="create-draft-modal">
+    <div class="relative w-full h-full max-w-lg px-4 md:h-auto">
+        <div class="relative bg-white rounded-lg shadow dark:bg-gray-800">
+            <div class="flex items-start justify-between p-5 border-b border-gray-200 rounded-t dark:border-gray-700">
+                <h3 class="text-xl font-semibold dark:text-white">New draft</h3>
+                <button type="button" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center dark:hover:bg-gray-700 dark:hover:text-white" data-modal-toggle="create-draft-modal">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+                    <span class="sr-only">Close modal</span>
+                </button>
+            </div>
+            <div class="p-6 space-y-6">
+                <form action="#">
+                    <div class="grid grid-cols-6 gap-6">
+                        <div class="col-span-6">
+                            <label for="draft-title" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Title</label>
+                            <input type="text" name="draft-title" id="draft-title" class="shadow-sm bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500" placeholder="Type a content title" required>
+                        </div>
+                        <div class="col-span-6 sm:col-span-3">
+                            <label for="draft-channel" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Channel</label>
+                            <select id="draft-channel" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
+                                <option selected>Blog</option>
+                                <option>Web</option>
+                                <option>Email</option>
+                                <option>Web + Email</option>
+                            </select>
+                        </div>
+                        <div class="col-span-6 sm:col-span-3">
+                            <label for="draft-schedule" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Schedule for</label>
+                            <input type="datetime-local" name="draft-schedule" id="draft-schedule" class="shadow-sm bg-gray-50 border border-gray-300 text-gray-900 sm:text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500">
+                        </div>
+                        <div class="col-span-6">
+                            <label for="draft-summary" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Summary</label>
+                            <textarea id="draft-summary" rows="4" class="block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border border-gray-300 focus:ring-primary-500 focus:border-primary-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-primary-500 dark:focus:border-primary-500" placeholder="Write a short summary for editors"></textarea>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="items-center p-6 border-t border-gray-200 rounded-b dark:border-gray-700">
+                <button class="text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800" type="button" data-modal-hide="create-draft-modal">Save draft</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div id="queue-toast" class="fixed z-50 flex items-center hidden w-full max-w-xs p-4 text-gray-500 bg-white rounded-lg shadow-sm bottom-5 right-5 dark:text-gray-400 dark:bg-gray-800" role="alert">
+    <div class="inline-flex items-center justify-center shrink-0 w-8 h-8 text-green-500 bg-green-100 rounded-lg dark:bg-green-800 dark:text-green-200">
+        <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>
+        <span class="sr-only">Success icon</span>
+    </div>
+    <div class="ml-3 text-sm font-normal" data-toast-msg>Done.</div>
+    <button type="button" class="ml-auto -mx-1.5 -my-1.5 bg-white text-gray-400 hover:text-gray-900 rounded-lg focus:ring-2 focus:ring-gray-300 p-1.5 hover:bg-gray-100 inline-flex items-center justify-center h-8 w-8 dark:text-gray-500 dark:hover:text-white dark:bg-gray-800 dark:hover:bg-gray-700" data-toast-dismiss aria-label="Close">
+        <svg class="w-3 h-3" fill="none" viewBox="0 0 14 14" xmlns="http://www.w3.org/2000/svg"><path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 1 6 6m0 0 6 6M7 7l6-6M7 7l-6 6"></path></svg>
+    </button>
+</div>
+
+<script>
+(function () {
+    "use strict";
+
+    var STATUS = {
+        draft:      { label: "Draft",         badge: "inline-flex items-center gap-1.5 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-800 dark:bg-gray-700 dark:text-gray-300",   dot: "h-1.5 w-1.5 rounded-full bg-gray-500" },
+        scheduled:  { label: "Scheduled",     badge: "inline-flex items-center gap-1.5 rounded-full bg-blue-100 px-2.5 py-1 text-xs font-medium text-blue-800 dark:bg-blue-900 dark:text-blue-300",   dot: "h-1.5 w-1.5 rounded-full bg-blue-500" },
+        publishing: { label: "Publishing\u2026", badge: "inline-flex items-center gap-1.5 rounded-full bg-yellow-100 px-2.5 py-1 text-xs font-medium text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300", dot: "h-1.5 w-1.5 rounded-full bg-yellow-500 animate-pulse" },
+        published:  { label: "Published",     badge: "inline-flex items-center gap-1.5 rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-800 dark:bg-green-900 dark:text-green-300", dot: "h-1.5 w-1.5 rounded-full bg-green-500" },
+        failed:     { label: "Failed",        badge: "inline-flex items-center gap-1.5 rounded-full bg-red-100 px-2.5 py-1 text-xs font-medium text-red-800 dark:bg-red-900 dark:text-red-300",      dot: "h-1.5 w-1.5 rounded-full bg-red-500" }
+    };
+
+    var ACTIONABLE = { draft: true, scheduled: true, failed: true };
+
+    var body = document.querySelector("[data-queue-body]");
+    if (!body) { return; }
+
+    var rows = Array.prototype.slice.call(body.querySelectorAll(".queue-row"));
+    var selectAll = document.querySelector("[data-select-all]");
+    var filterGroup = document.querySelector("[data-filter-group]");
+    var searchInput = document.querySelector("[data-queue-search]");
+    var processSelectedBtn = document.getElementById("process-selected-btn");
+    var retryFailedBtn = document.getElementById("retry-failed-btn");
+    var processScheduledBtn = document.getElementById("process-scheduled-btn");
+    var confirmBtn = document.getElementById("confirm-process-btn");
+    var modalTitle = document.querySelector("[data-modal-title]");
+    var modalDesc = document.querySelector("[data-modal-desc]");
+    var emptyState = document.querySelector("[data-empty-state]");
+    var toast = document.getElementById("queue-toast");
+    var toastMsg = toast ? toast.querySelector("[data-toast-msg]") : null;
+    var toastDismiss = toast ? toast.querySelector("[data-toast-dismiss]") : null;
+
+    var activeFilter = "all";
+    var pendingMode = null;
+    var toastTimer = null;
+
+    function statusOf(row) { return row.getAttribute("data-status"); }
+
+    function renderBadge(row) {
+        var cell = row.querySelector("[data-status-cell]");
+        if (!cell) { return; }
+        var s = STATUS[statusOf(row)] || STATUS.draft;
+        var badge = document.createElement("span");
+        badge.className = s.badge;
+        var dot = document.createElement("span");
+        dot.className = s.dot;
+        badge.appendChild(dot);
+        badge.appendChild(document.createTextNode(s.label));
+        cell.innerHTML = "";
+        cell.appendChild(badge);
+    }
+
+    function renderActions(row) {
+        var cell = row.querySelector("[data-actions-cell]");
+        if (!cell) { return; }
+        var status = statusOf(row);
+        var html = "";
+        if (status === "draft" || status === "scheduled") {
+            html += '<button type="button" data-row-action="publish" class="inline-flex items-center px-3 py-2 text-xs font-medium text-center text-white rounded-lg bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800">' +
+                '<svg class="w-3.5 h-3.5 mr-1.5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"></path></svg>Publish now</button>';
+        } else if (status === "failed") {
+            html += '<button type="button" data-row-action="retry" class="inline-flex items-center px-3 py-2 text-xs font-medium text-center rounded-lg text-yellow-800 bg-yellow-50 border border-yellow-300 hover:bg-yellow-100 focus:ring-4 focus:ring-yellow-200 dark:bg-gray-800 dark:text-yellow-300 dark:border-yellow-700 dark:hover:bg-gray-700 dark:focus:ring-yellow-900">' +
+                '<svg class="w-3.5 h-3.5 mr-1.5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd"></path></svg>Retry</button>';
+        } else if (status === "publishing") {
+            html += '<button type="button" disabled class="inline-flex items-center px-3 py-2 text-xs font-medium text-center text-gray-500 bg-white border border-gray-200 rounded-lg cursor-not-allowed dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600">' +
+                '<svg class="w-3.5 h-3.5 mr-1.5 animate-spin" fill="none" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg>Processing</button>';
+        } else {
+            html += '<a href="#" class="inline-flex items-center px-3 py-2 text-xs font-medium text-center text-gray-900 bg-white border border-gray-200 rounded-lg hover:bg-gray-100 focus:ring-4 focus:ring-primary-300 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700 dark:focus:ring-gray-700">' +
+                '<svg class="w-3.5 h-3.5 mr-1.5" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M10 12a2 2 0 100-4 2 2 0 000 4z"></path><path fill-rule="evenodd" d="M.458 10C1.732 5.943 5.522 3 10 3s8.268 2.943 9.542 7c-1.274 4.057-5.064 7-9.542 7S1.732 14.057.458 10zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clip-rule="evenodd"></path></svg>View</a>';
+        }
+        html += '<button type="button" class="inline-flex items-center p-2 text-sm font-medium text-gray-500 rounded-lg hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white">' +
+            '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z"></path><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd"></path></svg><span class="sr-only">Edit</span></button>';
+        cell.innerHTML = html;
+    }
+
+    function setStatus(row, status) {
+        row.setAttribute("data-status", status);
+        renderBadge(row);
+        renderActions(row);
+    }
+
+    function countBy(status) {
+        var n = 0;
+        for (var i = 0; i < rows.length; i++) { if (statusOf(rows[i]) === status) { n++; } }
+        return n;
+    }
+
+    function setText(selector, value) {
+        var els = document.querySelectorAll(selector);
+        for (var i = 0; i < els.length; i++) { els[i].textContent = String(value); }
+    }
+
+    function matchesSearch(row, term) {
+        if (!term) { return true; }
+        var hay = (row.getAttribute("data-title") + " " + row.getAttribute("data-author")).toLowerCase();
+        return hay.indexOf(term) !== -1;
+    }
+
+    function applyFilter() {
+        var term = searchInput ? searchInput.value.trim().toLowerCase() : "";
+        var shown = 0;
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            var visible = (activeFilter === "all" || statusOf(row) === activeFilter) && matchesSearch(row, term);
+            row.classList.toggle("hidden", !visible);
+            if (visible) { shown++; }
+            if (!visible) {
+                var cb = row.querySelector(".queue-checkbox");
+                if (cb) { cb.checked = false; }
+            }
+        }
+        if (emptyState) { emptyState.classList.toggle("hidden", shown !== 0); }
+        setText("[data-shown-count]", shown);
+        updateSelection();
+    }
+
+    function refreshCounts() {
+        var statuses = ["draft", "scheduled", "failed", "published"];
+        var all = 0;
+        for (var i = 0; i < statuses.length; i++) {
+            var c = countBy(statuses[i]);
+            all += c;
+            setText('[data-count="' + statuses[i] + '"]', c);
+            setText('[data-pill-count="' + statuses[i] + '"]', c);
+        }
+        setText('[data-pill-count="all"]', rows.length);
+        setText("[data-total-count]", rows.length);
+        if (retryFailedBtn) { retryFailedBtn.disabled = countBy("failed") === 0; }
+        if (processScheduledBtn) { processScheduledBtn.disabled = countBy("scheduled") === 0; }
+    }
+
+    function selectedRows() {
+        var out = [];
+        for (var i = 0; i < rows.length; i++) {
+            var cb = rows[i].querySelector(".queue-checkbox");
+            if (cb && cb.checked && !rows[i].classList.contains("hidden")) { out.push(rows[i]); }
+        }
+        return out;
+    }
+
+    function updateSelection() {
+        var sel = selectedRows();
+        setText("[data-selected-count]", sel.length);
+        var actionable = sel.filter(function (r) { return ACTIONABLE[statusOf(r)]; });
+        if (processSelectedBtn) { processSelectedBtn.disabled = actionable.length === 0; }
+        if (selectAll) {
+            var visible = rows.filter(function (r) { return !r.classList.contains("hidden"); });
+            var checked = visible.filter(function (r) {
+                var cb = r.querySelector(".queue-checkbox");
+                return cb && cb.checked;
+            });
+            selectAll.checked = visible.length > 0 && checked.length === visible.length;
+            selectAll.indeterminate = checked.length > 0 && checked.length < visible.length;
+        }
+    }
+
+    function targetsForMode(mode) {
+        if (mode === "selected") {
+            return selectedRows().filter(function (r) { return ACTIONABLE[statusOf(r)]; });
+        }
+        if (mode === "retry") {
+            return rows.filter(function (r) { return statusOf(r) === "failed"; });
+        }
+        if (mode === "scheduled") {
+            return rows.filter(function (r) { return statusOf(r) === "scheduled"; });
+        }
+        return [];
+    }
+
+    function processRows(targets, doneMsg) {
+        if (!targets || targets.length === 0) {
+            showToast("Nothing to process.");
+            return;
+        }
+        for (var i = 0; i < targets.length; i++) {
+            setStatus(targets[i], "publishing");
+            var cb = targets[i].querySelector(".queue-checkbox");
+            if (cb) { cb.checked = false; }
+        }
+        updateSelection();
+        var pending = targets.slice();
+        window.setTimeout(function () {
+            for (var j = 0; j < pending.length; j++) { setStatus(pending[j], "published"); }
+            refreshCounts();
+            applyFilter();
+            showToast(doneMsg || ("Processed " + pending.length + " item" + (pending.length === 1 ? "" : "s") + "."));
+        }, 1100);
+    }
+
+    function showToast(message) {
+        if (!toast || !toastMsg) { return; }
+        toastMsg.textContent = message;
+        toast.classList.remove("hidden");
+        if (toastTimer) { window.clearTimeout(toastTimer); }
+        toastTimer = window.setTimeout(function () { toast.classList.add("hidden"); }, 4000);
+    }
+
+    // --- Wiring ---
+    if (selectAll) {
+        selectAll.addEventListener("change", function () {
+            for (var i = 0; i < rows.length; i++) {
+                if (rows[i].classList.contains("hidden")) { continue; }
+                var cb = rows[i].querySelector(".queue-checkbox");
+                if (cb) { cb.checked = selectAll.checked; }
+            }
+            updateSelection();
+        });
+    }
+
+    body.addEventListener("change", function (e) {
+        if (e.target && e.target.classList && e.target.classList.contains("queue-checkbox")) {
+            updateSelection();
+        }
+    });
+
+    body.addEventListener("click", function (e) {
+        var btn = e.target.closest ? e.target.closest("[data-row-action]") : null;
+        if (!btn) { return; }
+        e.preventDefault();
+        var row = btn.closest(".queue-row");
+        if (!row) { return; }
+        var verb = btn.getAttribute("data-row-action") === "retry" ? "Retried" : "Published";
+        processRows([row], verb + ' "' + row.getAttribute("data-title") + '".');
+    });
+
+    if (filterGroup) {
+        filterGroup.addEventListener("click", function (e) {
+            var btn = e.target.closest ? e.target.closest("[data-filter]") : null;
+            if (!btn) { return; }
+            activeFilter = btn.getAttribute("data-filter");
+            var pills = filterGroup.querySelectorAll("[data-filter]");
+            for (var i = 0; i < pills.length; i++) {
+                var on = pills[i] === btn;
+                pills[i].setAttribute("aria-pressed", on ? "true" : "false");
+                if (on) {
+                    pills[i].className = "inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-white bg-primary-700 hover:bg-primary-800 focus:ring-4 focus:ring-primary-300 dark:bg-primary-600 dark:hover:bg-primary-700 dark:focus:ring-primary-800";
+                } else {
+                    pills[i].className = "inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-lg text-gray-900 bg-white border border-gray-200 hover:bg-gray-100 focus:ring-4 focus:ring-gray-100 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600 dark:hover:bg-gray-700 dark:focus:ring-gray-700";
+                }
+            }
+            applyFilter();
+        });
+    }
+
+    if (searchInput) {
+        searchInput.addEventListener("input", applyFilter);
+        var form = searchInput.closest("form");
+        if (form) { form.addEventListener("submit", function (e) { e.preventDefault(); applyFilter(); }); }
+    }
+
+    function bindTrigger(btn) {
+        if (!btn) { return; }
+        btn.addEventListener("click", function () {
+            pendingMode = btn.getAttribute("data-mode");
+            var targets = targetsForMode(pendingMode);
+            var n = targets.length;
+            if (modalTitle && modalDesc) {
+                if (pendingMode === "retry") {
+                    modalTitle.textContent = "Retry failed publishes";
+                    modalDesc.textContent = "This will attempt to publish " + n + " failed item" + (n === 1 ? "" : "s") + " again.";
+                } else if (pendingMode === "scheduled") {
+                    modalTitle.textContent = "Process scheduled content";
+                    modalDesc.textContent = "This will publish " + n + " scheduled item" + (n === 1 ? "" : "s") + " now.";
+                } else {
+                    modalTitle.textContent = "Process selected content";
+                    modalDesc.textContent = "This will publish " + n + " selected item" + (n === 1 ? "" : "s") + ".";
+                }
+            }
+        });
+    }
+    bindTrigger(processSelectedBtn);
+    bindTrigger(retryFailedBtn);
+    bindTrigger(processScheduledBtn);
+
+    if (confirmBtn) {
+        confirmBtn.addEventListener("click", function () {
+            var mode = pendingMode;
+            var targets = targetsForMode(mode);
+            processRows(targets);
+            pendingMode = null;
+        });
+    }
+
+    if (toastDismiss) {
+        toastDismiss.addEventListener("click", function () {
+            if (toast) { toast.classList.add("hidden"); }
+            if (toastTimer) { window.clearTimeout(toastTimer); }
+        });
+    }
+
+    // --- Init ---
+    for (var i = 0; i < rows.length; i++) { renderBadge(rows[i]); renderActions(rows[i]); }
+    refreshCounts();
+    applyFilter();
+})();
+</script>
