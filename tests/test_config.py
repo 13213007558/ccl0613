@@ -538,6 +538,84 @@ prepend_sys_path = [
             ],
         )
 
+    def test_version_locations_windows_spaces_and_percent(
+        self, pyproject_only_env
+    ):
+        # TOML array entries must not be subjected to the .ini string
+        # splitting/interpolation rules: Windows drive letters (colon),
+        # spaces and literal percent signs are preserved, while %(here)s
+        # is still interpolated.
+        cfg = pyproject_only_env
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+
+version_locations = [
+    "C:\\Users\\Me\\versions",
+    "C:/Program Files/versions",
+    "%(here)s/foo bar/versions",
+    "C:/100%done/versions"
+]
+"""
+            )
+
+        if "toml_alembic_config" in cfg.__dict__:
+            cfg.__dict__.pop("toml_alembic_config")
+
+        here = cfg._toml_file_path.absolute().parent.as_posix()
+        eq_(
+            cfg.get_version_locations_list(),
+            [
+                r"C:\Users\Me\versions",
+                "C:/Program Files/versions",
+                f"{here}/foo bar/versions",
+                "C:/100%done/versions",
+            ],
+        )
+
+    def test_prepend_sys_path_windows_spaces_and_percent(
+        self, pyproject_only_env
+    ):
+        # prepend_sys_path uses ':' as one of its legacy .ini split
+        # characters; TOML array entries must keep Windows drive letters,
+        # spaces and literal percent signs (e.g. %USERPROFILE%) intact and
+        # only interpolate %(here)s.
+        cfg = pyproject_only_env
+        with cfg._toml_file_path.open("wb") as file_:
+            file_.write(
+                rb"""
+
+[tool.alembic]
+script_location = "%(here)s/scripts"
+
+prepend_sys_path = [
+    "C:\\Program Files\\app",
+    "C:/Project One",
+    "%(here)s/path to/python",
+    "%USERPROFILE%/lib",
+    "."
+]
+"""
+            )
+
+        if "toml_alembic_config" in cfg.__dict__:
+            cfg.__dict__.pop("toml_alembic_config")
+
+        here = cfg._toml_file_path.absolute().parent.as_posix()
+        eq_(
+            cfg.get_prepend_sys_paths_list(),
+            [
+                r"C:\Program Files\app",
+                "C:/Project One",
+                f"{here}/path to/python",
+                "%USERPROFILE%/lib",
+                ".",
+            ],
+        )
+
     def test_write_hooks(self, pyproject_only_env):
 
         cfg = pyproject_only_env

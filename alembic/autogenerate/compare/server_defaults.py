@@ -48,14 +48,39 @@ def _render_server_default_for_compare(
         return None
 
 
-def _normalize_computed_default(sqltext: str) -> str:
-    """we want to warn if a computed sql expression has changed.  however
-    we don't want false positives and the warning is not that critical.
-    so filter out most forms of variability from the SQL text.
+def _strip_wrapping_parens(sqltext: str) -> str:
+    """Strip a pair of parentheses only when it wraps the *entire*
+    expression, applied repeatedly so ``((expr))`` becomes ``expr``.
 
+    Inner parentheses that affect operator precedence are preserved, so a
+    genuine structural change such as ``(a + b) * c`` vs ``a + (b * c)`` is
+    still detected.
     """
+    sqltext = sqltext.strip()
+    while len(sqltext) >= 2 and sqltext[0] == "(" and sqltext[-1] == ")":
+        depth = 0
+        for i, ch in enumerate(sqltext):
+            depth += (ch == "(") - (ch == ")")
+            if depth == 0 and i != len(sqltext) - 1:
+                # the opening paren closes before the end, so this pair does
+                # not wrap the whole expression (e.g. "(a) + (b)")
+                return sqltext
+        sqltext = sqltext[1:-1].strip()
+    return sqltext
 
-    return re.sub(r"[ \(\)'\"`\[\]\t\r\n]", "", sqltext).lower()
+
+def _normalize_computed_default(sqltext: str) -> str:
+    """Normalize a computed SQL expression for a crude equality check.
+
+    Databases routinely reflect a computed expression back with cosmetic
+    differences only -- a wrapping pair of parentheses, extra whitespace,
+    identifier quoting, or different letter case.  We strip exactly those so
+    they do not produce a spurious warning, while preserving operators,
+    operands and *inner* parentheses so that genuine expression changes are
+    still detected.
+    """
+    sqltext = _strip_wrapping_parens(sqltext)
+    return re.sub(r"[\s'\"`\[\]]", "", sqltext).casefold()
 
 
 def _compare_computed_default(

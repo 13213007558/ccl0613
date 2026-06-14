@@ -484,6 +484,31 @@ class Config:
                 )
             return value
 
+    def _interpolate_toml_value(self, value: str) -> str:
+        """Substitute ``%(name)s`` tokens in a value read from
+        ``pyproject.toml`` using :attr:`.Config.toml_args`.
+
+        Only ``%(name)s`` tokens whose name is present in ``toml_args``
+        (e.g. ``%(here)s`` plus any keys from ``config_args``) are
+        replaced; any other ``%`` characters are left untouched.  This
+        differs from a plain ``value % self.toml_args`` interpolation,
+        which treats stray percent signs as printf-style format directives.
+
+        As a result, TOML values such as ``version_locations`` or
+        ``prepend_sys_path`` array entries may safely contain Windows drive
+        letters, spaces, and literal percent signs (e.g. a path referring
+        to ``%USERPROFILE%``) without being mangled by the ``.ini`` string
+        splitting/interpolation rules or raising an error.
+        """
+
+        def _replace(match: re.Match[str]) -> str:
+            key = match.group(1)
+            if key in self.toml_args:
+                return str(self.toml_args[key])
+            return match.group(0)
+
+        return re.sub(r"%\(([^()]+)\)s", _replace, value)
+
     def _get_toml_config_value(
         self, name: str, default: Optional[Any] = None
     ) -> Union[
@@ -497,21 +522,28 @@ class Config:
             return default
         if value is not None:
             if isinstance(value, str):
-                value = value % (self.toml_args)
+                value = self._interpolate_toml_value(value)
             elif isinstance(value, list):
                 if value and isinstance(value[0], dict):
                     value = [
-                        {k: v % (self.toml_args) for k, v in dv.items()}
+                        {
+                            k: self._interpolate_toml_value(v)
+                            for k, v in dv.items()
+                        }
                         for dv in value
                     ]
                 else:
                     value = cast(
-                        "list[str]", [v % (self.toml_args) for v in value]
+                        "list[str]",
+                        [self._interpolate_toml_value(v) for v in value],
                     )
             elif isinstance(value, dict):
                 value = cast(
                     "dict[str, str]",
-                    {k: v % (self.toml_args) for k, v in value.items()},
+                    {
+                        k: self._interpolate_toml_value(v)
+                        for k, v in value.items()
+                    },
                 )
             elif isinstance(value, int):
                 return value
