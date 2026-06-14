@@ -178,25 +178,60 @@ class SQLExecute(object):
 
         return (title, cursor, headers, status)
 
-    def tables(self) -> Generator[tuple[str], None, None]:
-        """Yields table names"""
+    def tables(self) -> Generator[tuple[str, str], None, None]:
+        """Yields (schema_name, table_name) tuples for all attached databases."""
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
-            _logger.debug("Tables Query. sql: %r", self.tables_query)
-            cur.execute(self.tables_query)
-            for row in cur:
-                yield row
+            cur.execute("PRAGMA database_list")
+            databases = [(row[1], row[2]) for row in cur.fetchall()]
+        for schema_name, _ in databases:
+            query = (
+                f'SELECT name FROM "{schema_name}".sqlite_master '
+                "WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' "
+                "AND name NOT LIKE 'sqlean_%' ORDER BY 1"
+            )
+            with closing(self.conn.cursor()) as cur:
+                try:
+                    cur.execute(query)
+                    for row in cur:
+                        yield (schema_name, row[0])
+                except OperationalError:
+                    continue
 
-    def table_columns(self) -> Generator[tuple[str, str], None, None]:
-        """Yields column names"""
+    def table_columns(self) -> Generator[tuple[str, str, str], None, None]:
+        """Yields (schema_name, table_name, column_name) tuples for all attached databases."""
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
-            _logger.debug("Columns Query. sql: %r", self.table_columns_query)
-            cur.execute(self.table_columns_query)
-            for row in cur:
-                yield row
+            cur.execute("PRAGMA database_list")
+            databases = [(row[1], row[2]) for row in cur.fetchall()]
+        for schema_name, _ in databases:
+            # Get table/view names from this schema's sqlite_master
+            tables_query = (
+                f'SELECT name FROM "{schema_name}".sqlite_master '
+                "WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' "
+                "AND name NOT LIKE 'sqlean_%' ORDER BY 1"
+            )
+            with closing(self.conn.cursor()) as cur:
+                try:
+                    cur.execute(tables_query)
+                    table_names = [row[0] for row in cur.fetchall()]
+                except OperationalError:
+                    continue
+
+            # Use PRAGMA schema.table_info() to correctly resolve columns
+            # in the attached database (pragma_table_info() function always
+            # resolves unqualified names against the main schema).
+            for table_name in table_names:
+                pragma_query = f'PRAGMA "{schema_name}".table_info("{table_name}")'
+                with closing(self.conn.cursor()) as cur:
+                    try:
+                        cur.execute(pragma_query)
+                        for row in cur:
+                            yield (schema_name, table_name, row[1])
+                    except OperationalError:
+                        continue
 
     def databases(self) -> Generator[str, None, None]:
         if not self.conn:

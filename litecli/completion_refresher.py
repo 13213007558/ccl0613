@@ -118,9 +118,10 @@ def refresh_databases(completer: SQLCompleter, executor: SQLExecute) -> None:
 
 @refresher("schemata")
 def refresh_schemata(completer: SQLCompleter, executor: SQLExecute) -> None:
-    # name of the current database.
-    completer.extend_schemata(executor.dbname)
-    completer.set_dbname(executor.dbname)
+    # Register all attached databases (including "main") as schema keys.
+    for schema in executor.databases():
+        completer.extend_schemata(schema)
+    completer.set_dbname("main")
 
 
 @refresher("tables")

@@ -1024,6 +1024,8 @@ def need_completion_refresh(queries: str) -> bool:
                 "\\u",
                 "connect",
                 "drop",
+                "attach",
+                "detach",
             ):
                 return True
         except Exception:

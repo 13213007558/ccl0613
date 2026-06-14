@@ -311,7 +311,7 @@ class SQLCompleter(Completer):
     def extend_relations(self, data: Iterable[Sequence[str]], kind: str) -> None:
         """Extend metadata for tables or views
 
-        :param data: list of (rel_name, ) tuples
+        :param data: list of (schema, rel_name) or (schema, rel_name, col_name) tuples
         :param kind: either 'tables' or 'views'
         :return:
         """
@@ -329,21 +329,22 @@ class SQLCompleter(Completer):
         # column names. Default to an asterisk
         metadata = self.dbmetadata[kind]
         for relname in data:
+            if len(relname) >= 3:
+                schema, table = relname[0], relname[1]
+            elif len(relname) == 2:
+                schema, table = relname[0], relname[1]
+            else:
+                schema, table = self.dbname, relname[0]
             try:
-                metadata[self.dbname][relname[0]] = ["*"]
+                metadata[schema][table] = ["*"]
             except KeyError:
-                _logger.error(
-                    "%r %r listed in unrecognized schema %r",
-                    kind,
-                    relname[0],
-                    self.dbname,
-                )
-            self.all_completions.add(relname[0])
+                metadata[schema] = {table: ["*"]}
+            self.all_completions.add(table)
 
     def extend_columns(self, column_data: Iterable[Sequence[str]], kind: str) -> None:
         """Extend column metadata
 
-        :param column_data: list of (rel_name, column_name) tuples
+        :param column_data: list of (schema, rel_name, column_name) or (rel_name, column_name) tuples
         :param kind: either 'tables' or 'views'
         :return:
         """
@@ -358,8 +359,19 @@ class SQLCompleter(Completer):
             column_data = []
 
         metadata = self.dbmetadata[kind]
-        for relname, column in column_data:
-            metadata[self.dbname][relname].append(column)
+        for item in column_data:
+            if len(item) >= 3:
+                schema, relname, column = item[0], item[1], item[2]
+            else:
+                schema, relname, column = self.dbname, item[0], item[1]
+            try:
+                metadata[schema][relname].append(column)
+            except KeyError:
+                # Table not yet registered (e.g. if extend_relations was skipped
+                # or ran after extend_columns for some reason).
+                metadata.setdefault(schema, {})
+                metadata[schema].setdefault(relname, ["*"])
+                metadata[schema][relname].append(column)
             self.all_completions.add(column)
 
     def extend_functions(self, func_data: Iterable[Sequence[str]]) -> None:
@@ -504,6 +516,11 @@ class SQLCompleter(Completer):
             elif suggestion["type"] == "database":
                 dbs = self.find_matches(word_before_cursor, self.databases)
                 completions.extend(dbs)
+
+            elif suggestion["type"] == "schema":
+                schema_names = list(self.dbmetadata["tables"].keys())
+                schema_matches = self.find_matches(word_before_cursor, schema_names)
+                completions.extend(schema_matches)
 
             elif suggestion["type"] == "keyword":
                 keywords = self.find_matches(

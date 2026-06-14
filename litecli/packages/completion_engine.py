@@ -20,6 +20,20 @@ def suggest_type(full_text: str, text_before_cursor: str) -> list[dict[str, Any]
 
     identifier: Identifier | None = None
 
+    # When the cursor is right after a trailing dot in a dotted identifier
+    # (e.g., "schema.table."), many_punctuations extracts just "." which
+    # sqlparse treats as Punctuation, not Identifier. Re-extract using
+    # all_punctuations to get the full dotted name and parse it properly.
+    if word_before_cursor == ".":
+        broader_word = last_word(text_before_cursor, include="all_punctuations")
+        if "." in broader_word and len(broader_word) > 1:
+            bp = sqlparse.parse(broader_word)[0]
+            if bp.tokens and isinstance(bp.tokens[0], Identifier):
+                ident = bp.tokens[0]
+                if ident.get_parent_name() and ident.get_real_name():
+                    identifier = ident
+                    word_before_cursor = broader_word
+
     # here should be removed once sqlparse has been fixed
     try:
         # If we've partially typed a word then word_before_cursor won't be an empty
@@ -332,7 +346,7 @@ def suggest_based_on_last_token(
 
 
 def identifies(id: Any, schema: str | None, table: str, alias: str | None) -> bool:
-    return (id == alias) or (id == table) or (schema is not None and (id == schema + "." + table))
+    return (id == alias) or (id == table) or (id == schema) or (schema is not None and (id == schema + "." + table))
 
 
 def _get_parent_name(identifier: Identifier | None) -> str | list[str]:
