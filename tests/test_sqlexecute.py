@@ -392,3 +392,96 @@ def test_time_null(executor):
     run(executor, """insert into time_null values(null)""")
     results = run(executor, """select * from time_null""")
     assert_result_equal(results, headers=["a"], rows=[(None,)])
+
+
+@dbtest
+def test_select_status(executor):
+    """SELECT should produce 'N row(s) in set' status."""
+    run(executor, "create table t(id integer, val text)")
+    run(executor, "insert into t values (1, 'a'), (2, 'b')")
+    results = run(executor, "select * from t")
+    assert_result_equal(results, headers=["id", "val"], rows=[(1, "a"), (2, "b")])
+
+
+@dbtest
+def test_cte_select_status(executor):
+    """WITH ... SELECT should produce 'N row(s) in set' status."""
+    run(executor, "create table t(id integer, val text)")
+    run(executor, "insert into t values (1, 'a'), (2, 'b')")
+    results = run(executor, "with cte as (select * from t) select * from cte")
+    assert_result_equal(results, headers=["id", "val"], rows=[(1, "a"), (2, "b")])
+
+
+@dbtest
+def test_normal_dml_status(executor):
+    """Normal INSERT/UPDATE/DELETE should produce 'Query OK, N row(s) affected'."""
+    run(executor, "create table t(id integer, val text)")
+
+    # INSERT
+    results = run(executor, "insert into t values (1, 'a'), (2, 'b'), (3, 'c')")
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK, 3 rows affected"}]
+
+    # UPDATE
+    results = run(executor, "update t set val = 'x' where id <= 2")
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK, 2 rows affected"}]
+
+    # DELETE single row
+    results = run(executor, "delete from t where id = 3")
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK, 1 row affected"}]
+
+
+@dbtest
+def test_cte_update_status(executor):
+    """WITH ... UPDATE should produce 'Query OK, N row(s) affected', not bare 'Query OK'."""
+    run(executor, "create table t(id integer, val text)")
+    run(executor, "insert into t values (1, 'a'), (2, 'b'), (3, 'c')")
+
+    results = run(
+        executor,
+        "with cte as (select id from t where id <= 2) "
+        "update t set val = 'x' where id in (select id from cte)",
+    )
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK, 2 rows affected"}]
+
+
+@dbtest
+def test_cte_delete_status(executor):
+    """WITH ... DELETE should produce 'Query OK, N row(s) affected', not bare 'Query OK'."""
+    run(executor, "create table t(id integer, val text)")
+    run(executor, "insert into t values (1, 'a'), (2, 'b'), (3, 'c')")
+
+    results = run(
+        executor,
+        "with cte as (select id from t where id = 3) "
+        "delete from t where id in (select id from cte)",
+    )
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK, 1 row affected"}]
+
+
+@dbtest
+def test_cte_insert_status(executor):
+    """WITH ... INSERT should produce 'Query OK, N row(s) affected', not bare 'Query OK'."""
+    run(executor, "create table t(id integer, val text)")
+
+    results = run(
+        executor,
+        "with cte as (select 1 as id, 'a' as val union all select 2, 'b') "
+        "insert into t select * from cte",
+    )
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK, 2 rows affected"}]
+
+
+@dbtest
+def test_insert_returning_status(executor):
+    """INSERT ... RETURNING should produce 'N row(s) in set' with result rows."""
+    run(executor, "create table t(id integer, val text)")
+
+    results = run(executor, "insert into t values (1, 'a') returning *")
+    assert_result_equal(results, headers=["id", "val"], rows=[(1, "a")])
+
+
+@dbtest
+def test_ddl_status(executor):
+    """DDL statements should produce bare 'Query OK'."""
+    results = run(executor, "create table t(id integer, val text)")
+    assert results == [{"title": None, "rows": None, "headers": None, "status": "Query OK"}]

@@ -151,10 +151,13 @@ class SQLExecute(object):
                 else:
                     _logger.debug("Regular sql statement. sql: %r", sql)
                     assert cur is not None
+                    prev_total_changes = self.conn.total_changes if self.conn else 0
                     cur.execute(sql)
-                    yield self.get_result(cur)
+                    yield self.get_result(cur, prev_total_changes)
 
-    def get_result(self, cursor: Any) -> tuple[str | None, list | None, list | None, str]:
+    def get_result(
+        self, cursor: Any, prev_total_changes: int = 0
+    ) -> tuple[str | None, list | None, list | None, str]:
         """Get the current result's data from the cursor."""
         title = headers = None
 
@@ -168,10 +171,23 @@ class SQLExecute(object):
         else:
             _logger.debug("No rows in result.")
             if cursor.rowcount == -1:
-                status = "Query OK"
+                # SQLite returns rowcount=-1 for CTE (WITH ...) DML statements
+                # and some other cases. Fall back to conn.total_changes delta
+                # to determine the number of affected rows.
+                if self.conn:
+                    delta = self.conn.total_changes - prev_total_changes
+                else:
+                    delta = 0
+
+                if delta > 0:
+                    status = "Query OK, {count} row{s} affected"
+                    rowcount = delta
+                else:
+                    status = "Query OK"
+                    rowcount = 0
             else:
                 status = "Query OK, {count} row{s} affected"
-            rowcount = cursor.rowcount
+                rowcount = cursor.rowcount
             cursor = None
 
         status = status.format(count=rowcount, s="" if rowcount == 1 else "s")
