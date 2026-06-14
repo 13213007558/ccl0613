@@ -116,6 +116,29 @@ async def test_priority_mapped_to_settings(registry, settings):
     await _cancel_all(tasks)
 
 
+async def test_peering_lifetime_mapped_to_settings(registry, settings):
+    assert settings.peering.lifetime == 60
+    tasks = await spawn_tasks(
+        registry=registry,
+        settings=settings,
+        clusterwide=True,
+        peering_lifetime=30,
+    )
+    assert settings.peering.lifetime == 30
+    await _cancel_all(tasks)
+
+
+async def test_peering_lifetime_default_preserved(registry, settings):
+    assert settings.peering.lifetime == 60
+    tasks = await spawn_tasks(
+        registry=registry,
+        settings=settings,
+        clusterwide=True,
+    )
+    assert settings.peering.lifetime == 60
+    await _cancel_all(tasks)
+
+
 # --- Task composition ---
 
 

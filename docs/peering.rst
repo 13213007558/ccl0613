@@ -203,6 +203,50 @@ You can also use the pod's IP address in its numeric form as the priority,
 or any other source of integers.
 
 
+Keep-alive lifetime
+===================
+
+Every peered operator periodically patches its record in the peering object
+to signal that it is still alive. Other operators consider the record stale
+once the *lifetime* has elapsed since the last update. The default lifetime
+is 60 seconds; the keep-alive interval is slightly shorter
+(5–10 seconds earlier, with random jitter) to account for API-server latency.
+
+In clusters where faster failover is desirable (e.g. when standby pods
+should take over quickly after a primary pod disappears), the lifetime
+can be reduced:
+
+.. code-block:: bash
+
+    kopf run --peering-lifetime=15 ...
+
+Or via the ``KOPF_RUN_PEERING_LIFETIME`` environment variable:
+
+.. code-block:: yaml
+
+    env:
+    - name: KOPF_RUN_PEERING_LIFETIME
+      value: "15"
+
+Or programmatically:
+
+.. code-block:: python
+
+    import kopf
+    from typing import Any
+
+    @kopf.on.startup()
+    def configure(settings: kopf.OperatorSettings, **_: Any) -> None:
+        settings.peering.lifetime = 15
+
+.. warning::
+
+    Values that are too small (below 5 seconds) may cause spurious
+    failovers if the API server is under load or the network is slow.
+    A lifetime of 10–30 seconds is a reasonable range for most
+    production clusters.
+
+
 Stealth keep-alive
 ==================
 

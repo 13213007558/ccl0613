@@ -32,6 +32,7 @@ def run(
         standalone: bool | None = None,
         priority: int | None = None,
         peering_name: str | None = None,
+        peering_lifetime: int | None = None,
         liveness_endpoint: str | None = None,
         clusterwide: bool = False,
         namespaces: Collection[references.NamespacePattern] = (),
@@ -67,6 +68,7 @@ def run(
         namespace=namespace,
         priority=priority,
         peering_name=peering_name,
+        peering_lifetime=peering_lifetime,
         liveness_endpoint=liveness_endpoint,
         stop_flag=stop_flag,
         ready_flag=ready_flag,
@@ -95,6 +97,7 @@ async def operator(
         standalone: bool | None = None,
         priority: int | None = None,
         peering_name: str | None = None,
+        peering_lifetime: int | None = None,
         liveness_endpoint: str | None = None,
         clusterwide: bool = False,
         namespaces: Collection[references.NamespacePattern] = (),
@@ -128,6 +131,7 @@ async def operator(
         namespace=namespace,
         priority=priority,
         peering_name=peering_name,
+        peering_lifetime=peering_lifetime,
         liveness_endpoint=liveness_endpoint,
         stop_flag=stop_flag,
         ready_flag=ready_flag,
@@ -150,6 +154,7 @@ async def spawn_tasks(
         standalone: bool | None = None,
         priority: int | None = None,
         peering_name: str | None = None,
+        peering_lifetime: int | None = None,
         liveness_endpoint: str | None = None,
         clusterwide: bool = False,
         namespaces: Collection[references.NamespacePattern] = (),
@@ -208,6 +213,8 @@ async def spawn_tasks(
         settings.peering.standalone = standalone
     if priority is not None:
         settings.peering.priority = priority
+    if peering_lifetime is not None:
+        settings.peering.lifetime = peering_lifetime
 
     # Prepopulate indexers with empty indices -- to be available startup handlers.
     indexers.ensure(registry._indexing.get_all_handlers())

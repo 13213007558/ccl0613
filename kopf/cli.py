@@ -68,6 +68,7 @@ def main(__controls: CLIControls) -> None:
 @click.option('-L', '--liveness', 'liveness_endpoint', type=str)
 @click.option('-P', '--peering', 'peering_name', type=str, envvar='KOPF_RUN_PEERING')
 @click.option('-p', '--priority', type=int)
+@click.option('-t', '--peering-lifetime', type=int, default=None)
 @click.option('-m', '--module', 'modules', multiple=True)
 @click.argument('paths', nargs=-1)
 @click.make_pass_decorator(CLIControls, ensure=True)
@@ -77,6 +78,7 @@ def run(
         modules: list[str],
         peering_name: str | None,
         priority: int | None,
+        peering_lifetime: int | None,
         dev: bool | None,
         standalone: bool | None,
         namespaces: Collection[references.NamespacePattern],
@@ -102,6 +104,7 @@ def run(
             clusterwide=clusterwide,
             priority=priority,
             peering_name=peering_name,
+            peering_lifetime=peering_lifetime,
             liveness_endpoint=liveness_endpoint,
             registry=__controls.registry,
             settings=__controls.settings,

@@ -45,12 +45,18 @@ def test_options_passed_to_preload(invoke, options, envvars, kwarg, value, prelo
     ('priority', 123, ['--priority=123'], {}),
     ('priority', 123, [], {'KOPF_RUN_PRIORITY': '123'}),
     ('priority', 666, ['--dev'], {}),
+
+    ('peering_lifetime', None, [], {}),
+    ('peering_lifetime', 30, ['-t', '30'], {}),
+    ('peering_lifetime', 30, ['--peering-lifetime=30'], {}),
+    ('peering_lifetime', 30, [], {'KOPF_RUN_PEERING_LIFETIME': '30'}),
 ], ids=[
     'default-standalone', 'opt-long-standalone', 'env-standalone',
     'default-namespace', 'opt-short-n', 'opt-long-namespace', 'env1-namespace', 'env2-namespace',
     'opt-multi-namespaces', 'env-multi-namespaces',
     'default-peering', 'opt-short-P', 'opt-long-peering', 'env-peering',
     'default-priority', 'opt-short-p', 'opt-long-priority', 'env-priority', 'opt-long-dev',
+    'default-peering-lifetime', 'opt-short-t', 'opt-long-peering-lifetime', 'env-peering-lifetime',
 ])
 def test_options_passed_to_realrun(invoke, options, envvars, kwarg, value, preload, real_run):
     result = invoke(['run'] + options, env=envvars)

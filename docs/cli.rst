@@ -105,6 +105,24 @@ Peering options
 
     The default priority is ``0``; :option:`--dev` sets it to ``666``.
 
+.. option:: -t, --peering-lifetime
+
+    The keep-alive lifetime (in seconds) for the peering record.
+    While the operator is running, it periodically patches its peering
+    record slightly before this lifetime expires (5--10 seconds earlier,
+    with random jitter). Other operators treat a record as stale once
+    its lifetime has elapsed since the last update.
+
+    The default is ``60`` seconds. Shorter values (e.g. ``10``--``15``)
+    let standby pods take over faster after a primary pod disappears,
+    at the cost of more frequent API-server writes. Values that are too
+    small may cause spurious failovers if the API server is slow to
+    respond.
+
+    This can also be set via the ``KOPF_RUN_PEERING_LIFETIME``
+    environment variable, or programmatically via
+    ``settings.peering.lifetime`` in a startup handler.
+
 .. seealso::
     :doc:`/peering`
 
