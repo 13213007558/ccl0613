@@ -357,6 +357,107 @@ Hide trigger after files are added.
 </div>
 ```
 
+### Pattern 3: Drag-and-drop with file restrictions, failure state, and retry
+
+A more complete example that combines a styled drag-and-drop dropzone, an inline restriction hint, a failure state, and a retry button.
+
+This pattern relies only on existing plugin capabilities, so no extra CSS is required:
+
+- File restrictions are enforced by passing Dropzone options (`acceptedFiles`, `maxFilesize`) through the `data-hs-file-upload` config. The `dictInvalidFileType` / `dictFileTooBig` strings customize the messages.
+- The failure styling is keyed off the `dz-error` class that Dropzone adds to the **preview root element** when a file is rejected (wrong type / too big) or an upload request fails. The message text is rendered into the Dropzone `data-dz-errormessage` element.
+- The success styling reuses the built-in `dz-success` class together with the `hs-file-upload-complete:*` modifier.
+- The retry button uses `data-hs-file-upload-reload`. Clicking it re-opens the file picker so the user can re-select the file; the plugin then removes the rejected entry and re-runs validation/upload (see `reloadButtonClick` in the source).
+
+> **No backend required:** dropping a file that violates `acceptedFiles` or `maxFilesize` triggers the `dz-error` state entirely on the client, so the failure and retry flow can be demonstrated without a real upload endpoint. In production the same `dz-error` state is applied when the server responds with an error, so the markup works unchanged once a real `url` is wired up.
+
+```html
+<div id="hs-file-upload-retry" data-hs-file-upload='{
+  "url": "/upload",
+  "acceptedFiles": "image/png,image/jpeg",
+  "maxFilesize": 2,
+  "dictInvalidFileType": "This file type is not allowed. Please upload a PNG or JPG image.",
+  "dictFileTooBig": "File is too big ({{filesize}} MB). The maximum allowed size is {{maxFilesize}} MB."
+}'>
+  <!-- Preview template (Dropzone adds dz-error / dz-success to the root element) -->
+  <template data-hs-file-upload-preview>
+    <div class="group p-3 bg-white border border-solid border-gray-300 rounded-xl hs-file-upload-complete:border-green-500 [&.dz-error]:border-red-500 dark:bg-neutral-800 dark:border-neutral-600 dark:hs-file-upload-complete:border-green-500 dark:[&.dz-error]:border-red-500">
+      <div class="mb-2 flex justify-between items-center">
+        <div class="flex items-center gap-x-3">
+          <span class="size-8 flex justify-center items-center border border-gray-200 text-gray-500 rounded-lg group-[.dz-error]:border-red-200 group-[.dz-error]:text-red-500 dark:border-neutral-700 dark:text-neutral-500" data-hs-file-upload-file-icon>
+            <img class="hidden rounded-lg" data-dz-thumbnail />
+          </span>
+          <div>
+            <p class="text-sm font-medium text-gray-800 dark:text-white">
+              <span class="truncate inline-block max-w-75 align-bottom" data-hs-file-upload-file-name></span>.<span data-hs-file-upload-file-ext></span>
+            </p>
+            <p class="text-xs text-gray-500 dark:text-neutral-500" data-hs-file-upload-file-size></p>
+          </div>
+        </div>
+
+        <div class="inline-flex items-center gap-x-2">
+          <!-- Success check (shown only when the upload completes) -->
+          <span class="hidden group-[.dz-success]:inline-flex justify-center items-center text-green-600 dark:text-green-500">
+            <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg>
+          </span>
+
+          <!-- Retry button (shown only on failure) -->
+          <button type="button" class="hidden group-[.dz-error]:inline-flex justify-center items-center text-gray-500 hover:text-blue-600 dark:text-neutral-500 dark:hover:text-blue-500" data-hs-file-upload-reload aria-label="Retry upload">
+            <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"></path><path d="M8 16H3v5"></path></svg>
+          </button>
+
+          <!-- Remove button -->
+          <button type="button" class="text-gray-500 hover:text-gray-800 dark:text-neutral-500 dark:hover:text-neutral-200" data-hs-file-upload-remove aria-label="Remove file">
+            <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"></path><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path><line x1="10" x2="10" y1="11" y2="17"></line><line x1="14" x2="14" y1="11" y2="17"></line></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress bar (hidden once the file fails) -->
+      <div class="flex items-center gap-x-3 whitespace-nowrap group-[.dz-error]:hidden">
+        <div class="flex w-full h-2 bg-gray-200 rounded-full overflow-hidden dark:bg-neutral-700" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" data-hs-file-upload-progress-bar>
+          <div class="flex flex-col justify-center rounded-full overflow-hidden bg-blue-600 text-xs text-white text-center whitespace-nowrap transition-all duration-500 hs-file-upload-complete:bg-green-600 dark:bg-blue-500" style="width: 0" data-hs-file-upload-progress-bar-pane></div>
+        </div>
+        <div class="w-10 text-end">
+          <span class="text-sm text-gray-800 dark:text-white">
+            <span data-hs-file-upload-progress-bar-value>0</span>%
+          </span>
+        </div>
+      </div>
+
+      <!-- Error message (filled in by Dropzone, shown only on failure) -->
+      <div class="hidden group-[.dz-error]:flex items-center gap-x-2 text-xs text-red-600 dark:text-red-500">
+        <svg class="shrink-0 size-4" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" x2="12" y1="8" y2="12"></line><line x1="12" x2="12.01" y1="16" y2="16"></line></svg>
+        <span data-dz-errormessage></span>
+      </div>
+    </div>
+  </template>
+
+  <!-- Drag-and-drop trigger with an inline restriction hint -->
+  <div class="cursor-pointer p-12 flex flex-col justify-center items-center gap-y-2 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 text-center hover:border-blue-400 hover:bg-blue-50/50 dark:border-neutral-600 dark:bg-neutral-800 dark:hover:border-blue-500" data-hs-file-upload-trigger>
+    <span class="size-10 flex justify-center items-center text-gray-400 dark:text-neutral-500">
+      <svg class="shrink-0 size-6" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" x2="12" y1="3" y2="15"></line></svg>
+    </span>
+    <p class="text-sm text-gray-600 dark:text-neutral-400">
+      <span class="font-medium text-blue-600 dark:text-blue-500">Drop your files here</span> or click to browse
+    </p>
+    <p class="text-xs text-gray-400 dark:text-neutral-500">PNG or JPG (max. 2 MB)</p>
+  </div>
+
+  <!-- Uploaded items -->
+  <div class="mt-4 space-y-2 empty:mt-0" data-hs-file-upload-previews></div>
+</div>
+```
+
+**How each requirement maps to the markup:**
+
+| Requirement | Where it lives |
+| --- | --- |
+| Drag-and-drop | `data-hs-file-upload-trigger` styled as a dashed dropzone (Dropzone handles both drop and click). |
+| Restriction hint | Static `PNG or JPG (max. 2 MB)` text in the trigger, backed by `acceptedFiles` / `maxFilesize` options. |
+| Failure state | `group-[.dz-error]:*` / `[&.dz-error]:*` variants react to Dropzone's `dz-error` class; the message comes from `data-dz-errormessage`. |
+| Retry button | `data-hs-file-upload-reload`, revealed only via `group-[.dz-error]:inline-flex`. |
+| Success state | `dz-success` + the existing `hs-file-upload-complete:*` modifier. |
+
 ## License
 
 Copyright (c) 2024 Htmlstream.
