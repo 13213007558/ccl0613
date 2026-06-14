@@ -33,6 +33,7 @@ def run(
         priority: int | None = None,
         peering_name: str | None = None,
         liveness_endpoint: str | None = None,
+        liveness_cache_timeout: float | None = None,
         clusterwide: bool = False,
         namespaces: Collection[references.NamespacePattern] = (),
         namespace: references.NamespacePattern | None = None,  # deprecated
@@ -68,6 +69,7 @@ def run(
         priority=priority,
         peering_name=peering_name,
         liveness_endpoint=liveness_endpoint,
+        liveness_cache_timeout=liveness_cache_timeout,
         stop_flag=stop_flag,
         ready_flag=ready_flag,
         vault=vault,
@@ -96,6 +98,7 @@ async def operator(
         priority: int | None = None,
         peering_name: str | None = None,
         liveness_endpoint: str | None = None,
+        liveness_cache_timeout: float | None = None,
         clusterwide: bool = False,
         namespaces: Collection[references.NamespacePattern] = (),
         namespace: references.NamespacePattern | None = None,  # deprecated
@@ -129,6 +132,7 @@ async def operator(
         priority=priority,
         peering_name=peering_name,
         liveness_endpoint=liveness_endpoint,
+        liveness_cache_timeout=liveness_cache_timeout,
         stop_flag=stop_flag,
         ready_flag=ready_flag,
         vault=vault,
@@ -151,6 +155,7 @@ async def spawn_tasks(
         priority: int | None = None,
         peering_name: str | None = None,
         liveness_endpoint: str | None = None,
+        liveness_cache_timeout: float | None = None,
         clusterwide: bool = False,
         namespaces: Collection[references.NamespacePattern] = (),
         namespace: references.NamespacePattern | None = None,  # deprecated
@@ -279,7 +284,8 @@ async def spawn_tasks(
                 settings=settings,
                 endpoint=liveness_endpoint,
                 indices=indexers.indices,
-                memo=memo)))
+                memo=memo,
+                cache_timeout=liveness_cache_timeout)))
 
     # Admission webhooks run as either a server or a tunnel or a fixed config.
     # The webhook manager automatically adjusts the cluster configuration at runtime.

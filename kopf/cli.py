@@ -66,6 +66,9 @@ def main(__controls: CLIControls) -> None:
 @click.option('--standalone', is_flag=True, default=None)
 @click.option('--dev', is_flag=True)
 @click.option('-L', '--liveness', 'liveness_endpoint', type=str)
+@click.option('--liveness-cache', 'liveness_cache_timeout', type=float, default=None,
+              help='Cache timeout (seconds) for liveness probe results. '
+                   '0 disables caching. Default: 10 seconds.')
 @click.option('-P', '--peering', 'peering_name', type=str, envvar='KOPF_RUN_PEERING')
 @click.option('-p', '--priority', type=int)
 @click.option('-m', '--module', 'modules', multiple=True)
@@ -82,6 +85,7 @@ def run(
         namespaces: Collection[references.NamespacePattern],
         clusterwide: bool,
         liveness_endpoint: str | None,
+        liveness_cache_timeout: float | None,
 ) -> None:
     """ Start an operator process and handle all the requests. """
     priority = 666 if dev else priority
@@ -103,6 +107,7 @@ def run(
             priority=priority,
             peering_name=peering_name,
             liveness_endpoint=liveness_endpoint,
+            liveness_cache_timeout=liveness_cache_timeout,
             registry=__controls.registry,
             settings=__controls.settings,
             stop_flag=__controls.stop_flag,

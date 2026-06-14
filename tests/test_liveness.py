@@ -16,6 +16,32 @@ async def liveness_registry():
     return OperatorRegistry()
 
 
+async def _make_liveness_url(settings, liveness_registry, unused_tcp_port_factory, *, cache_timeout=None):
+    """Helper to start a health_reporter with a given cache_timeout and return its URL."""
+    ready_flag = asyncio.Event()
+    port = unused_tcp_port_factory()
+    server = asyncio.create_task(
+        health_reporter(
+            endpoint=f'http://:{port}/xyz',
+            registry=liveness_registry,
+            settings=settings,
+            ready_flag=ready_flag,
+            indices=OperatorIndexers().indices,
+            memo=Memo(),
+            cache_timeout=cache_timeout,
+        )
+    )
+    try:
+        await asyncio.wait_for(ready_flag.wait(), timeout=1)
+        yield f'http://localhost:{port}/xyz'
+    finally:
+        server.cancel()
+        try:
+            await server
+        except asyncio.CancelledError:
+            pass  # cancellations are expected at this point
+
+
 @pytest.fixture()
 async def liveness_url(settings, liveness_registry, unused_tcp_port_factory):
 
@@ -100,3 +126,51 @@ async def test_liveness_data_is_cached(liveness_url, liveness_registry):
             data = await response.json()
             assert isinstance(data, dict)
             assert data == {'id1': {'counter': 1}}  # not 2!
+
+
+async def test_liveness_data_is_not_cached_with_zero_timeout(settings, liveness_registry, unused_tcp_port_factory):
+    """With cache_timeout=0, every request must re-run all probe handlers."""
+    counter = 0
+
+    def fn1(**kwargs):
+        nonlocal counter
+        counter += 1
+        return {'counter': counter}
+
+    liveness_registry._activities.append(ActivityHandler(
+        fn=fn1, id='id1', activity=Activity.PROBE,
+        param=None, errors=None, timeout=None, retries=None, backoff=None,
+    ))
+
+    async for url in _make_liveness_url(settings, liveness_registry, unused_tcp_port_factory, cache_timeout=0):
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as response:
+                data = await response.json()
+                assert data == {'id1': {'counter': 1}}
+            async with session.get(url) as response:
+                data = await response.json()
+                assert data == {'id1': {'counter': 2}}  # not cached!
+
+
+async def test_liveness_data_is_cached_with_custom_timeout(settings, liveness_registry, unused_tcp_port_factory):
+    """With a large cache_timeout, rapid requests must return cached results."""
+    counter = 0
+
+    def fn1(**kwargs):
+        nonlocal counter
+        counter += 1
+        return {'counter': counter}
+
+    liveness_registry._activities.append(ActivityHandler(
+        fn=fn1, id='id1', activity=Activity.PROBE,
+        param=None, errors=None, timeout=None, retries=None, backoff=None,
+    ))
+
+    async for url in _make_liveness_url(settings, liveness_registry, unused_tcp_port_factory, cache_timeout=60.0):
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url) as response:
+                data = await response.json()
+                assert data == {'id1': {'counter': 1}}
+            async with session.get(url) as response:
+                data = await response.json()
+                assert data == {'id1': {'counter': 1}}  # cached for 60s

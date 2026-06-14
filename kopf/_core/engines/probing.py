@@ -25,6 +25,7 @@ async def health_reporter(
         registry: registries.OperatorRegistry,
         settings: configuration.OperatorSettings,
         ready_flag: asyncio.Event | None = None,  # used for testing
+        cache_timeout: float | None = None,
 ) -> None:
     """
     Simple HTTP(S)/TCP server to report the operator's health to K8s probes.
@@ -32,10 +33,15 @@ async def health_reporter(
     Runs forever until cancelled (which happens if any other root task
     is cancelled or fails). Once it stops responding for any reason,
     Kubernetes will assume the pod is not alive anymore, and will restart it.
+
+    If *cache_timeout* is ``None`` (the default), probe results are cached
+    for 10 seconds. If it is ``0``, caching is disabled and every probe
+    request re-runs all handlers. Any positive value sets the cache
+    duration in seconds.
     """
     probing_container: dict[ids.HandlerId, execution.Result] = {}
     probing_timestamp: datetime.datetime | None = None
-    probing_max_age = datetime.timedelta(seconds=10.0)
+    probing_max_age = datetime.timedelta(seconds=cache_timeout if cache_timeout is not None else 10.0)
     probing_lock = asyncio.Lock()
 
     async def get_health(
@@ -43,13 +49,14 @@ async def health_reporter(
     ) -> aiohttp.web.Response:
         nonlocal probing_container, probing_timestamp, probing_max_age, probing_lock
 
-        # Recollect the data on-demand, and only if is is older that a reasonable caching period.
+        # Recollect the data on-demand, and only if it is older than a reasonable caching period.
         # Protect against multiple parallel requests performing the same heavy activity.
+        # If caching is disabled (max_age == 0), always re-run the handlers.
         now = datetime.datetime.now(datetime.timezone.utc)
-        if probing_timestamp is None or now - probing_timestamp >= probing_max_age:
+        if probing_max_age == datetime.timedelta(0) or probing_timestamp is None or now - probing_timestamp >= probing_max_age:
             async with probing_lock:
                 now = datetime.datetime.now(datetime.timezone.utc)
-                if probing_timestamp is None or now - probing_timestamp >= probing_max_age:
+                if probing_max_age == datetime.timedelta(0) or probing_timestamp is None or now - probing_timestamp >= probing_max_age:
 
                     activity_results = await activities.run_activity(
                         lifecycle=lifecycles.all_at_once,

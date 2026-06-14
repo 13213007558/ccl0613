@@ -158,6 +158,19 @@ async def test_liveness_endpoint_adds_health_reporter(registry, settings):
     await _cancel_all(tasks)
 
 
+async def test_liveness_cache_timeout_forwarded_to_health_reporter(registry, settings, mocker):
+    mock = mocker.patch('kopf._core.reactor.running.probing.health_reporter')
+    tasks = await spawn_tasks(
+        registry=registry,
+        settings=settings,
+        clusterwide=True,
+        liveness_endpoint="/health",
+        liveness_cache_timeout=5.0,
+    )
+    assert mock.call_args.kwargs['cache_timeout'] == 5.0
+    await _cancel_all(tasks)
+
+
 # The cancellation of "core" tasks is tested elsewhere. We just test that it is passed, not lost.
 async def test_core_tasks_passed_to_activities(registry, settings, mocker):
     mock = mocker.patch('kopf._core.reactor.running.startup_cleanup_activities')

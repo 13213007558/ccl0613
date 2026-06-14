@@ -34,6 +34,7 @@ async def test_kwargs_forwarded_to_spawn_tasks(mocker):
         peering_name='my-peering',
         standalone=True,
         liveness_endpoint="/health",
+        liveness_cache_timeout=5.0,
     )
 
     kwargs = spawn.call_args.kwargs
@@ -42,3 +43,4 @@ async def test_kwargs_forwarded_to_spawn_tasks(mocker):
     assert kwargs['peering_name'] == 'my-peering'
     assert kwargs['standalone'] is True
     assert kwargs['liveness_endpoint'] == "/health"
+    assert kwargs['liveness_cache_timeout'] == 5.0

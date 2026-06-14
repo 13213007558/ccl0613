@@ -87,6 +87,18 @@ The probe handlers will be executed on requests to the liveness URL,
 and the results will be cached for a reasonable time to prevent overloading
 from mass-requesting the status.
 
+The cache duration is configurable via :option:`--liveness-cache`:
+
+.. code-block:: bash
+
+    # Disable caching entirely (every request re-runs all handlers):
+    kopf run --liveness=http://0.0.0.0:8080/healthz --liveness-cache=0 handlers.py
+
+    # Cache for 60 seconds (useful for expensive handlers):
+    kopf run --liveness=http://0.0.0.0:8080/healthz --liveness-cache=60 handlers.py
+
+By default, results are cached for 10 seconds.
+
 The handler results will be reported as the content of the liveness response:
 
 .. code-block:: console

@@ -74,6 +74,13 @@ Probing options
     E.g. ``http://0.0.0.0:1234/``. Only ``http://`` is currently supported.
     By default, the probing endpoint is not served.
 
+.. option:: --liveness-cache
+
+    The cache timeout in seconds for liveness probe results.
+    Set to ``0`` to disable caching so that every probe request re-runs
+    all ``@kopf.on.probe()`` handlers. Any positive value sets the cache
+    duration. By default, results are cached for ``10`` seconds.
+
 .. seealso::
     :doc:`/probing`
 
