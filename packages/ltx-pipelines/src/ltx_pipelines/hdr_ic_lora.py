@@ -514,6 +514,7 @@ class HDRICLoraPipeline:
                     ].to(device=self.device, dtype=self.dtype),
                     downscale_factor=cond.downscale_factor,
                     strength=cond.strength,
+                    source=cond.source,
                 )
                 for cond in conditionings
             ]
@@ -627,6 +628,7 @@ class HDRICLoraPipeline:
                 latent=encoded_video,
                 downscale_factor=scale,
                 strength=strength,
+                source=video_path,
             )
             conditionings.append(cond)
 

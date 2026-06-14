@@ -3,6 +3,7 @@
 import torch
 
 from ltx_core.components.patchifiers import get_pixel_coords
+from ltx_core.conditioning.exceptions import ConditioningError
 from ltx_core.conditioning.item import ConditioningItem
 from ltx_core.conditioning.mask_utils import update_attention_mask
 from ltx_core.tools import VideoLatentTools
@@ -27,6 +28,9 @@ class VideoConditionByReferenceLatent(ConditioningItem):
             reference). Spatial positions are scaled by this factor.
         strength: Conditioning strength. 1.0 = full (reference kept clean),
             0.0 = none (reference denoised). Default 1.0.
+        source: Optional human-readable identifier for the reference (e.g. its
+            file path), used only to make validation errors point at the
+            offending reference. Default None.
     """
 
     def __init__(
@@ -34,10 +38,12 @@ class VideoConditionByReferenceLatent(ConditioningItem):
         latent: torch.Tensor,
         downscale_factor: int = 1,
         strength: float = 1.0,
+        source: str | None = None,
     ):
         self.latent = latent
         self.downscale_factor = downscale_factor
         self.strength = strength
+        self.source = source
 
     def apply_to(
         self,
@@ -45,6 +51,8 @@ class VideoConditionByReferenceLatent(ConditioningItem):
         latent_tools: VideoLatentTools,
     ) -> LatentState:
         """Append reference video tokens with scaled positions."""
+        self._validate_reference_latent(latent_state, latent_tools)
+
         tokens = latent_tools.patchifier.patchify(self.latent)
 
         # Compute positions for the reference video's actual dimensions
@@ -89,3 +97,52 @@ class VideoConditionByReferenceLatent(ConditioningItem):
             clean_latent=torch.cat([latent_state.clean_latent, tokens], dim=1),
             attention_mask=new_attention_mask,
         )
+
+    def _validate_reference_latent(
+        self,
+        latent_state: LatentState,
+        latent_tools: VideoLatentTools,
+    ) -> None:
+        """Fail early with a clear, source-attributed error for unusable references.
+
+        Reference tokens are appended to the latent sequence by concatenation. A
+        broken or empty reference video decodes to a degenerate latent (e.g. zero
+        frames), and a reference encoded differently from the target has a
+        mismatched shape. Both otherwise surface only as an opaque failure at the
+        concatenation/positional step (or as a ``frames must be positive``
+        assertion inside the patchifier). Validating up front turns those into an
+        actionable message that names the offending reference.
+        """
+        label = f"reference video '{self.source}'" if self.source else "the reference video"
+        latent = self.latent
+
+        if latent.ndim != 5:
+            raise ConditioningError(
+                f"Can't apply IC-LoRA conditioning from {label}: expected a 5-D reference latent "
+                f"(batch, channels, frames, height, width), got {latent.ndim}-D shape {tuple(latent.shape)}."
+            )
+
+        _, channels, frames, height, width = latent.shape
+
+        if frames < 1 or height < 1 or width < 1:
+            raise ConditioningError(
+                f"Can't apply IC-LoRA conditioning from {label}: it has no usable frames "
+                f"(decoded reference latent shape {tuple(latent.shape)}: frames={frames}, height={height}, "
+                f"width={width}). The source is likely empty, corrupt, or too short to produce any "
+                f"conditioning frames."
+            )
+
+        target_channels = latent_tools.target_shape.channels
+        if channels != target_channels:
+            raise ConditioningError(
+                f"Can't apply IC-LoRA conditioning from {label}: reference latent has {channels} channels "
+                f"but the target expects {target_channels}. Make sure the reference video is encoded with "
+                f"the same VAE as the target."
+            )
+
+        target_batch = latent_state.latent.shape[0]
+        if latent.shape[0] != target_batch:
+            raise ConditioningError(
+                f"Can't apply IC-LoRA conditioning from {label}: reference latent has batch size "
+                f"{latent.shape[0]} but the target latent has batch size {target_batch}; they must match."
+            )

@@ -114,6 +114,7 @@ def append_ic_lora_reference_video_conditionings(  # noqa: PLR0913
             latent=encoded_video,
             downscale_factor=scale,
             strength=strength,
+            source=video_path,
         )
         if attn_mask is not None:
             cond = ConditioningItemAttentionStrengthWrapper(cond, attention_mask=attn_mask)
