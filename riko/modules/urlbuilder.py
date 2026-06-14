@@ -65,7 +65,7 @@ from riko.parsers import get_value
 from riko.cast import cast_url
 
 OPTS = {"extract": "params", "listize": True, "emit": True}
-DEFAULTS = {}
+DEFAULTS = {"params": []}
 logger = gogo.Gogo(__name__, monolog=True).logger
 
 
@@ -105,10 +105,18 @@ def parser(item, params, skip=False, **kwargs):
         stream = kwargs["stream"]
     else:
         conf = kwargs.pop("conf")
-        path = conf.get("path")
+        path = conf.get("path") or []
         paths = (get_value(item, DotDict(p), **kwargs) for p in path)
-        params = urlencode([(p.key, p.value) for p in params])
-        url = "%s?%s" % (urljoin(conf["base"], "/".join(paths)), params)
+        joined = urljoin(conf["base"], "/".join(paths))
+        resolved = []
+
+        for p in params:
+            key = get_value(item, p.get("key"), **kwargs)
+            value = get_value(item, p.get("value"), **kwargs)
+            resolved.append((key, value))
+
+        query = urlencode(resolved)
+        url = "%s?%s" % (joined, query) if query else joined
         stream = cast_url(url)
 
     return stream
