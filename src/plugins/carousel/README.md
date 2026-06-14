@@ -13,6 +13,10 @@ Build carousels and sliders with Carousel JavaScript plugin.
 - [JavaScript API](#javascript-api)
 - [Events](#events)
 - [Common Patterns](#common-patterns)
+  - [Pattern 1: Responsive Carousel](#pattern-1-responsive-carousel)
+  - [Pattern 2: Autoplay Carousel](#pattern-2-autoplay-carousel)
+  - [Pattern 3: Programmatic Control](#pattern-3-programmatic-control)
+  - [Pattern 4: Customer Testimonials Carousel](#pattern-4-customer-testimonials-carousel)
 - [License](#license)
 
 ## Overview
@@ -382,6 +386,181 @@ Control carousel from external buttons.
   }
 </script>
 ```
+
+### Pattern 4: Customer Testimonials Carousel
+
+A testimonial slider with avatar thumbnail navigation, previous/next buttons, and a mobile-stable layout. Uses `bounded` mode to keep the carousel centered within a max-width container, and `isAutoHeight` so the wrapper adapts to varying quote lengths.
+
+```html
+<!-- Customer Testimonials Carousel -->
+<div id="hs-carousel-testimonials" data-hs-carousel='{
+  "loadingClasses": "opacity-0",
+  "isAutoPlay": true,
+  "speed": 6000,
+  "isAutoHeight": true,
+  "isInfiniteLoop": true,
+  "isDraggable": true,
+  "mode": "bounded",
+  "boundedOptions": {
+    "maxWidth": "768px",
+    "slidesGap": "24px",
+    "spacersWidth": "auto"
+  }
+}' class="relative w-full mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
+
+  <!-- Slide viewport -->
+  <div class="hs-carousel relative overflow-hidden w-full min-h-[280px] sm:min-h-[240px]">
+    <div class="hs-carousel-body absolute top-0 bottom-0 start-0 flex flex-nowrap transition-transform duration-700 opacity-0 hs-carousel:dragging:transition-none">
+
+      <!-- Slide 1 -->
+      <div class="hs-carousel-slide flex flex-col items-center text-center px-4 py-6 sm:px-8 sm:py-10">
+        <blockquote class="max-w-xl text-base sm:text-lg text-gray-700 leading-relaxed mb-6">
+          <svg class="w-8 h-8 text-blue-500 mx-auto mb-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.583 17.321C3.553 16.227 3 15 3 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C9.591 11.69 11 13.166 11 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179zm10 0C13.553 16.227 13 15 13 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C19.591 11.69 21 13.166 21 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179z"/>
+          </svg>
+          "Switching to this platform cut our onboarding time in half. The team was up and running within a day — absolutely phenomenal experience."
+        </blockquote>
+        <div class="flex items-center gap-3">
+          <img class="w-12 h-12 rounded-full object-cover ring-2 ring-white shadow-sm"
+               src="https://i.pravatar.cc/96?img=1"
+               alt="Sarah Chen" loading="lazy" />
+          <div class="text-start">
+            <p class="text-sm font-semibold text-gray-900">Sarah Chen</p>
+            <p class="text-xs text-gray-500">VP of Engineering, Acme Corp</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slide 2 -->
+      <div class="hs-carousel-slide flex flex-col items-center text-center px-4 py-6 sm:px-8 sm:py-10">
+        <blockquote class="max-w-xl text-base sm:text-lg text-gray-700 leading-relaxed mb-6">
+          <svg class="w-8 h-8 text-blue-500 mx-auto mb-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.583 17.321C3.553 16.227 3 15 3 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C9.591 11.69 11 13.166 11 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179zm10 0C13.553 16.227 13 15 13 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C19.591 11.69 21 13.166 21 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179z"/>
+          </svg>
+          "The API documentation is best-in-class. We integrated in under an hour and haven't looked back. Support team is incredibly responsive too."
+        </blockquote>
+        <div class="flex items-center gap-3">
+          <img class="w-12 h-12 rounded-full object-cover ring-2 ring-white shadow-sm"
+               src="https://i.pravatar.cc/96?img=3"
+               alt="Marcus Rivera" loading="lazy" />
+          <div class="text-start">
+            <p class="text-sm font-semibold text-gray-900">Marcus Rivera</p>
+            <p class="text-xs text-gray-500">CTO, NovaTech Solutions</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slide 3 -->
+      <div class="hs-carousel-slide flex flex-col items-center text-center px-4 py-6 sm:px-8 sm:py-10">
+        <blockquote class="max-w-xl text-base sm:text-lg text-gray-700 leading-relaxed mb-6">
+          <svg class="w-8 h-8 text-blue-500 mx-auto mb-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.583 17.321C3.553 16.227 3 15 3 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C9.591 11.69 11 13.166 11 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179zm10 0C13.553 16.227 13 15 13 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C19.591 11.69 21 13.166 21 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179z"/>
+          </svg>
+          "We evaluated five competitors before choosing this one. The performance gains and developer experience are simply unmatched."
+        </blockquote>
+        <div class="flex items-center gap-3">
+          <img class="w-12 h-12 rounded-full object-cover ring-2 ring-white shadow-sm"
+               src="https://i.pravatar.cc/96?img=5"
+               alt="Aiko Tanaka" loading="lazy" />
+          <div class="text-start">
+            <p class="text-sm font-semibold text-gray-900">Aiko Tanaka</p>
+            <p class="text-xs text-gray-500">Lead Developer, Orbit Labs</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Slide 4 -->
+      <div class="hs-carousel-slide flex flex-col items-center text-center px-4 py-6 sm:px-8 sm:py-10">
+        <blockquote class="max-w-xl text-base sm:text-lg text-gray-700 leading-relaxed mb-6">
+          <svg class="w-8 h-8 text-blue-500 mx-auto mb-3" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.583 17.321C3.553 16.227 3 15 3 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C9.591 11.69 11 13.166 11 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179zm10 0C13.553 16.227 13 15 13 13.011c0-3.5 2.457-6.637 6.03-8.188l.893 1.378c-3.335 1.804-3.987 4.145-4.247 5.621.537-.278 1.24-.375 1.929-.311C19.591 11.69 21 13.166 21 15c0 1.933-1.567 3.5-3.5 3.5-1.172 0-2.283-.575-2.917-1.179z"/>
+          </svg>
+          "Our conversion rate jumped 23% after rebuilding our landing pages with these components. Worth every penny."
+        </blockquote>
+        <div class="flex items-center gap-3">
+          <img class="w-12 h-12 rounded-full object-cover ring-2 ring-white shadow-sm"
+               src="https://i.pravatar.cc/96?img=8"
+               alt="James O'Brien" loading="lazy" />
+          <div class="text-start">
+            <p class="text-sm font-semibold text-gray-900">James O'Brien</p>
+            <p class="text-xs text-gray-500">Head of Growth, ScaleFast</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Prev / Next buttons -->
+  <button type="button" class="hs-carousel-prev absolute top-1/2 start-0 -translate-y-1/2 z-10
+    inline-flex items-center justify-center w-10 h-10 rounded-full
+    bg-white/80 backdrop-blur-sm border border-gray-200 shadow-sm
+    text-gray-800 hover:bg-white
+    focus:outline-none focus:ring-2 focus:ring-blue-500
+    hs-carousel-disabled:opacity-50 hs-carousel-disabled:pointer-events-none
+    transition">
+    <svg class="shrink-0 w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+    </svg>
+    <span class="sr-only">Previous</span>
+  </button>
+  <button type="button" class="hs-carousel-next absolute top-1/2 end-0 -translate-y-1/2 z-10
+    inline-flex items-center justify-center w-10 h-10 rounded-full
+    bg-white/80 backdrop-blur-sm border border-gray-200 shadow-sm
+    text-gray-800 hover:bg-white
+    focus:outline-none focus:ring-2 focus:ring-blue-500
+    hs-carousel-disabled:opacity-50 hs-carousel-disabled:pointer-events-none
+    transition">
+    <span class="sr-only">Next</span>
+    <svg class="shrink-0 w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+    </svg>
+  </button>
+
+  <!-- Avatar thumbnail pagination -->
+  <div class="hs-carousel-pagination flex justify-center items-center gap-3 mt-6 sm:mt-8">
+    <span class="hs-carousel-pagination-item cursor-pointer transition-all duration-300
+      rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-white
+      hs-carousel-active:ring-blue-500 hs-carousel-active:scale-110"
+          data-carousel-pagination-item-target="0">
+      <img class="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover"
+           src="https://i.pravatar.cc/96?img=1" alt="Sarah Chen" loading="lazy" />
+    </span>
+    <span class="hs-carousel-pagination-item cursor-pointer transition-all duration-300
+      rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-white
+      hs-carousel-active:ring-blue-500 hs-carousel-active:scale-110"
+          data-carousel-pagination-item-target="1">
+      <img class="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover"
+           src="https://i.pravatar.cc/96?img=3" alt="Marcus Rivera" loading="lazy" />
+    </span>
+    <span class="hs-carousel-pagination-item cursor-pointer transition-all duration-300
+      rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-white
+      hs-carousel-active:ring-blue-500 hs-carousel-active:scale-110"
+          data-carousel-pagination-item-target="2">
+      <img class="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover"
+           src="https://i.pravatar.cc/96?img=5" alt="Aiko Tanaka" loading="lazy" />
+    </span>
+    <span class="hs-carousel-pagination-item cursor-pointer transition-all duration-300
+      rounded-full ring-2 ring-transparent ring-offset-2 ring-offset-white
+      hs-carousel-active:ring-blue-500 hs-carousel-active:scale-110"
+          data-carousel-pagination-item-target="3">
+      <img class="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover"
+           src="https://i.pravatar.cc/96?img=8" alt="James O'Brien" loading="lazy" />
+    </span>
+  </div>
+</div>
+```
+
+**Key techniques used:**
+
+| Technique | How |
+| --- | --- |
+| **Bounded mode** | `"mode": "bounded"` with `boundedOptions` keeps the carousel centered inside a `max-w-4xl` container with auto-calculated side spacers |
+| **Avatar thumbnails** | `hs-carousel-pagination` with explicit `hs-carousel-pagination-item` elements; each carries `data-carousel-pagination-item-target` matching the slide index, so the plugin calls `goTo()` on click |
+| **Active ring highlight** | `hs-carousel-active:ring-blue-500` / `hs-carousel-active:scale-110` variants (from `variants.css`) light up the current avatar |
+| **Prev / Next buttons** | `hs-carousel-prev` / `hs-carousel-next` with SVG chevrons; `hs-carousel-disabled:*` fades them when the carousel is not in infinite-loop mode |
+| **Mobile-stable layout** | `isAutoHeight` lets the wrapper grow/shrink per slide; `min-h-[280px] sm:min-h-[240px]` prevents CLS; text/padding scales via `sm:` breakpoints; avatar thumbnails shrink from 48 px to 40 px on small screens |
+| **Drag support** | `isDraggable: true` plus `hs-carousel:dragging:transition-none` on `hs-carousel-body` prevents animation jank during swipe |
 
 ## License
 
