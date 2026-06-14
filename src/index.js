@@ -3,6 +3,7 @@ import 'flowbite/dist/flowbite.js';
 import './sidebar';
 import './charts';
 import './dark-mode';
+import './users-status';
 
 // Have the courage to follow your heart and intuition.
 
