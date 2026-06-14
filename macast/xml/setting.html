@@ -235,7 +235,8 @@
                         :disabled="!item.available"
                         class="macast-plugin-install"
                         v-if="item.need_update"
-                        :type="item.version_tag_type"
+                        :type="item.install_state === 'error' ? 'danger' : item.version_tag_type"
+                        :icon="item.install_state === 'error' ? 'el-icon-refresh-right' : ''"
                         round
                         v-on:click="install">
                     {{item.button_text}}
@@ -298,6 +299,14 @@
             platform: '',
             macast_version: 0,
             refresh_interval_id: 0,
+            download_status: {
+                state: 'idle',
+                plugin: '',
+                error: '',
+            },
+            download_status_interval: null,
+            download_status_max_retries: 60,
+            download_status_retry_count: 0,
 
 
             //setting
@@ -317,6 +326,11 @@
                     this.activeIndex = res.state.page;
                 } else {
                     this.activeIndex = '1';
+                }
+            });
+            window.addEventListener('beforeunload', () => {
+                if (this.download_status_interval) {
+                    clearInterval(this.download_status_interval);
                 }
             });
             let page = this.getQueryString('page');
@@ -470,34 +484,110 @@
                 console.log(data)
                 let uploadData = new window.FormData()
                 uploadData.append('install-plugin', JSON.stringify(data))
+
                 const loading = this.$loading({
                     lock: true,
-                    text: 'Installing',
+                    text: 'Starting install...',
                     spinner: 'el-icon-loading',
                     background: 'rgba(0, 0, 0, 0.7)'
                 });
-                await this.$http.post('/api', uploadData).then(res => {
-                    console.log(res.data)
+
+                if (this.download_status_interval) {
+                    clearInterval(this.download_status_interval);
+                    this.download_status_interval = null;
+                }
+
+                try {
+                    let res = await this.$http.post('/api', uploadData);
                     if (res.data.code !== 0) {
-                        console.log(res.data.message)
-                        this.$message.error(res.data.message);
                         loading.close();
-                        return
+                        this.$message.error(res.data.message);
+                        return;
                     }
-                    this.refresh_interval_id = setInterval(
-                        async () => {
-                            let res = await this.load_local_plugin()
-                            console.log('load_local_plugin:', res)
-                            if (res) {
-                                clearInterval(this.refresh_interval_id)
-                                loading.close();
-                            }
-                        }, 1000)
-                }).catch(err => {
-                    console.log(err)
-                    this.$message.error('Error connecting to Macast');
+                    let pluginTitle = data.url.split('/').pop();
+                    // Reset install_state for this plugin before polling
+                    this.update_plugin_status(pluginTitle, 'idle', '');
+                    this.poll_download_status(loading, pluginTitle);
+                } catch (err) {
                     loading.close();
-                })
+                    this.$message.error('Error connecting to Macast');
+                }
+            },
+            async poll_download_status(loadingInstance, pluginTitle) {
+                this.download_status_retry_count = 0;
+                this.download_status_interval = setInterval(async () => {
+                    this.download_status_retry_count++;
+
+                    if (this.download_status_retry_count > this.download_status_max_retries) {
+                        clearInterval(this.download_status_interval);
+                        this.download_status_interval = null;
+                        loadingInstance.setText('Install timed out');
+                        setTimeout(() => {
+                            loadingInstance.close();
+                            this.$message.error(
+                                'Plugin "' + pluginTitle + '" install timed out. Please retry.'
+                            );
+                            this.update_plugin_status(pluginTitle, 'error',
+                                'Install timed out');
+                        }, 500);
+                        return;
+                    }
+
+                    try {
+                        let res = await this.$http.get('/api?query=download-status');
+                        let status = res.data;
+
+                        if (status.state === 'downloading') {
+                            loadingInstance.setText('Downloading ' + status.plugin + '...');
+                        } else if (status.state === 'installing') {
+                            loadingInstance.setText('Installing ' + status.plugin + '...');
+                        } else if (status.state === 'success') {
+                            clearInterval(this.download_status_interval);
+                            this.download_status_interval = null;
+                            loadingInstance.setText('Installed! Restarting Macast...');
+                            setTimeout(async () => {
+                                loadingInstance.close();
+                                await this.load_local_plugin();
+                                this.$notify({
+                                    title: 'Success',
+                                    message: 'Plugin "' + pluginTitle + '" installed. Macast restarted.',
+                                    type: 'success',
+                                    duration: 4000
+                                });
+                            }, 3000);
+                        } else if (status.state === 'error') {
+                            clearInterval(this.download_status_interval);
+                            this.download_status_interval = null;
+                            loadingInstance.close();
+                            this.$message.error(
+                                'Plugin install failed: ' + status.error
+                            );
+                            this.update_plugin_status(pluginTitle, 'error',
+                                status.error);
+                        }
+                    } catch (err) {
+                        console.log('Status poll error (server may be restarting):', err);
+                    }
+                }, 1000);
+            },
+            update_plugin_status(pluginTitle, state, errorMsg) {
+                for (let p of this.plugins) {
+                    if (p.title === pluginTitle) {
+                        if (state === 'error') {
+                            p.button_text = 'Retry';
+                            p.hint = 'Failed: ' + errorMsg + ' — Click to retry';
+                            p.need_update = true;
+                            p.available = true;
+                            p.install_state = 'error';
+                        } else {
+                            p.button_text = p.local_version < p.repo_version
+                                ? 'Update' : 'Install';
+                            p.hint = 'Macast will be restarted';
+                            p.install_state = 'idle';
+                        }
+                        break;
+                    }
+                }
             },
             update_plugins() {
                 this.plugins = [];
@@ -519,7 +609,8 @@
                         plugin_type: p.default ? 'default' : 'local', // 插件类型：默认插件、本地插件（有无更新）、在线插件（是否适配当前系统）
                         hint: 'Macast will be restarted',
                         button_text: 'Update',
-                        url: ''
+                        url: '',
+                        install_state: 'idle'
                     }
                     this.plugins.push(data)
                 }
@@ -561,7 +652,8 @@
                             plugin_type: 'repo',
                             hint: 'Macast will be restarted',
                             button_text: 'Install',
-                            url: p.url
+                            url: p.url,
+                            install_state: 'idle'
                         }
                         this.plugins.push(data)
                     }

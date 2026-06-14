@@ -870,6 +870,13 @@ class Handler:
     def __init__(self):
         self.setting_page = load_xml(XMLPath.SETTING_PAGE.value).encode()
         self.__downloading = False
+        self.__download_status = {
+            'state': 'idle',
+            'plugin': '',
+            'error': '',
+            'progress': 0,
+        }
+        self.__download_lock = threading.Lock()
 
     @property
     def protocol(self) -> Protocol:
@@ -882,16 +889,36 @@ class Handler:
     def reload(self):
         cherrypy.server.httpserver = _cpnative_server.CPHTTPServer(cherrypy.server)
 
-    def __download_plugin(self, path, url):
+    def __download_plugin(self, path, url, plugin_name):
+        """Download a plugin file. Runs in a background thread."""
         try:
+            with self.__download_lock:
+                self.__download_status['state'] = 'downloading'
+                self.__download_status['plugin'] = plugin_name
+                self.__download_status['error'] = ''
+
+            resp = requests.get(url, timeout=30)
+            resp.raise_for_status()
+
+            with self.__download_lock:
+                self.__download_status['state'] = 'installing'
+
             with open(path, 'wb') as f:
-                f.write(requests.get(url).content)
+                f.write(resp.content)
+
+            with self.__download_lock:
+                self.__download_status['state'] = 'success'
+
+            Setting.restart()
         except Exception as e:
             logger.error(f"download plugin error: {e}")
+            with self.__download_lock:
+                self.__download_status['state'] = 'error'
+                self.__download_status['error'] = str(e)
+            cherrypy.engine.publish('app_notify', 'ERROR',
+                                    f'Plugin install failed: {e}')
         finally:
             self.__downloading = False
-            Setting.restart()
-            # cherrypy.engine.restart()
 
     def GET(self, param=None, *args, **kwargs):
         if not Setting.is_service_running():
@@ -921,6 +948,10 @@ class Handler:
                     'version': Setting.version,
                     'plugins': info
                 }
+            elif query == 'download-status':
+                with self.__download_lock:
+                    res = dict(self.__download_status)
+                res['downloading'] = self.__downloading
             return json.dumps(res, indent=4).encode()
         if param is not None:
             raise cherrypy.HTTPRedirect('/')
@@ -956,12 +987,36 @@ class Handler:
                     plugin = json.loads(plugin)
                     url = plugin.get('url', '')
                     plugin_name = url.split('/')[-1]
-                    local_path = os.path.join(SETTING_DIR, plugin.get('type', 'renderer'), plugin_name)
-                    threading.Thread(target=self.__download_plugin(local_path, url),
-                                     daemon=True).start()
-                except Exception as e:
+                    plugin_type = plugin.get('type', 'renderer')
+                    local_path = os.path.join(SETTING_DIR, plugin_type, plugin_name)
+
+                    with self.__download_lock:
+                        self.__download_status = {
+                            'state': 'downloading',
+                            'plugin': plugin_name,
+                            'error': '',
+                            'progress': 0,
+                        }
+
+                    threading.Thread(
+                        target=self.__download_plugin,
+                        args=(local_path, url, plugin_name),
+                        daemon=True,
+                    ).start()
+                except (json.JSONDecodeError, TypeError) as e:
+                    self.__downloading = False
+                    with self.__download_lock:
+                        self.__download_status['state'] = 'error'
+                        self.__download_status['error'] = f'Invalid plugin data: {e}'
                     res['code'] = 1
-                    res['message'] = 'json format error'
+                    res['message'] = f'Invalid plugin data: {e}'
+                except Exception as e:
+                    self.__downloading = False
+                    with self.__download_lock:
+                        self.__download_status['state'] = 'error'
+                        self.__download_status['error'] = str(e)
+                    res['code'] = 1
+                    res['message'] = str(e)
         else:
             logger.info(kwargs)
 
