@@ -336,6 +336,22 @@ class ApplyBatchImpl:
             **self.table_kwargs,
         )
 
+        # When columns with primary_key=True are added to the new table
+        # above, SQLAlchemy auto-generates an unnamed PrimaryKeyConstraint.
+        # The explicit PK from the original table (in named_constraints or
+        # unnamed_constraints) will be appended below.  Remove the
+        # auto-generated PK now so that the explicit copy is the only PK on
+        # the new table, preventing duplicate or incorrectly-bound PK
+        # constraints (which can happen when columns have been renamed or
+        # reordered via partial_reordering).
+        auto_pk = new_table.primary_key
+        if (
+            auto_pk is not None
+            and auto_pk in new_table.constraints
+            and not constraint_name_string(auto_pk.name)
+        ):
+            new_table.constraints.remove(auto_pk)
+
         for const in (
             list(self.named_constraints.values()) + self.unnamed_constraints
         ):

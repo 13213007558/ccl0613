@@ -892,6 +892,168 @@ class BatchApplyTest(TestBase):
         assert not new_table.c.id.primary_key
         assert not len(new_table.primary_key)
 
+    def test_copy_from_partial_reordering_constraints_and_indexes(self):
+        """Regression test: batch_alter_table with copy_from + partial_reordering
+        must preserve all constraints (PK, UQ, CK, FK) and indexes on the
+        new table, binding them to the correct column objects."""
+        m = MetaData()
+        t = Table(
+            "tname",
+            m,
+            Column("id", Integer, primary_key=True),
+            Column("x", String(10)),
+            Column("y", Integer),
+            Column("z", String(20)),
+            UniqueConstraint("y", name="uq_y"),
+            CheckConstraint("y > 0", name="ck_y"),
+            Index("ix_z", "z"),
+        )
+
+        # copy_from path (reflected=False) + partial_reordering + add_column
+        impl = ApplyBatchImpl(
+            self.impl,
+            t,
+            (),
+            {},
+            False,
+            partial_reordering=[("id", "z", "new_col", "x", "y")],
+        )
+        impl.add_column("tname", Column("new_col", Integer))
+
+        new_table = self._assert_impl(
+            impl,
+            colnames=["id", "z", "new_col", "x", "y"],
+            ddl_contains="CONSTRAINT uq_y UNIQUE (y)",
+        )
+
+        # Verify all constraints present and correctly typed
+        pk_constraints = [
+            c
+            for c in new_table.constraints
+            if isinstance(c, PrimaryKeyConstraint)
+        ]
+        uq_constraints = [
+            c
+            for c in new_table.constraints
+            if isinstance(c, UniqueConstraint) and c.name == "uq_y"
+        ]
+        ck_constraints = [
+            c
+            for c in new_table.constraints
+            if isinstance(c, CheckConstraint) and c.name == "ck_y"
+        ]
+        eq_(len(pk_constraints), 1)
+        eq_(len(uq_constraints), 1)
+        eq_(len(ck_constraints), 1)
+
+        # Verify PK columns are correct
+        eq_(list(new_table.primary_key), [new_table.c.id])
+
+        # Verify constraint columns are bound to new table's column objects
+        new_cols = set(new_table.c)
+        for const in uq_constraints + ck_constraints:
+            if hasattr(const, "columns") and const.columns:
+                for c in const.columns:
+                    assert c in new_cols, (
+                        f"Constraint {const.name!r} column {c.name!r} "
+                        f"is not bound to the new table"
+                    )
+
+        # Verify indexes are present
+        new_table.name = impl.table.name
+        idxs = impl._gather_indexes_from_both_tables()
+        idx_names = {idx.name for idx in idxs}
+        assert "ix_z" in idx_names
+
+    def test_copy_from_reorder_named_pk_no_duplication(self):
+        """Regression test: when the original table has an explicit named PK
+        and columns use primary_key=True, the new table must have exactly one
+        PK constraint (the named one), not a duplicate auto-generated one."""
+        m = MetaData()
+        t = Table(
+            "tname",
+            m,
+            Column("id", Integer, primary_key=True),
+            Column("x", String(10)),
+            Column("y", Integer),
+            PrimaryKeyConstraint("id", name="pk_tname"),
+        )
+
+        impl = ApplyBatchImpl(
+            self.impl,
+            t,
+            (),
+            {},
+            False,
+            partial_reordering=[("id", "new_col", "x", "y")],
+        )
+        impl.add_column("tname", Column("new_col", Integer))
+
+        new_table = self._assert_impl(
+            impl,
+            colnames=["id", "new_col", "x", "y"],
+            ddl_contains="CONSTRAINT pk_tname PRIMARY KEY (id)",
+        )
+
+        pk_constraints = [
+            c
+            for c in new_table.constraints
+            if isinstance(c, PrimaryKeyConstraint)
+        ]
+        eq_(len(pk_constraints), 1)
+        eq_(pk_constraints[0].name, "pk_tname")
+
+    def test_copy_from_reorder_multi_col_constraints_and_indexes(self):
+        """Regression test: multi-column constraints and indexes survive
+        column reordering with copy_from + partial_reordering."""
+        m = MetaData()
+        t = Table(
+            "tname",
+            m,
+            Column("id", Integer, primary_key=True),
+            Column("a", String(10)),
+            Column("b", Integer),
+            Column("c", String(20)),
+            UniqueConstraint("a", "b", name="uq_ab"),
+            CheckConstraint("b > 0", name="ck_b"),
+            Index("ix_ac", "a", "c"),
+        )
+
+        impl = ApplyBatchImpl(
+            self.impl,
+            t,
+            (),
+            {},
+            False,
+            partial_reordering=[("id", "c", "new_col", "a", "b")],
+        )
+        impl.add_column("tname", Column("new_col", Integer))
+
+        new_table = self._assert_impl(
+            impl,
+            colnames=["id", "c", "new_col", "a", "b"],
+            ddl_contains="CONSTRAINT uq_ab UNIQUE (a, b)",
+        )
+
+        # Verify multi-column UQ constraint columns
+        uq = [
+            c
+            for c in new_table.constraints
+            if isinstance(c, UniqueConstraint) and c.name == "uq_ab"
+        ]
+        eq_(len(uq), 1)
+        eq_(
+            sorted(c.name for c in uq[0].columns),
+            ["a", "b"],
+        )
+
+        # Verify index columns are properly bound
+        new_table.name = impl.table.name
+        idxs = impl._gather_indexes_from_both_tables()
+        ix_ac = [idx for idx in idxs if idx.name == "ix_ac"]
+        eq_(len(ix_ac), 1)
+        eq_([c.name for c in ix_ac[0].columns], ["a", "c"])
+
 
 class BatchAPITest(TestBase):
     @contextmanager
