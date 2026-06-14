@@ -510,6 +510,44 @@ def lipdub_arg_parser(
         default=1.0,
         help="Strength for IC-LoRA video reference conditioning (default: 1.0).",
     )
+
+    def _non_negative_float(value: str) -> float:
+        try:
+            float_value = float(value)
+        except ValueError as e:
+            raise argparse.ArgumentTypeError(f"must be a number, got {value}") from e
+        if float_value < 0:
+            raise argparse.ArgumentTypeError("must be >= 0")
+        return float_value
+
+    def _positive_float(value: str) -> float:
+        try:
+            float_value = float(value)
+        except ValueError as e:
+            raise argparse.ArgumentTypeError(f"must be a number, got {value}") from e
+        if float_value <= 0:
+            raise argparse.ArgumentTypeError("must be > 0")
+        return float_value
+
+    parser.add_argument(
+        "--reference-start",
+        type=_non_negative_float,
+        default=0.0,
+        help=(
+            "Start second of the reference segment, used for BOTH the video and audio reference "
+            "(same window). Default: 0.0 (beginning of the clip)."
+        ),
+    )
+    parser.add_argument(
+        "--reference-duration",
+        type=_positive_float,
+        default=None,
+        help=(
+            "Maximum length in seconds of the reference segment, applied to both the video and "
+            "audio reference (same window). The resulting frame count is snapped down to the "
+            "nearest 8k+1. Default: use the whole clip from --reference-start to the end."
+        ),
+    )
     return parser
 
 

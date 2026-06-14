@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterator
+from typing import NamedTuple
 
 import torch
 
@@ -46,6 +47,74 @@ def _snap_frames_to_8k1(frames: int) -> int:
     """Round ``frames`` down to the nearest ``8k+1`` (the model's required frame count)."""
     time_scale = SpatioTemporalScaleFactors.default().time
     return ((frames - 1) // time_scale) * time_scale + 1
+
+
+class ReferenceWindow(NamedTuple):
+    """A trimmed reference segment, aligned so the audio and video references cover the same span.
+
+    ``audio_max_duration`` is ``None`` only in the default whole-clip case, where the full audio
+    stream is read to preserve the original behavior.
+    """
+
+    start_frame: int
+    num_frames: int
+    audio_start_time: float
+    audio_max_duration: float | None
+
+
+def _resolve_reference_window(
+    *,
+    total_frames: int,
+    fps: float,
+    start_time: float,
+    max_duration: float | None,
+) -> ReferenceWindow:
+    """Convert a requested ``[start_time, start_time + max_duration]`` reference window into an
+    aligned frame/audio window.
+
+    Video is decoded frame-by-frame, so the window is resolved in frames and snapped to the model's
+    ``8k+1`` requirement; the audio window is then matched to that snapped frame span so both
+    references use the same segment. When ``start_time == 0`` and ``max_duration is None`` the whole
+    clip is used (audio read in full), preserving the original behavior.
+
+    Raises:
+        ValueError: for a negative start, non-positive duration, invalid metadata, a start at or
+            past the end of the clip, or a window too short to produce a valid clip.
+    """
+    if start_time < 0:
+        raise ValueError(f"reference start must be >= 0, got {start_time}")
+    if max_duration is not None and max_duration <= 0:
+        raise ValueError(f"reference duration must be > 0, got {max_duration}")
+    if total_frames <= 0 or fps <= 0:
+        raise ValueError(f"invalid reference metadata: total_frames={total_frames}, fps={fps}")
+
+    start_frame = round(start_time * fps)
+    if start_frame >= total_frames:
+        raise ValueError(
+            f"reference start {start_time}s (frame {start_frame}) is at or beyond the reference "
+            f"video length ({total_frames} frames at {fps} fps)"
+        )
+
+    available = total_frames - start_frame
+    requested = round(max_duration * fps) if max_duration is not None else available
+    window = min(available, requested)
+
+    num_frames = _snap_frames_to_8k1(window)
+    min_frames = SpatioTemporalScaleFactors.default().time + 1
+    if num_frames < min_frames:
+        raise ValueError(
+            f"reference window too short: only {window} frame(s) available after trimming "
+            f"(need >= {min_frames}); increase the duration or lower the start"
+        )
+
+    if start_time == 0 and max_duration is None:
+        return ReferenceWindow(start_frame=0, num_frames=num_frames, audio_start_time=0.0, audio_max_duration=None)
+    return ReferenceWindow(
+        start_frame=start_frame,
+        num_frames=num_frames,
+        audio_start_time=start_frame / fps,
+        audio_max_duration=num_frames / fps,
+    )
 
 
 class LipDubPipeline:
@@ -108,6 +177,7 @@ class LipDubPipeline:
         height: int,
         width: int,
         num_frames: int,
+        starting_frame: int,
         video_encoder: VideoEncoder,
         encode_tiling: TilingConfig | None,
     ) -> list:
@@ -132,13 +202,19 @@ class LipDubPipeline:
             conditioning_attention_strength=1.0,
             conditioning_attention_mask=None,
             tiling_config=encode_tiling,
+            starting_frame=starting_frame,
         )
         return conditionings
 
-    def _encode_reference_audio_vae_latent(self, video_path: str) -> torch.Tensor:
-        audio = decode_audio_from_file(video_path, self.device)
+    def _encode_reference_audio_vae_latent(
+        self, video_path: str, start_time: float = 0.0, max_duration: float | None = None
+    ) -> torch.Tensor:
+        audio = decode_audio_from_file(video_path, self.device, start_time=start_time, max_duration=max_duration)
         if audio is None:
-            msg = f"No audio stream found in {video_path}"
+            msg = (
+                f"No audio found in {video_path} for the requested reference window "
+                f"(start={start_time}s, duration={max_duration}); lip-dub requires an audio reference"
+            )
             raise ValueError(msg)
         return self.audio_conditioner(lambda enc: vae_encode_audio(audio, enc, None))
 
@@ -152,6 +228,8 @@ class LipDubPipeline:
         images: list[ImageConditioningInput],
         reference_video_path: str,
         reference_strength: float = 1.0,
+        reference_start: float = 0.0,
+        reference_max_duration: float | None = None,
         enhance_prompt: bool = False,
         tiling_config: TilingConfig | None = None,
         stage_1_sigmas: torch.Tensor = DISTILLED_SIGMAS,
@@ -160,8 +238,14 @@ class LipDubPipeline:
         assert_resolution(height=height, width=width, is_two_stage=True)
 
         meta = get_videostream_metadata(reference_video_path)
-        num_frames = _snap_frames_to_8k1(meta.frames)
         frame_rate = float(meta.fps)
+        window = _resolve_reference_window(
+            total_frames=meta.frames,
+            fps=frame_rate,
+            start_time=reference_start,
+            max_duration=reference_max_duration,
+        )
+        num_frames = window.num_frames
 
         generator = torch.Generator(device=self.device).manual_seed(seed)
         noiser = GaussianNoiser(generator=generator)
@@ -192,6 +276,7 @@ class LipDubPipeline:
                     height=output_shape.height,
                     width=output_shape.width,
                     num_frames=num_frames,
+                    starting_frame=window.start_frame,
                     video_encoder=enc,
                     encode_tiling=encode_tiling,
                 )
@@ -207,7 +292,9 @@ class LipDubPipeline:
 
         stage_1_conditionings = build_image_conditionings(stage_1_output_shape)
 
-        ref_vae = self._encode_reference_audio_vae_latent(reference_video_path)
+        ref_vae = self._encode_reference_audio_vae_latent(
+            reference_video_path, window.audio_start_time, window.audio_max_duration
+        )
         audio_conditionings = [build_audio_ref_conditioning(ref_vae)]
 
         stage_1_sigmas_tensor = stage_1_sigmas.to(dtype=torch.float32, device=self.device)
@@ -310,7 +397,13 @@ def main() -> None:
     )
     tiling_config = TilingConfig.default()
     src = get_videostream_metadata(args.reference_video)
-    video_chunks_number = get_video_chunks_number(_snap_frames_to_8k1(src.frames), tiling_config)
+    window = _resolve_reference_window(
+        total_frames=src.frames,
+        fps=float(src.fps),
+        start_time=args.reference_start,
+        max_duration=args.reference_duration,
+    )
+    video_chunks_number = get_video_chunks_number(window.num_frames, tiling_config)
     video, audio = pipeline(
         prompt=args.prompt,
         seed=args.seed,
@@ -319,6 +412,8 @@ def main() -> None:
         images=[],
         reference_video_path=args.reference_video,
         reference_strength=args.reference_strength,
+        reference_start=args.reference_start,
+        reference_max_duration=args.reference_duration,
         tiling_config=tiling_config,
         enhance_prompt=args.enhance_prompt,
     )

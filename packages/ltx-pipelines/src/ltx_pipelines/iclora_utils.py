@@ -80,8 +80,13 @@ def append_ic_lora_reference_video_conditionings(  # noqa: PLR0913
     conditioning_attention_strength: float,
     conditioning_attention_mask: torch.Tensor | None,
     tiling_config: TilingConfig | None = None,
+    starting_frame: int = 0,
 ) -> None:
-    """Append :class:`VideoConditionByReferenceLatent` items for each reference path."""
+    """Append :class:`VideoConditionByReferenceLatent` items for each reference path.
+
+    ``starting_frame`` skips that many leading frames of each reference video before
+    reading ``num_frames`` frames (used to trim a sub-segment); ``0`` reads from the start.
+    """
     scale = reference_downscale_factor
     if scale != 1 and (height % scale != 0 or width % scale != 0):
         raise ValueError(
@@ -91,7 +96,9 @@ def append_ic_lora_reference_video_conditionings(  # noqa: PLR0913
     ref_width = width // scale
 
     for video_path, strength in video_conditioning:
-        frame_gen = decode_video_by_frame(path=video_path, frame_cap=num_frames, device=device)
+        frame_gen = decode_video_by_frame(
+            path=video_path, starting_frame=starting_frame, frame_cap=num_frames, device=device
+        )
         video = video_preprocess(frame_gen, ref_height, ref_width, dtype, device)
         if tiling_config is not None:
             encoded_video = video_encoder.tiled_encode(video, tiling_config)
