@@ -112,6 +112,14 @@ class BaseHandler:
     extra_css: str = ""
     """Extra CSS."""
 
+    language_aliases: ClassVar[dict[str, str]] = {}
+    """Mapping of language names to actual Pygments lexer names.
+
+    For example, `{"pycon": "python-console", "python-console": "pycon"}` would
+    allow templates to call `highlight` with `language="pycon"` and have it
+    resolve to the `python-console` Pygments lexer.
+    """
+
     def __init__(
         self,
         *,
@@ -278,6 +286,32 @@ class BaseHandler:
 
         This method should be implemented to, for example, terminate a subprocess
         that was started when creating the handler instance.
+        """
+
+    def on_page_start(self, page: Any, config: Any) -> None:  # noqa: ARG002
+        """Called before processing any autodoc blocks on a page.
+
+        Override this method to prepare per-page resources, such as initializing caches
+        or opening connections. Called exactly once per page, before any
+        [`collect`][mkdocstrings.BaseHandler.collect] or
+        [`render`][mkdocstrings.BaseHandler.render] calls on that page.
+
+        Arguments:
+            page: The MkDocs page object being processed.
+            config: The MkDocs config object.
+        """
+
+    def on_page_end(self, page: Any, config: Any) -> None:  # noqa: ARG002
+        """Called after all autodoc blocks on a page have been processed.
+
+        Override this method to clean up per-page resources, such as clearing caches
+        or closing connections. Called exactly once per page, after all
+        [`collect`][mkdocstrings.BaseHandler.collect] and
+        [`render`][mkdocstrings.BaseHandler.render] calls on that page.
+
+        Arguments:
+            page: The MkDocs page object that was processed.
+            config: The MkDocs config object.
         """
 
     def get_templates_dir(self, handler: str | None = None) -> Path:
@@ -482,7 +516,7 @@ class BaseHandler:
 
         self._md = new_md
 
-        self.env.filters["highlight"] = Highlighter(new_md).highlight
+        self.env.filters["highlight"] = Highlighter(new_md, self.language_aliases).highlight
 
         self.update_env(config)
 
@@ -531,6 +565,11 @@ class Handlers:
         self._handlers: dict[str, BaseHandler] = {}
         self._locale = locale
         self._tool_config = tool_config
+
+        # Page-level lifecycle tracking.
+        self._page_started: bool = False
+        self._page_context: tuple[Any, Any] = (None, None)
+        self._page_started_handlers: set[str] = set()
 
         self.inventory: Inventory = Inventory(project=inventory_project, version=inventory_version)
         """The objects inventory."""
@@ -588,6 +627,18 @@ class Handlers:
                 handler_config=handler_config,
                 tool_config=self._tool_config,
             )
+
+            # If we're in the middle of processing a page, notify this newly
+            # created handler that the page has started so it can prepare
+            # per-page resources before any collect/render calls.
+            if self._page_started:
+                try:
+                    self._handlers[name].on_page_start(*self._page_context)
+                except Exception:  # noqa: BLE001
+                    _logger.exception("Handler '%s' failed in on_page_start", name)
+                else:
+                    self._page_started_handlers.add(name)
+
         return self._handlers[name]
 
     def _download_inventories(self) -> None:
@@ -656,6 +707,51 @@ class Handlers:
             (usable only to loop through it).
         """
         return self._handlers.values()
+
+    def page_start(self, page: Any, config: Any) -> None:
+        """Notify all currently cached handlers that a page is about to be processed.
+
+        For each handler that has already been instantiated, its
+        [`on_page_start`][mkdocstrings.BaseHandler.on_page_start] method is called
+        exactly once. Handlers created later during page processing will be notified
+        automatically by [`get_handler`][mkdocstrings.Handlers.get_handler].
+
+        Arguments:
+            page: The MkDocs page object about to be processed.
+            config: The MkDocs config object.
+        """
+        self._page_started = True
+        self._page_context = (page, config)
+        self._page_started_handlers.clear()
+        for name, handler in self._handlers.items():
+            try:
+                handler.on_page_start(page, config)
+            except Exception:  # noqa: BLE001
+                _logger.exception("Handler '%s' failed in on_page_start", name)
+            else:
+                self._page_started_handlers.add(name)
+
+    def page_end(self, page: Any, config: Any) -> None:
+        """Notify all handlers that participated in the current page that processing is complete.
+
+        For each handler whose
+        [`on_page_start`][mkdocstrings.BaseHandler.on_page_start] was called for the
+        current page, its [`on_page_end`][mkdocstrings.BaseHandler.on_page_end]
+        method is called exactly once.
+
+        Arguments:
+            page: The MkDocs page object that was processed.
+            config: The MkDocs config object.
+        """
+        for name in list(self._page_started_handlers):
+            handler = self._handlers.get(name)
+            if handler is not None:
+                try:
+                    handler.on_page_end(page, config)
+                except Exception:  # noqa: BLE001
+                    _logger.exception("Handler '%s' failed in on_page_end", name)
+        self._page_started = False
+        self._page_started_handlers.clear()
 
     def teardown(self) -> None:
         """Teardown all cached handlers and clear the cache."""

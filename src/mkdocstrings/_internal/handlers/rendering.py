@@ -64,11 +64,18 @@ class Highlighter(Highlight):
         ),
     )
 
-    def __init__(self, md: Markdown):
+    def __init__(
+        self,
+        md: Markdown,
+        language_aliases: dict[str, str] | None = None,
+    ):
         """Configure to match a `markdown.Markdown` instance.
 
         Arguments:
             md: The Markdown instance to read configs from.
+            language_aliases: A mapping of language names to actual Pygments lexer names.
+                For example `{"pycon": "python-console", "python-console": "pycon"}`.
+                Aliases are resolved before highlighting, for both inline and block code.
         """
         config: dict[str, Any] = {}
         self._highlighter: str | None = None
@@ -82,6 +89,9 @@ class Highlighter(Highlight):
                 config = ext.getConfigs()
                 config["language_prefix"] = config["lang_prefix"]
         self._css_class = config.pop("css_class", "highlight")
+        self._language_aliases: dict[str, str] = (
+            {k.lower(): v for k, v in language_aliases.items()} if language_aliases else {}
+        )
         super().__init__(**{name: opt for name, opt in config.items() if name in self._highlight_config_keys})
 
     def highlight(  # ty: ignore[invalid-method-override]
@@ -99,6 +109,8 @@ class Highlighter(Highlight):
         Arguments:
             src: The code to highlight.
             language: Explicitly tell what language to use for highlighting.
+                If the language matches a configured alias, it is resolved
+                to the actual Pygments lexer name before highlighting.
             inline: Whether to highlight as inline.
             dedent: Whether to dedent the code before highlighting it or not.
             linenums: Whether to add line numbers in the result.
@@ -111,6 +123,11 @@ class Highlighter(Highlight):
             src = src.unescape()
         if dedent:
             src = textwrap.dedent(src)
+
+        # Resolve language aliases so that both inline and block code
+        # use the canonical Pygments lexer name consistently.
+        if language is not None and self._language_aliases:
+            language = self._language_aliases.get(language.lower(), language)
 
         kwargs.setdefault("css_class", self._css_class)
         old_linenums = self.linenums
