@@ -1,7 +1,9 @@
 import builtins
 import dataclasses
+import inspect
 from pathlib import Path
 import types
+import typing
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +12,7 @@ from pdoc import extract
 from pdoc.doc import Class
 from pdoc.doc import Module
 from pdoc.doc import Variable
+from pdoc.doc import _PrettySignature
 from pdoc.doc import _environ_lookup
 from pdoc.doc_types import empty
 
@@ -186,3 +189,49 @@ def test_source_file_method():
     assert m.members["Foo"].members["a_cached_function"].source_file == (
         here / "testdata" / "demo_long.py"
     )
+
+
+def test_annotated_variable_renders_metadata():
+    """Variable.annotation_str must display typing.Annotated metadata."""
+    v = Variable(
+        "module",
+        "var",
+        taken_from=("module", "var"),
+        docstring="",
+        annotation=typing.Annotated[int, "a positive int"],
+        default_value=empty,
+    )
+    assert v.annotation_str == ": Annotated[int, 'a positive int']"
+
+
+def test_annotated_signature_renders_metadata():
+    """Function signatures show Annotated metadata for both parameters and the return
+    type, without affecting Literal or union rendering."""
+    sig = _PrettySignature(
+        parameters=[
+            inspect.Parameter(
+                "a",
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                annotation=typing.Annotated[int, "pos"],
+            ),
+            inspect.Parameter(
+                "b",
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                annotation=typing.Literal["x", "y"],
+                default="x",
+            ),
+            inspect.Parameter(
+                "c",
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+                annotation=typing.Optional[int],
+                default=None,
+            ),
+        ],
+        return_annotation=typing.Annotated[str, "result"],
+    )
+    assert sig._params() == [
+        "a: Annotated[int, 'pos']",
+        "b: Literal['x', 'y'] = 'x'",
+        "c: int | None = None",
+    ]
+    assert sig._return_annotation_str() == "Annotated[str, 'result']"

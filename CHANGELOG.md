@@ -4,6 +4,8 @@
 
 ## Unreleased: pdoc next
 
+- Preserve and display `typing.Annotated` metadata in function signatures, return
+  types, and variable annotations.
 - Fix incorrect ordering of `start-after`/`end-before` in RST include directives.
   ([#876](https://github.com/mitmproxy/pdoc/pull/876), @JohanKarlbergg)
 - Support Pydantic [`computed_field`](https://docs.pydantic.dev/2.0/usage/computed_fields/) descriptions ([#855](https://github.com/mitmproxy/pdoc/pull/855), @avhz)
