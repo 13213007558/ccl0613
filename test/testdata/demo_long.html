@@ -10,7 +10,7 @@
     <style>/*! syntax-highlighting.css */pre{line-height:125%;}span.linenos{color:inherit; background-color:transparent; padding-left:5px; padding-right:20px;}.pdoc-code .hll{background-color:#ffffcc}.pdoc-code{background:#f8f8f8;}.pdoc-code .c{color:#3D7B7B; font-style:italic}.pdoc-code .err{border:1px solid #FF0000}.pdoc-code .k{color:#008000; font-weight:bold}.pdoc-code .o{color:#666666}.pdoc-code .ch{color:#3D7B7B; font-style:italic}.pdoc-code .cm{color:#3D7B7B; font-style:italic}.pdoc-code .cp{color:#9C6500}.pdoc-code .cpf{color:#3D7B7B; font-style:italic}.pdoc-code .c1{color:#3D7B7B; font-style:italic}.pdoc-code .cs{color:#3D7B7B; font-style:italic}.pdoc-code .gd{color:#A00000}.pdoc-code .ge{font-style:italic}.pdoc-code .gr{color:#E40000}.pdoc-code .gh{color:#000080; font-weight:bold}.pdoc-code .gi{color:#008400}.pdoc-code .go{color:#717171}.pdoc-code .gp{color:#000080; font-weight:bold}.pdoc-code .gs{font-weight:bold}.pdoc-code .gu{color:#800080; font-weight:bold}.pdoc-code .gt{color:#0044DD}.pdoc-code .kc{color:#008000; font-weight:bold}.pdoc-code .kd{color:#008000; font-weight:bold}.pdoc-code .kn{color:#008000; font-weight:bold}.pdoc-code .kp{color:#008000}.pdoc-code .kr{color:#008000; font-weight:bold}.pdoc-code .kt{color:#B00040}.pdoc-code .m{color:#666666}.pdoc-code .s{color:#BA2121}.pdoc-code .na{color:#687822}.pdoc-code .nb{color:#008000}.pdoc-code .nc{color:#0000FF; font-weight:bold}.pdoc-code .no{color:#880000}.pdoc-code .nd{color:#AA22FF}.pdoc-code .ni{color:#717171; font-weight:bold}.pdoc-code .ne{color:#CB3F38; font-weight:bold}.pdoc-code .nf{color:#0000FF}.pdoc-code .nl{color:#767600}.pdoc-code .nn{color:#0000FF; font-weight:bold}.pdoc-code .nt{color:#008000; font-weight:bold}.pdoc-code .nv{color:#19177C}.pdoc-code .ow{color:#AA22FF; font-weight:bold}.pdoc-code .w{color:#bbbbbb}.pdoc-code .mb{color:#666666}.pdoc-code .mf{color:#666666}.pdoc-code .mh{color:#666666}.pdoc-code .mi{color:#666666}.pdoc-code .mo{color:#666666}.pdoc-code .sa{color:#BA2121}.pdoc-code .sb{color:#BA2121}.pdoc-code .sc{color:#BA2121}.pdoc-code .dl{color:#BA2121}.pdoc-code .sd{color:#BA2121; font-style:italic}.pdoc-code .s2{color:#BA2121}.pdoc-code .se{color:#AA5D1F; font-weight:bold}.pdoc-code .sh{color:#BA2121}.pdoc-code .si{color:#A45A77; font-weight:bold}.pdoc-code .sx{color:#008000}.pdoc-code .sr{color:#A45A77}.pdoc-code .s1{color:#BA2121}.pdoc-code .ss{color:#19177C}.pdoc-code .bp{color:#008000}.pdoc-code .fm{color:#0000FF}.pdoc-code .vc{color:#19177C}.pdoc-code .vg{color:#19177C}.pdoc-code .vi{color:#19177C}.pdoc-code .vm{color:#19177C}.pdoc-code .il{color:#666666}</style>
     <style>/*! theme.css */:root{--pdoc-background:#fff;}.pdoc{--text:#212529;--muted:#6c757d;--link:#3660a5;--link-hover:#1659c5;--code:#f8f8f8;--active:#fff598;--accent:#eee;--accent2:#c1c1c1;--nav-hover:rgba(255, 255, 255, 0.5);--name:#0066BB;--def:#008800;--annotation:#007020;}</style>
     <style>/*! layout.css */html, body{width:100%;height:100%;}html, main{scroll-behavior:smooth;}body{background-color:var(--pdoc-background);}@media (max-width:769px){#navtoggle{cursor:pointer;position:absolute;width:50px;height:40px;top:1rem;right:1rem;border-color:var(--text);color:var(--text);display:flex;opacity:0.8;z-index:999;}#navtoggle:hover{opacity:1;}#togglestate + div{display:none;}#togglestate:checked + div{display:inherit;}main, header{padding:2rem 3vw;}header + main{margin-top:-3rem;}.git-button{display:none !important;}nav input[type="search"]{max-width:77%;}nav input[type="search"]:first-child{margin-top:-6px;}nav input[type="search"]:valid ~ *{display:none !important;}}@media (min-width:770px){:root{--sidebar-width:clamp(12.5rem, 28vw, 22rem);}nav{position:fixed;overflow:auto;height:100vh;width:var(--sidebar-width);}main, header{padding:3rem 2rem 3rem calc(var(--sidebar-width) + 3rem);width:calc(54rem + var(--sidebar-width));max-width:100%;}header + main{margin-top:-4rem;}#navtoggle{display:none;}}#togglestate{position:absolute;height:0;opacity:0;}nav.pdoc{--pad:clamp(0.5rem, 2vw, 1.75rem);--indent:1.5rem;background-color:var(--accent);border-right:1px solid var(--accent2);box-shadow:0 0 20px rgba(50, 50, 50, .2) inset;padding:0 0 0 var(--pad);overflow-wrap:anywhere;scrollbar-width:thin; scrollbar-color:var(--accent2) transparent; z-index:1}nav.pdoc::-webkit-scrollbar{width:.4rem; }nav.pdoc::-webkit-scrollbar-thumb{background-color:var(--accent2); }nav.pdoc > div{padding:var(--pad) 0;}nav.pdoc .module-list-button{display:inline-flex;align-items:center;color:var(--text);border-color:var(--muted);margin-bottom:1rem;}nav.pdoc .module-list-button:hover{border-color:var(--text);}nav.pdoc input[type=search]{display:block;outline-offset:0;width:calc(100% - var(--pad));}nav.pdoc .logo{max-width:calc(100% - var(--pad));max-height:35vh;display:block;margin:0 auto 1rem;transform:translate(calc(-.5 * var(--pad)), 0);}nav.pdoc ul{list-style:none;padding-left:0;}nav.pdoc > div > ul{margin-left:calc(0px - var(--pad));}nav.pdoc li a{padding:.2rem 0 .2rem calc(var(--pad) + var(--indent));}nav.pdoc > div > ul > li > a{padding-left:var(--pad);}nav.pdoc li{transition:all 100ms;}nav.pdoc li:hover{background-color:var(--nav-hover);}nav.pdoc a, nav.pdoc a:hover{color:var(--text);}nav.pdoc a{display:block;}nav.pdoc > h2:first-of-type{margin-top:1.5rem;}nav.pdoc .class:before{content:"class ";color:var(--muted);}nav.pdoc .function:after{content:"()";color:var(--muted);}nav.pdoc footer:before{content:"";display:block;width:calc(100% - var(--pad));border-top:solid var(--accent2) 1px;margin-top:1.5rem;padding-top:.5rem;}nav.pdoc footer{font-size:small;}</style>
-    <style>/*! content.css */.pdoc{color:var(--text);box-sizing:border-box;line-height:1.5;background:none;}.pdoc .pdoc-button{cursor:pointer;display:inline-block;border:solid black 1px;border-radius:2px;font-size:.75rem;padding:calc(0.5em - 1px) 1em;transition:100ms all;}.pdoc .alert{padding:1rem 1rem 1rem calc(1.5rem + 24px);border:1px solid transparent;border-radius:.25rem;background-repeat:no-repeat;background-position:.75rem center;margin-bottom:1rem;}.pdoc .alert > em{display:none;}.pdoc .alert > *:last-child{margin-bottom:0;}.pdoc .alert.note{color:#084298;background-color:#cfe2ff;border-color:#b6d4fe;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23084298%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M8%2016A8%208%200%201%200%208%200a8%208%200%200%200%200%2016zm.93-9.412-1%204.705c-.07.34.029.533.304.533.194%200%20.487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703%200-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381%202.29-.287zM8%205.5a1%201%200%201%201%200-2%201%201%200%200%201%200%202z%22/%3E%3C/svg%3E");}.pdoc .alert.tip{color:#0a3622;background-color:#d1e7dd;border-color:#a3cfbb;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%230a3622%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M2%206a6%206%200%201%201%2010.174%204.31c-.203.196-.359.4-.453.619l-.762%201.769A.5.5%200%200%201%2010.5%2013a.5.5%200%200%201%200%201%20.5.5%200%200%201%200%201l-.224.447a1%201%200%200%201-.894.553H6.618a1%201%200%200%201-.894-.553L5.5%2015a.5.5%200%200%201%200-1%20.5.5%200%200%201%200-1%20.5.5%200%200%201-.46-.302l-.761-1.77a2%202%200%200%200-.453-.618A5.98%205.98%200%200%201%202%206m6-5a5%205%200%200%200-3.479%208.592c.263.254.514.564.676.941L5.83%2012h4.342l.632-1.467c.162-.377.413-.687.676-.941A5%205%200%200%200%208%201%22/%3E%3C/svg%3E");}.pdoc .alert.important{color:#055160;background-color:#cff4fc;border-color:#9eeaf9;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23055160%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M2%200a2%202%200%200%200-2%202v12a2%202%200%200%200%202%202h12a2%202%200%200%200%202-2V2a2%202%200%200%200-2-2zm6%204c.535%200%20.954.462.9.995l-.35%203.507a.552.552%200%200%201-1.1%200L7.1%204.995A.905.905%200%200%201%208%204m.002%206a1%201%200%201%201%200%202%201%201%200%200%201%200-2%22/%3E%3C/svg%3E");}.pdoc .alert.warning{color:#664d03;background-color:#fff3cd;border-color:#ffecb5;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23664d03%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M8.982%201.566a1.13%201.13%200%200%200-1.96%200L.165%2013.233c-.457.778.091%201.767.98%201.767h13.713c.889%200%201.438-.99.98-1.767L8.982%201.566zM8%205c.535%200%20.954.462.9.995l-.35%203.507a.552.552%200%200%201-1.1%200L7.1%205.995A.905.905%200%200%201%208%205zm.002%206a1%201%200%201%201%200%202%201%201%200%200%201%200-2z%22/%3E%3C/svg%3E");}.pdoc .alert.caution{color:#842029;background-color:#f8d7da;border-color:#f5c2c7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23842029%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M11.46.146A.5.5%200%200%200%2011.107%200H4.893a.5.5%200%200%200-.353.146L.146%204.54A.5.5%200%200%200%200%204.893v6.214a.5.5%200%200%200%20.146.353l4.394%204.394a.5.5%200%200%200%20.353.146h6.214a.5.5%200%200%200%20.353-.146l4.394-4.394a.5.5%200%200%200%20.146-.353V4.893a.5.5%200%200%200-.146-.353zM8%204c.535%200%20.954.462.9.995l-.35%203.507a.552.552%200%200%201-1.1%200L7.1%204.995A.905.905%200%200%201%208%204m.002%206a1%201%200%201%201%200%202%201%201%200%200%201%200-2%22/%3E%3C/svg%3E");}.pdoc .alert.danger{color:#842029;background-color:#f8d7da;border-color:#f5c2c7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23842029%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M5.52.359A.5.5%200%200%201%206%200h4a.5.5%200%200%201%20.474.658L8.694%206H12.5a.5.5%200%200%201%20.395.807l-7%209a.5.5%200%200%201-.873-.454L6.823%209.5H3.5a.5.5%200%200%201-.48-.641l2.5-8.5z%22/%3E%3C/svg%3E");}.pdoc .visually-hidden{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:-1px !important;overflow:hidden !important;clip:rect(0, 0, 0, 0) !important;white-space:nowrap !important;border:0 !important;}.pdoc h1, .pdoc h2, .pdoc h3{font-weight:300;margin:.3em 0;padding:.2em 0;}.pdoc > section:not(.module-info) h1{font-size:1.5rem;font-weight:500;}.pdoc > section:not(.module-info) h2{font-size:1.4rem;font-weight:500;}.pdoc > section:not(.module-info) h3{font-size:1.3rem;font-weight:500;}.pdoc > section:not(.module-info) h4{font-size:1.2rem;}.pdoc > section:not(.module-info) h5{font-size:1.1rem;}.pdoc a{text-decoration:none;color:var(--link);}.pdoc a:hover{color:var(--link-hover);}.pdoc blockquote{margin-left:2rem;}.pdoc pre{border-top:1px solid var(--accent2);border-bottom:1px solid var(--accent2);margin-top:0;margin-bottom:1em;padding:.5rem 0 .5rem .5rem;overflow-x:auto;background-color:var(--code);}.pdoc code{color:var(--text);padding:.2em .4em;margin:0;font-size:85%;background-color:var(--accent);border-radius:6px;}.pdoc a > code{color:inherit;}.pdoc pre > code{display:inline-block;font-size:inherit;background:none;border:none;padding:0;}.pdoc > section:not(.module-info){margin-bottom:1.5rem;}.pdoc .modulename{margin-top:0;font-weight:bold;}.pdoc .modulename a{color:var(--link);transition:100ms all;}.pdoc .git-button{float:right;border:solid var(--link) 1px;}.pdoc .git-button:hover{background-color:var(--link);color:var(--pdoc-background);}.view-source-toggle-state,.view-source-toggle-state ~ .pdoc-code{display:none;}.view-source-toggle-state:checked ~ .pdoc-code{display:block;}.view-source-button{display:inline-block;float:right;font-size:.75rem;line-height:1.5rem;color:var(--muted);padding:0 .4rem 0 1.3rem;cursor:pointer;text-indent:-2px;}.view-source-button > span{visibility:hidden;}.module-info .view-source-button{float:none;display:flex;justify-content:flex-end;margin:-1.2rem .4rem -.2rem 0;}.view-source-button::before{position:absolute;content:"View Source";display:list-item;list-style-type:disclosure-closed;}.view-source-toggle-state:checked ~ .attr .view-source-button::before,.view-source-toggle-state:checked ~ .view-source-button::before{list-style-type:disclosure-open;}.pdoc .docstring{margin-bottom:1.5rem;}.pdoc section:not(.module-info) .docstring{margin-left:clamp(0rem, 5vw - 2rem, 1rem);}.pdoc .docstring .pdoc-code{margin-left:1em;margin-right:1em;}.pdoc h1:target,.pdoc h2:target,.pdoc h3:target,.pdoc h4:target,.pdoc h5:target,.pdoc h6:target,.pdoc .pdoc-code > pre > span:target{background-color:var(--active);box-shadow:-1rem 0 0 0 var(--active);}.pdoc .pdoc-code > pre > span:target{display:block;}.pdoc div:target > .attr,.pdoc section:target > .attr,.pdoc dd:target > a{background-color:var(--active);}.pdoc *{scroll-margin:2rem;}.pdoc .pdoc-code .linenos{user-select:none;}.pdoc .attr:hover{filter:contrast(0.95);}.pdoc section, .pdoc .classattr{position:relative;}.pdoc .headerlink{--width:clamp(1rem, 3vw, 2rem);position:absolute;top:0;left:calc(0rem - var(--width));transition:all 100ms ease-in-out;opacity:0;}.pdoc .headerlink::before{content:"#";display:block;text-align:center;width:var(--width);height:2.3rem;line-height:2.3rem;font-size:1.5rem;}.pdoc .attr:hover ~ .headerlink,.pdoc *:target > .headerlink,.pdoc .headerlink:hover{opacity:1;}.pdoc .attr{display:block;margin:.5rem 0 .5rem;padding:.4rem .4rem .4rem 1rem;background-color:var(--accent);overflow-x:auto;}.pdoc .classattr{margin-left:2rem;}.pdoc .decorator-deprecated{color:#842029;}.pdoc .decorator-deprecated ~ span{filter:grayscale(1) opacity(0.8);}.pdoc .name{color:var(--name);font-weight:bold;}.pdoc .def{color:var(--def);font-weight:bold;}.pdoc .signature{background-color:transparent;}.pdoc .param, .pdoc .return-annotation{white-space:pre;}.pdoc .signature.multiline .param{display:block;}.pdoc .signature.condensed .param{display:inline-block;}.pdoc .annotation{color:var(--annotation);}.pdoc .view-value-toggle-state,.pdoc .view-value-toggle-state ~ .default_value{display:none;}.pdoc .view-value-toggle-state:checked ~ .default_value{display:inherit;}.pdoc .view-value-button{font-size:.5rem;vertical-align:middle;border-style:dashed;margin-top:-0.1rem;}.pdoc .view-value-button:hover{background:white;}.pdoc .view-value-button::before{content:"show";text-align:center;width:2.2em;display:inline-block;}.pdoc .view-value-toggle-state:checked ~ .view-value-button::before{content:"hide";}.pdoc .inherited{margin-left:2rem;}.pdoc .inherited dt{font-weight:700;}.pdoc .inherited dt, .pdoc .inherited dd{display:inline;margin-left:0;margin-bottom:.5rem;}.pdoc .inherited dd:not(:last-child):after{content:", ";}.pdoc .inherited .class:before{content:"class ";}.pdoc .inherited .function a:after{content:"()";}.pdoc .search-result .docstring{overflow:auto;max-height:25vh;}.pdoc .search-result.focused > .attr{background-color:var(--active);}.pdoc .attribution{margin-top:2rem;display:block;opacity:0.5;transition:all 200ms;filter:grayscale(100%);}.pdoc .attribution:hover{opacity:1;filter:grayscale(0%);}.pdoc .attribution img{margin-left:5px;height:27px;vertical-align:bottom;width:50px;transition:all 200ms;}.pdoc table{display:block;width:max-content;max-width:100%;overflow:auto;margin-bottom:1rem;}.pdoc table th{font-weight:600;}.pdoc table th, .pdoc table td{padding:6px 13px;border:1px solid var(--accent2);}</style>
+    <style>/*! content.css */.pdoc{color:var(--text);box-sizing:border-box;line-height:1.5;background:none;}.pdoc .pdoc-button{cursor:pointer;display:inline-block;border:solid black 1px;border-radius:2px;font-size:.75rem;padding:calc(0.5em - 1px) 1em;transition:100ms all;}.pdoc .alert{padding:1rem 1rem 1rem calc(1.5rem + 24px);border:1px solid transparent;border-radius:.25rem;background-repeat:no-repeat;background-position:.75rem center;margin-bottom:1rem;}.pdoc .alert > em{display:none;}.pdoc .alert > *:last-child{margin-bottom:0;}.pdoc .alert.note{color:#084298;background-color:#cfe2ff;border-color:#b6d4fe;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23084298%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M8%2016A8%208%200%201%200%208%200a8%208%200%200%200%200%2016zm.93-9.412-1%204.705c-.07.34.029.533.304.533.194%200%20.487-.07.686-.246l-.088.416c-.287.346-.92.598-1.465.598-.703%200-1.002-.422-.808-1.319l.738-3.468c.064-.293.006-.399-.287-.47l-.451-.081.082-.381%202.29-.287zM8%205.5a1%201%200%201%201%200-2%201%201%200%200%201%200%202z%22/%3E%3C/svg%3E");}.pdoc .alert.tip{color:#0a3622;background-color:#d1e7dd;border-color:#a3cfbb;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%230a3622%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M2%206a6%206%200%201%201%2010.174%204.31c-.203.196-.359.4-.453.619l-.762%201.769A.5.5%200%200%201%2010.5%2013a.5.5%200%200%201%200%201%20.5.5%200%200%201%200%201l-.224.447a1%201%200%200%201-.894.553H6.618a1%201%200%200%201-.894-.553L5.5%2015a.5.5%200%200%201%200-1%20.5.5%200%200%201%200-1%20.5.5%200%200%201-.46-.302l-.761-1.77a2%202%200%200%200-.453-.618A5.98%205.98%200%200%201%202%206m6-5a5%205%200%200%200-3.479%208.592c.263.254.514.564.676.941L5.83%2012h4.342l.632-1.467c.162-.377.413-.687.676-.941A5%205%200%200%200%208%201%22/%3E%3C/svg%3E");}.pdoc .alert.important{color:#055160;background-color:#cff4fc;border-color:#9eeaf9;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23055160%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M2%200a2%202%200%200%200-2%202v12a2%202%200%200%200%202%202h12a2%202%200%200%200%202-2V2a2%202%200%200%200-2-2zm6%204c.535%200%20.954.462.9.995l-.35%203.507a.552.552%200%200%201-1.1%200L7.1%204.995A.905.905%200%200%201%208%204m.002%206a1%201%200%201%201%200%202%201%201%200%200%201%200-2%22/%3E%3C/svg%3E");}.pdoc .alert.warning{color:#664d03;background-color:#fff3cd;border-color:#ffecb5;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23664d03%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M8.982%201.566a1.13%201.13%200%200%200-1.96%200L.165%2013.233c-.457.778.091%201.767.98%201.767h13.713c.889%200%201.438-.99.98-1.767L8.982%201.566zM8%205c.535%200%20.954.462.9.995l-.35%203.507a.552.552%200%200%201-1.1%200L7.1%205.995A.905.905%200%200%201%208%205zm.002%206a1%201%200%201%201%200%202%201%201%200%200%201%200-2z%22/%3E%3C/svg%3E");}.pdoc .alert.caution{color:#842029;background-color:#f8d7da;border-color:#f5c2c7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23842029%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M11.46.146A.5.5%200%200%200%2011.107%200H4.893a.5.5%200%200%200-.353.146L.146%204.54A.5.5%200%200%200%200%204.893v6.214a.5.5%200%200%200%20.146.353l4.394%204.394a.5.5%200%200%200%20.353.146h6.214a.5.5%200%200%200%20.353-.146l4.394-4.394a.5.5%200%200%200%20.146-.353V4.893a.5.5%200%200%200-.146-.353zM8%204c.535%200%20.954.462.9.995l-.35%203.507a.552.552%200%200%201-1.1%200L7.1%204.995A.905.905%200%200%201%208%204m.002%206a1%201%200%201%201%200%202%201%201%200%200%201%200-2%22/%3E%3C/svg%3E");}.pdoc .alert.danger{color:#842029;background-color:#f8d7da;border-color:#f5c2c7;background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20width%3D%2224%22%20height%3D%2224%22%20fill%3D%22%23842029%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20d%3D%22M5.52.359A.5.5%200%200%201%206%200h4a.5.5%200%200%201%20.474.658L8.694%206H12.5a.5.5%200%200%201%20.395.807l-7%209a.5.5%200%200%201-.873-.454L6.823%209.5H3.5a.5.5%200%200%201-.48-.641l2.5-8.5z%22/%3E%3C/svg%3E");}.pdoc .visually-hidden{position:absolute !important;width:1px !important;height:1px !important;padding:0 !important;margin:-1px !important;overflow:hidden !important;clip:rect(0, 0, 0, 0) !important;white-space:nowrap !important;border:0 !important;}.pdoc h1, .pdoc h2, .pdoc h3{font-weight:300;margin:.3em 0;padding:.2em 0;}.pdoc > section:not(.module-info) h1{font-size:1.5rem;font-weight:500;}.pdoc > section:not(.module-info) h2{font-size:1.4rem;font-weight:500;}.pdoc > section:not(.module-info) h3{font-size:1.3rem;font-weight:500;}.pdoc > section:not(.module-info) h4{font-size:1.2rem;}.pdoc > section:not(.module-info) h5{font-size:1.1rem;}.pdoc a{text-decoration:none;color:var(--link);}.pdoc a:hover{color:var(--link-hover);}.pdoc blockquote{margin-left:2rem;}.pdoc pre{border-top:1px solid var(--accent2);border-bottom:1px solid var(--accent2);margin-top:0;margin-bottom:1em;padding:.5rem 0 .5rem .5rem;overflow-x:auto;background-color:var(--code);}.pdoc code{color:var(--text);padding:.2em .4em;margin:0;font-size:85%;background-color:var(--accent);border-radius:6px;}.pdoc a > code{color:inherit;}.pdoc pre > code{display:inline-block;font-size:inherit;background:none;border:none;padding:0;}.pdoc > section:not(.module-info){margin-bottom:1.5rem;}.pdoc .modulename{margin-top:0;font-weight:bold;}.pdoc .modulename a{color:var(--link);transition:100ms all;}.pdoc .git-button{float:right;border:solid var(--link) 1px;}.pdoc .git-button:hover{background-color:var(--link);color:var(--pdoc-background);}.view-source-toggle-state,.view-source-toggle-state ~ .pdoc-code{display:none;}.view-source-toggle-state:checked ~ .pdoc-code{display:block;}.view-source-button{display:inline-block;float:right;font-size:.75rem;line-height:1.5rem;color:var(--muted);padding:0 .4rem 0 1.3rem;cursor:pointer;text-indent:-2px;}.view-source-button > span{visibility:hidden;}.module-info .view-source-button{float:none;display:flex;justify-content:flex-end;margin:-1.2rem .4rem -.2rem 0;}.view-source-button::before{position:absolute;content:"View Source";display:list-item;list-style-type:disclosure-closed;}.view-source-toggle-state:checked ~ .attr .view-source-button::before,.view-source-toggle-state:checked ~ .view-source-button::before{list-style-type:disclosure-open;}.pdoc .docstring{margin-bottom:1.5rem;}.pdoc section:not(.module-info) .docstring{margin-left:clamp(0rem, 5vw - 2rem, 1rem);}.pdoc .docstring .pdoc-code{margin-left:1em;margin-right:1em;}.pdoc h1:target,.pdoc h2:target,.pdoc h3:target,.pdoc h4:target,.pdoc h5:target,.pdoc h6:target,.pdoc .pdoc-code > pre > span:target{background-color:var(--active);box-shadow:-1rem 0 0 0 var(--active);}.pdoc .pdoc-code > pre > span:target{display:block;}.pdoc div:target > .attr,.pdoc section:target > .attr,.pdoc dd:target > a{background-color:var(--active);}.pdoc *{scroll-margin:2rem;}.pdoc .pdoc-code .linenos{user-select:none;}.pdoc .attr:hover{filter:contrast(0.95);}.pdoc section, .pdoc .classattr{position:relative;}.pdoc h1.modulename,.pdoc .docstring :is(h1, h2, h3, h4, h5, h6){position:relative;}.pdoc .headerlink{--width:clamp(1rem, 3vw, 2rem);position:absolute;top:0;left:calc(0rem - var(--width));transition:all 100ms ease-in-out;opacity:0;}.pdoc .headerlink::before{content:"#";display:block;text-align:center;width:var(--width);height:2.3rem;line-height:2.3rem;font-size:1.5rem;}.pdoc .headerlink::after{content:"Copied!";position:absolute;left:50%;top:2.1rem;transform:translateX(-50%);padding:.1rem .4rem;font-size:.7rem;line-height:1.4;white-space:nowrap;border-radius:4px;background-color:var(--text);color:var(--pdoc-background);opacity:0;pointer-events:none;transition:opacity 100ms ease-in-out;}.pdoc .attr:hover ~ .headerlink,.pdoc *:target > .headerlink,.pdoc h1.modulename:hover > .headerlink,.pdoc .docstring :is(h1, h2, h3, h4, h5, h6):hover > .headerlink,.pdoc .headerlink:hover{opacity:1;}.pdoc .headerlink.headerlink-copied{opacity:1;}.pdoc .headerlink.headerlink-copied::after{opacity:1;}.pdoc .attr{display:block;margin:.5rem 0 .5rem;padding:.4rem .4rem .4rem 1rem;background-color:var(--accent);overflow-x:auto;}.pdoc .classattr{margin-left:2rem;}.pdoc .decorator-deprecated{color:#842029;}.pdoc .decorator-deprecated ~ span{filter:grayscale(1) opacity(0.8);}.pdoc .name{color:var(--name);font-weight:bold;}.pdoc .def{color:var(--def);font-weight:bold;}.pdoc .signature{background-color:transparent;}.pdoc .param, .pdoc .return-annotation{white-space:pre;}.pdoc .signature.multiline .param{display:block;}.pdoc .signature.condensed .param{display:inline-block;}.pdoc .annotation{color:var(--annotation);}.pdoc .view-value-toggle-state,.pdoc .view-value-toggle-state ~ .default_value{display:none;}.pdoc .view-value-toggle-state:checked ~ .default_value{display:inherit;}.pdoc .view-value-button{font-size:.5rem;vertical-align:middle;border-style:dashed;margin-top:-0.1rem;}.pdoc .view-value-button:hover{background:white;}.pdoc .view-value-button::before{content:"show";text-align:center;width:2.2em;display:inline-block;}.pdoc .view-value-toggle-state:checked ~ .view-value-button::before{content:"hide";}.pdoc .inherited{margin-left:2rem;}.pdoc .inherited dt{font-weight:700;}.pdoc .inherited dt, .pdoc .inherited dd{display:inline;margin-left:0;margin-bottom:.5rem;}.pdoc .inherited dd:not(:last-child):after{content:", ";}.pdoc .inherited .class:before{content:"class ";}.pdoc .inherited .function a:after{content:"()";}.pdoc .search-result .docstring{overflow:auto;max-height:25vh;}.pdoc .search-result.focused > .attr{background-color:var(--active);}.pdoc .attribution{margin-top:2rem;display:block;opacity:0.5;transition:all 200ms;filter:grayscale(100%);}.pdoc .attribution:hover{opacity:1;filter:grayscale(0%);}.pdoc .attribution img{margin-left:5px;height:27px;vertical-align:bottom;width:50px;transition:all 200ms;}.pdoc table{display:block;width:max-content;max-width:100%;overflow:auto;margin-bottom:1rem;}.pdoc table th{font-weight:600;}.pdoc table th, .pdoc table td{padding:6px 13px;border:1px solid var(--accent2);}</style>
     <style>/*! custom.css */</style></head>
 <body>
     <nav class="pdoc">
@@ -196,9 +196,10 @@
     <main class="pdoc">
             <section class="module-info">
                     <h1 class="modulename">
-demo_long    </h1>
+demo_long        <a class="headerlink" href="#" title="Copy link to this module"></a>
+    </h1>
 
-                        <div class="docstring"><h1 id="test-module">Test Module</h1>
+                        <div class="docstring"><h1 id="test-module">Test Module<a class="headerlink" href="#test-module" title="Copy link to this section"></a></h1>
 
 <p>This is a test module demonstrating pdoc's parsing capabilities.</p>
 
@@ -219,7 +220,7 @@ demo_long    </h1>
 If you do not like the order in pdoc, you should probably have a different order in your source file as well.</li>
 </ul>
 
-<h1 id="a-second-section">A Second Section</h1>
+<h1 id="a-second-section">A Second Section<a class="headerlink" href="#a-second-section" title="Copy link to this section"></a></h1>
 
 <p>You can have multiple sections in your module docstring,
 which will also show up in the navigation.</p>
@@ -528,7 +529,7 @@ which will also show up in the navigation.</p>
 
         
     </div>
-    <a class="headerlink" href="#FOO_CONSTANT"></a>
+    <a class="headerlink" href="#FOO_CONSTANT" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>A happy constant. ✨
 pdoc documents constants with their type annotation and default value.</p>
@@ -542,7 +543,7 @@ pdoc documents constants with their type annotation and default value.</p>
 
         
     </div>
-    <a class="headerlink" href="#FOO_SINGLETON"></a>
+    <a class="headerlink" href="#FOO_SINGLETON" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>This variable is annotated with a type only, but not assigned to a value.
 We also haven't defined the associated type (<code><a href="#Foo">Foo</a></code>) yet,
@@ -566,7 +567,7 @@ automatically.</p>
 
         
     </div>
-    <a class="headerlink" href="#NO_DOCSTRING"></a>
+    <a class="headerlink" href="#NO_DOCSTRING" title="Copy link to this variable"></a>
     
     
 
@@ -581,7 +582,7 @@ automatically.</p>
                 <label class="view-source-button" for="a_simple_function-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#a_simple_function"></a>
+    <a class="headerlink" href="#a_simple_function" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="a_simple_function-63"><a href="#a_simple_function-63"><span class="linenos">63</span></a><span class="k">def</span><span class="w"> </span><span class="nf">a_simple_function</span><span class="p">(</span><span class="n">a</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="a_simple_function-64"><a href="#a_simple_function-64"><span class="linenos">64</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="a_simple_function-65"><a href="#a_simple_function-65"><span class="linenos">65</span></a><span class="sd">    This is a basic module-level function.</span>
@@ -609,7 +610,7 @@ automatically.</p>
                 <label class="view-source-button" for="a_complex_function-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#a_complex_function"></a>
+    <a class="headerlink" href="#a_complex_function" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="a_complex_function-75"><a href="#a_complex_function-75"><span class="linenos">75</span></a><span class="k">def</span><span class="w"> </span><span class="nf">a_complex_function</span><span class="p">(</span>
 </span><span id="a_complex_function-76"><a href="#a_complex_function-76"><span class="linenos">76</span></a>    <span class="n">first_argument</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
 </span><span id="a_complex_function-77"><a href="#a_complex_function-77"><span class="linenos">77</span></a>    <span class="n">second_argument</span><span class="p">:</span> <span class="n">Foo</span> <span class="o">|</span> <span class="nb">str</span><span class="p">,</span>
@@ -642,7 +643,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo"></a>
+    <a class="headerlink" href="#Foo" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo-89"><a href="#Foo-89"><span class="linenos"> 89</span></a><span class="k">class</span><span class="w"> </span><span class="nc">Foo</span><span class="p">:</span>
 </span><span id="Foo-90"><a href="#Foo-90"><span class="linenos"> 90</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="Foo-91"><a href="#Foo-91"><span class="linenos"> 91</span></a><span class="sd">    `Foo` is a basic class without any parent classes (except for the implicit `object` class).</span>
@@ -721,7 +722,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.__init__-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.__init__"></a>
+    <a class="headerlink" href="#Foo.__init__" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.__init__-104"><a href="#Foo.__init__-104"><span class="linenos">104</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 </span><span id="Foo.__init__-105"><a href="#Foo.__init__-105"><span class="linenos">105</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="Foo.__init__-106"><a href="#Foo.__init__-106"><span class="linenos">106</span></a><span class="sd">        The constructor is currently always listed first as this feels most natural.&quot;&quot;&quot;</span>
@@ -744,7 +745,7 @@ as well as a keyword-only arguments (*).</p>
 
         
     </div>
-    <a class="headerlink" href="#Foo.an_attribute"></a>
+    <a class="headerlink" href="#Foo.an_attribute" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>A regular attribute with type annotations</p>
 </div>
@@ -758,7 +759,7 @@ as well as a keyword-only arguments (*).</p>
 
         
     </div>
-    <a class="headerlink" href="#Foo.a_class_attribute"></a>
+    <a class="headerlink" href="#Foo.a_class_attribute" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>An attribute with a ClassVar annotation.</p>
 </div>
@@ -771,7 +772,7 @@ as well as a keyword-only arguments (*).</p>
 
         
     </div>
-    <a class="headerlink" href="#Foo.a_constructor_only_attribute"></a>
+    <a class="headerlink" href="#Foo.a_constructor_only_attribute" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>This attribute is defined in the constructor only, but still picked up by pdoc's AST traversal.</p>
 </div>
@@ -784,7 +785,7 @@ as well as a keyword-only arguments (*).</p>
 
         
     </div>
-    <a class="headerlink" href="#Foo.undocumented_constructor_attribute"></a>
+    <a class="headerlink" href="#Foo.undocumented_constructor_attribute" title="Copy link to this variable"></a>
     
     
 
@@ -799,7 +800,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_regular_function-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_regular_function"></a>
+    <a class="headerlink" href="#Foo.a_regular_function" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_regular_function-113"><a href="#Foo.a_regular_function-113"><span class="linenos">113</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_regular_function</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">&quot;Foo&quot;</span><span class="p">:</span>
 </span><span id="Foo.a_regular_function-114"><a href="#Foo.a_regular_function-114"><span class="linenos">114</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is a regular method, returning the object itself.&quot;&quot;&quot;</span>
 </span><span id="Foo.a_regular_function-115"><a href="#Foo.a_regular_function-115"><span class="linenos">115</span></a>        <span class="k">return</span> <span class="bp">self</span>
@@ -819,7 +820,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_property-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_property"></a>
+    <a class="headerlink" href="#Foo.a_property" title="Copy link to this variable"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_property-117"><a href="#Foo.a_property-117"><span class="linenos">117</span></a>    <span class="nd">@property</span>
 </span><span id="Foo.a_property-118"><a href="#Foo.a_property-118"><span class="linenos">118</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_property</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="Foo.a_property-119"><a href="#Foo.a_property-119"><span class="linenos">119</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is a `@property` attribute. pdoc will display it as a variable.&quot;&quot;&quot;</span>
@@ -840,7 +841,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_cached_property-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_cached_property"></a>
+    <a class="headerlink" href="#Foo.a_cached_property" title="Copy link to this variable"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_cached_property-122"><a href="#Foo.a_cached_property-122"><span class="linenos">122</span></a>    <span class="nd">@cached_property</span>
 </span><span id="Foo.a_cached_property-123"><a href="#Foo.a_cached_property-123"><span class="linenos">123</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_cached_property</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="Foo.a_cached_property-124"><a href="#Foo.a_cached_property-124"><span class="linenos">124</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is a `@functools.cached_property` attribute. pdoc will display it as a variable as well.&quot;&quot;&quot;</span>
@@ -864,7 +865,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_cached_function-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_cached_function"></a>
+    <a class="headerlink" href="#Foo.a_cached_function" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_cached_function-127"><a href="#Foo.a_cached_function-127"><span class="linenos">127</span></a>    <span class="nd">@cache</span>
 </span><span id="Foo.a_cached_function-128"><a href="#Foo.a_cached_function-128"><span class="linenos">128</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_cached_function</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 </span><span id="Foo.a_cached_function-129"><a href="#Foo.a_cached_function-129"><span class="linenos">129</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is method with `@cache` decoration.&quot;&quot;&quot;</span>
@@ -888,7 +889,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_class_method-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_class_method"></a>
+    <a class="headerlink" href="#Foo.a_class_method" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_class_method-132"><a href="#Foo.a_class_method-132"><span class="linenos">132</span></a>    <span class="nd">@classmethod</span>
 </span><span id="Foo.a_class_method-133"><a href="#Foo.a_class_method-133"><span class="linenos">133</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_class_method</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 </span><span id="Foo.a_class_method-134"><a href="#Foo.a_class_method-134"><span class="linenos">134</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is what a `@classmethod` looks like.&quot;&quot;&quot;</span>
@@ -909,7 +910,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_class_property-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_class_property"></a>
+    <a class="headerlink" href="#Foo.a_class_property" title="Copy link to this variable"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_class_property-137"><a href="#Foo.a_class_property-137"><span class="linenos">137</span></a>    <span class="nd">@classmethod</span>  <span class="c1"># type: ignore</span>
 </span><span id="Foo.a_class_property-138"><a href="#Foo.a_class_property-138"><span class="linenos">138</span></a>    <span class="nd">@property</span>
 </span><span id="Foo.a_class_property-139"><a href="#Foo.a_class_property-139"><span class="linenos">139</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_class_property</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
@@ -934,7 +935,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Foo.a_static_method-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Foo.a_static_method"></a>
+    <a class="headerlink" href="#Foo.a_static_method" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Foo.a_static_method-143"><a href="#Foo.a_static_method-143"><span class="linenos">143</span></a>    <span class="nd">@staticmethod</span>
 </span><span id="Foo.a_static_method-144"><a href="#Foo.a_static_method-144"><span class="linenos">144</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">a_static_method</span><span class="p">():</span>
 </span><span id="Foo.a_static_method-145"><a href="#Foo.a_static_method-145"><span class="linenos">145</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is what a `@staticmethod` looks like.&quot;&quot;&quot;</span>
@@ -958,7 +959,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Bar-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Bar"></a>
+    <a class="headerlink" href="#Bar" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Bar-149"><a href="#Bar-149"><span class="linenos">149</span></a><span class="k">class</span><span class="w"> </span><span class="nc">Bar</span><span class="p">(</span><span class="n">Foo</span><span class="p">):</span>
 </span><span id="Bar-150"><a href="#Bar-150"><span class="linenos">150</span></a>    <span class="n">bar</span><span class="p">:</span> <span class="nb">str</span>
 </span><span id="Bar-151"><a href="#Bar-151"><span class="linenos">151</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;A new attribute defined on this subclass.&quot;&quot;&quot;</span>
@@ -995,7 +996,7 @@ as well as a keyword-only arguments (*).</p>
 
         
     </div>
-    <a class="headerlink" href="#Bar.bar"></a>
+    <a class="headerlink" href="#Bar.bar" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>A new attribute defined on this subclass.</p>
 </div>
@@ -1033,7 +1034,7 @@ as well as a keyword-only arguments (*).</p>
                 <label class="view-source-button" for="Bar.Baz-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Bar.Baz"></a>
+    <a class="headerlink" href="#Bar.Baz" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Bar.Baz-153"><a href="#Bar.Baz-153"><span class="linenos">153</span></a>    <span class="k">class</span><span class="w"> </span><span class="nc">Baz</span><span class="p">:</span>
 </span><span id="Bar.Baz-154"><a href="#Bar.Baz-154"><span class="linenos">154</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="Bar.Baz-155"><a href="#Bar.Baz-155"><span class="linenos">155</span></a><span class="sd">        This class is an attribute of `Bar`.</span>
@@ -1073,7 +1074,7 @@ Think about moving stuff in a new package instead!</p>
                 <label class="view-source-button" for="Bar.Baz.wat-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#Bar.Baz.wat"></a>
+    <a class="headerlink" href="#Bar.Baz.wat" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="Bar.Baz.wat-165"><a href="#Bar.Baz.wat-165"><span class="linenos">165</span></a>        <span class="k">def</span><span class="w"> </span><span class="nf">wat</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 </span><span id="Bar.Baz.wat-166"><a href="#Bar.Baz.wat-166"><span class="linenos">166</span></a><span class="w">            </span><span class="sd">&quot;&quot;&quot;A regular method. Above, you see what happens if a class has no constructor defined and</span>
 </span><span id="Bar.Baz.wat-167"><a href="#Bar.Baz.wat-167"><span class="linenos">167</span></a><span class="sd">            no constructor docstring.&quot;&quot;&quot;</span>
@@ -1097,7 +1098,7 @@ no constructor docstring.</p>
                 <label class="view-source-button" for="i_am_async-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#i_am_async"></a>
+    <a class="headerlink" href="#i_am_async" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="i_am_async-170"><a href="#i_am_async-170"><span class="linenos">170</span></a><span class="k">async</span> <span class="k">def</span><span class="w"> </span><span class="nf">i_am_async</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">int</span><span class="p">:</span>
 </span><span id="i_am_async-171"><a href="#i_am_async-171"><span class="linenos">171</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="i_am_async-172"><a href="#i_am_async-172"><span class="linenos">172</span></a><span class="sd">    This is an example of an async function.</span>
@@ -1132,7 +1133,7 @@ no constructor docstring.</p>
                 <label class="view-source-button" for="fib-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#fib"></a>
+    <a class="headerlink" href="#fib" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="fib-181"><a href="#fib-181"><span class="linenos">181</span></a><span class="nd">@cache</span>
 </span><span id="fib-182"><a href="#fib-182"><span class="linenos">182</span></a><span class="k">def</span><span class="w"> </span><span class="nf">fib</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
 </span><span id="fib-183"><a href="#fib-183"><span class="linenos">183</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
@@ -1161,7 +1162,7 @@ This is often useful when documenting web APIs, for example.</p>
                 <label class="view-source-button" for="security-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#security"></a>
+    <a class="headerlink" href="#security" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="security-192"><a href="#security-192"><span class="linenos">192</span></a><span class="k">def</span><span class="w"> </span><span class="nf">security</span><span class="p">(</span><span class="n">test</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">):</span>
 </span><span id="security-193"><a href="#security-193"><span class="linenos">193</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="security-194"><a href="#security-194"><span class="linenos">194</span></a><span class="sd">    Default values are generally rendered using repr(),</span>
@@ -1187,7 +1188,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
                 <label class="view-source-button" for="DoubleInherit-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#DoubleInherit"></a>
+    <a class="headerlink" href="#DoubleInherit" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="DoubleInherit-200"><a href="#DoubleInherit-200"><span class="linenos">200</span></a><span class="k">class</span><span class="w"> </span><span class="nc">DoubleInherit</span><span class="p">(</span><span class="n">Foo</span><span class="p">,</span> <span class="n">Bar</span><span class="o">.</span><span class="n">Baz</span><span class="p">,</span> <span class="n">abc</span><span class="o">.</span><span class="n">ABC</span><span class="p">):</span>
 </span><span id="DoubleInherit-201"><a href="#DoubleInherit-201"><span class="linenos">201</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;This is an example of a class that inherits from multiple parent classes.&quot;&quot;&quot;</span>
 </span></pre></div>
@@ -1229,7 +1230,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#CONST_B"></a>
+    <a class="headerlink" href="#CONST_B" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>A constant without type annotation</p>
 </div>
@@ -1243,7 +1244,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#CONST_NO_DOC"></a>
+    <a class="headerlink" href="#CONST_NO_DOC" title="Copy link to this variable"></a>
     
     
 
@@ -1259,7 +1260,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
                 <label class="view-source-button" for="DataDemo-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#DataDemo"></a>
+    <a class="headerlink" href="#DataDemo" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="DataDemo-210"><a href="#DataDemo-210"><span class="linenos">210</span></a><span class="nd">@dataclass</span>
 </span><span id="DataDemo-211"><a href="#DataDemo-211"><span class="linenos">211</span></a><span class="k">class</span><span class="w"> </span><span class="nc">DataDemo</span><span class="p">:</span>
 </span><span id="DataDemo-212"><a href="#DataDemo-212"><span class="linenos">212</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
@@ -1294,7 +1295,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemo.__init__"></a>
+    <a class="headerlink" href="#DataDemo.__init__" title="Copy link to this function"></a>
     
     
 
@@ -1305,7 +1306,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemo.a"></a>
+    <a class="headerlink" href="#DataDemo.a" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>Again, we can document individual properties with docstrings.</p>
 </div>
@@ -1318,7 +1319,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemo.a2"></a>
+    <a class="headerlink" href="#DataDemo.a2" title="Copy link to this variable"></a>
     
     
 
@@ -1330,7 +1331,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemo.a3"></a>
+    <a class="headerlink" href="#DataDemo.a3" title="Copy link to this variable"></a>
     
     
 
@@ -1342,7 +1343,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemo.a4"></a>
+    <a class="headerlink" href="#DataDemo.a4" title="Copy link to this variable"></a>
     
     
 
@@ -1354,7 +1355,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemo.b"></a>
+    <a class="headerlink" href="#DataDemo.b" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>This property is assigned to <code>dataclasses.field()</code>, which works just as well.</p>
 </div>
@@ -1373,7 +1374,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
                 <label class="view-source-button" for="DataDemoExtended-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#DataDemoExtended"></a>
+    <a class="headerlink" href="#DataDemoExtended" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="DataDemoExtended-230"><a href="#DataDemoExtended-230"><span class="linenos">230</span></a><span class="nd">@dataclass</span>
 </span><span id="DataDemoExtended-231"><a href="#DataDemoExtended-231"><span class="linenos">231</span></a><span class="k">class</span><span class="w"> </span><span class="nc">DataDemoExtended</span><span class="p">(</span><span class="n">DataDemo</span><span class="p">):</span>
 </span><span id="DataDemoExtended-232"><a href="#DataDemoExtended-232"><span class="linenos">232</span></a>    <span class="n">c</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;42&quot;</span>
@@ -1390,7 +1391,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemoExtended.__init__"></a>
+    <a class="headerlink" href="#DataDemoExtended.__init__" title="Copy link to this function"></a>
     
     
 
@@ -1402,7 +1403,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#DataDemoExtended.c"></a>
+    <a class="headerlink" href="#DataDemoExtended.c" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>A new attribute.</p>
 </div>
@@ -1433,7 +1434,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
                 <label class="view-source-button" for="EnumDemo-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#EnumDemo"></a>
+    <a class="headerlink" href="#EnumDemo" title="Copy link to this class"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="EnumDemo-236"><a href="#EnumDemo-236"><span class="linenos">236</span></a><span class="k">class</span><span class="w"> </span><span class="nc">EnumDemo</span><span class="p">(</span><span class="n">enum</span><span class="o">.</span><span class="n">Enum</span><span class="p">):</span>
 </span><span id="EnumDemo-237"><a href="#EnumDemo-237"><span class="linenos">237</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="EnumDemo-238"><a href="#EnumDemo-238"><span class="linenos">238</span></a><span class="sd">    This is an example of an Enum.</span>
@@ -1462,7 +1463,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#EnumDemo.RED"></a>
+    <a class="headerlink" href="#EnumDemo.RED" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>I am the red.</p>
 </div>
@@ -1476,7 +1477,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#EnumDemo.GREEN"></a>
+    <a class="headerlink" href="#EnumDemo.GREEN" title="Copy link to this variable"></a>
     
             <div class="docstring"><p>I am green.</p>
 </div>
@@ -1490,7 +1491,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
         
     </div>
-    <a class="headerlink" href="#EnumDemo.BLUE"></a>
+    <a class="headerlink" href="#EnumDemo.BLUE" title="Copy link to this variable"></a>
     
     
 
@@ -1506,7 +1507,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
                 <label class="view-source-button" for="embed_image-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#embed_image"></a>
+    <a class="headerlink" href="#embed_image" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="embed_image-250"><a href="#embed_image-250"><span class="linenos">250</span></a><span class="k">def</span><span class="w"> </span><span class="nf">embed_image</span><span class="p">():</span>
 </span><span id="embed_image-251"><a href="#embed_image-251"><span class="linenos">251</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="embed_image-252"><a href="#embed_image-252"><span class="linenos">252</span></a><span class="sd">    This docstring includes an embedded image:</span>
@@ -1551,7 +1552,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
                 <label class="view-source-button" for="admonitions-view-source"><span>View Source</span></label>
 
     </div>
-    <a class="headerlink" href="#admonitions"></a>
+    <a class="headerlink" href="#admonitions" title="Copy link to this function"></a>
             <div class="pdoc-code codehilite"><pre><span></span><span id="admonitions-268"><a href="#admonitions-268"><span class="linenos">268</span></a><span class="k">def</span><span class="w"> </span><span class="nf">admonitions</span><span class="p">():</span>
 </span><span id="admonitions-269"><a href="#admonitions-269"><span class="linenos">269</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
 </span><span id="admonitions-270"><a href="#admonitions-270"><span class="linenos">270</span></a><span class="sd">    pdoc also supports basic reStructuredText admonitions or GitHub&#39;s Markdown alerts:</span>
@@ -1593,7 +1594,7 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
 <div class="alert warning">
 
-<h6 id="be-careful">Be Careful!</h6>
+<h6 id="be-careful">Be Careful!<a class="headerlink" href="#be-careful" title="Copy link to this section"></a></h6>
 
 <p>This warning has both a title <em>and</em> content.</p>
 
@@ -1609,5 +1610,27 @@ but some special cases -- like os.environ -- are overridden to avoid leaking sen
 
                 </section>
     </main>
+        <script>
+            (() => {
+                function copyHeaderlink(event) {
+                    const link = event.target.closest("a.headerlink");
+                    if (!link) return;
+                    const href = link.getAttribute("href");
+                    const base = location.href.split("#")[0];
+                    const url = href && href !== "#" ? base + href : base;
+                    if (href === "#") {
+                        // The module link has no fragment; don't pollute the URL with a bare "#".
+                        event.preventDefault();
+                    }
+                    if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(url).then(() => {
+                            link.classList.add("headerlink-copied");
+                            setTimeout(() => link.classList.remove("headerlink-copied"), 2000);
+                        }, () => {});
+                    }
+                }
+                document.addEventListener("click", copyHeaderlink);
+            })();
+        </script>
 </body>
 </html>

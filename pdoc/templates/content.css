@@ -291,6 +291,10 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
 .pdoc section, .pdoc .classattr {
     position: relative;
 }
+.pdoc h1.modulename,
+.pdoc .docstring :is(h1, h2, h3, h4, h5, h6) {
+    position: relative;
+}
 
 .pdoc .headerlink {
     --width: clamp(1rem, 3vw, 2rem);
@@ -309,10 +313,36 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     line-height: 2.3rem;
     font-size: 1.5rem;
 }
+/* Confirmation shown after the link has been copied to the clipboard. */
+.pdoc .headerlink::after {
+    content: "Copied!";
+    position: absolute;
+    left: 50%;
+    top: 2.1rem;
+    transform: translateX(-50%);
+    padding: .1rem .4rem;
+    font-size: .7rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    border-radius: 4px;
+    background-color: var(--text);
+    color: var(--pdoc-background);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 100ms ease-in-out;
+}
 
 .pdoc .attr:hover ~ .headerlink,
 .pdoc *:target > .headerlink,
+.pdoc h1.modulename:hover > .headerlink,
+.pdoc .docstring :is(h1, h2, h3, h4, h5, h6):hover > .headerlink,
 .pdoc .headerlink:hover {
+    opacity: 1;
+}
+.pdoc .headerlink.headerlink-copied {
+    opacity: 1;
+}
+.pdoc .headerlink.headerlink-copied::after {
     opacity: 1;
 }
 

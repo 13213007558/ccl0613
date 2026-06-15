@@ -130,6 +130,30 @@
             {% include "search.html.jinja2" %}
         {% endif %}
     {% endblock %}
+    {% block copy_button_js %}
+        <script>
+            (() => {
+                function copyHeaderlink(event) {
+                    const link = event.target.closest("a.headerlink");
+                    if (!link) return;
+                    const href = link.getAttribute("href");
+                    const base = location.href.split("#")[0];
+                    const url = href && href !== "#" ? base + href : base;
+                    if (href === "#") {
+                        // The module link has no fragment; don't pollute the URL with a bare "#".
+                        event.preventDefault();
+                    }
+                    if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(url).then(() => {
+                            link.classList.add("headerlink-copied");
+                            setTimeout(() => link.classList.remove("headerlink-copied"), 2000);
+                        }, () => {});
+                    }
+                }
+                document.addEventListener("click", copyHeaderlink);
+            })();
+        </script>
+    {% endblock %}
 {% endblock content %}
 {#
 End of content, beginning of helper macros.
@@ -203,13 +227,13 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
         {% endif %}
         {{ view_source_button(doc) }}
     </div>
-    <a class="headerlink" href="#{{ doc.qualname or doc.name }}"></a>
+    <a class="headerlink" href="#{{ doc.qualname or doc.name }}" title="Copy link to this {{ doc.kind }}"></a>
     {{ view_source_code(doc) }}
     {{ docstring(doc) }}
 {% enddefaultmacro %}
 {% defaultmacro docstring(var) %}
     {% if var.docstring %}
-        <div class="docstring">{{ var.docstring | replace("@public", "") | to_markdown | to_html | linkify(namespace=var.qualname, shorten=False) }}</div>
+        <div class="docstring">{{ var.docstring | replace("@public", "") | to_markdown | to_html | linkify(namespace=var.qualname, shorten=False) | add_heading_anchors }}</div>
     {% endif %}
 {% enddefaultmacro %}
 {% defaultmacro nav_members(members) %}
@@ -316,5 +340,6 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
                 <wbr>.
             {%- endif -%}
         {% endfor %}
+        <a class="headerlink" href="#" title="Copy link to this module"></a>
     </h1>
 {% enddefaultmacro %}

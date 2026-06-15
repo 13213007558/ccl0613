@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 ./test/test_snapshot.py demo)",
+      "Read(//Users/guo/cc_pro/L1/workspace/zy13181/runs/cc/**)",
+      "Bash(python3 -c \"import pdoc.render; print\\(pdoc.render.__file__\\)\" echo \"=== env vars mentioning pdoc/template/xdg ===\")",
+      "Bash(env)"
+    ]
+  }
+}

@@ -183,6 +183,30 @@ def to_html(docstring: str) -> str:
     )
 
 
+_heading_with_id = re.compile(
+    r'(<h([1-6])(?:[^>]*?)\sid="([^"]+)"[^>]*?>)(.*?)(</h\2>)',
+    re.DOTALL,
+)
+"""Matches a heading that carries an `id` attribute (as emitted by markdown2's `header-ids` extra)."""
+
+
+def add_heading_anchors(html: str) -> Markup:
+    """
+    Add a `.headerlink` anchor to every heading in `html` that has an `id` attribute.
+
+    This makes docstring headings linkable and copyable just like other documentation members.
+    The `id` attributes themselves are added by markdown2's `header-ids` extra, so existing
+    anchors are preserved.
+    """
+
+    def repl(m: re.Match) -> str:
+        open_tag, _level, anchor, content, close_tag = m.groups()
+        link = f'<a class="headerlink" href="#{anchor}" title="Copy link to this section"></a>'
+        return f"{open_tag}{content}{link}{close_tag}"
+
+    return Markup(_heading_with_id.sub(repl, html))
+
+
 @pass_context
 def to_markdown_with_context(context: Context, docstring: str) -> str:
     """

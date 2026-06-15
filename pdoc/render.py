@@ -15,6 +15,7 @@ from jinja2 import FileSystemLoader
 import pdoc.doc
 import pdoc.docstrings
 from pdoc.render_helpers import DefaultMacroExtension
+from pdoc.render_helpers import add_heading_anchors
 from pdoc.render_helpers import defuse_unsafe_reprs
 from pdoc.render_helpers import edit_url
 from pdoc.render_helpers import format_signature
@@ -188,6 +189,7 @@ You can modify this object to add custom filters and globals.
 """
 env.filters["to_markdown"] = to_markdown_with_context
 env.filters["to_html"] = to_html
+env.filters["add_heading_anchors"] = add_heading_anchors
 env.filters["highlight"] = highlight
 env.filters["format_signature"] = format_signature
 env.filters["linkify"] = linkify
