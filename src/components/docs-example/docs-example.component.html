@@ -11,6 +11,29 @@
       Code
     </a>
   </c-nav-item>
+  <c-nav-item class="ms-auto">
+    <button
+      cNavLink
+      class="btn btn-sm btn-link nav-link copy-link-btn"
+      [class.text-success]="copyState() === 'success'"
+      [class.text-danger]="copyState() === 'error'"
+      [attr.aria-label]="copyState() === 'success' ? 'Copied!' : copyState() === 'error' ? 'Copy failed' : 'Copy link'"
+      [title]="copyState() === 'success' ? 'Copied!' : copyState() === 'error' ? 'Copy failed – please try again' : 'Copy example link'"
+      (click)="copyLink()"
+      type="button"
+    >
+      @if (copyState() === 'success') {
+        <svg cIcon class="me-2" name="cilCheck"></svg>
+        Copied!
+      } @else if (copyState() === 'error') {
+        <svg cIcon class="me-2" name="cilShareBoxed"></svg>
+        Copy failed
+      } @else {
+        <svg cIcon class="me-2" name="cilShareBoxed"></svg>
+        Copy link
+      }
+    </button>
+  </c-nav-item>
 </c-nav>
 <div class="tab-content rounded-bottom">
   <div class="tab-pane active show p-3 preview fade">

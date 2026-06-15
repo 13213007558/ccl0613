@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, computed, inject, input, signal } from '@angular/core';
 
 import packageJson from '../../../package.json';
 import { IconDirective } from '@coreui/icons-angular';
@@ -30,4 +30,21 @@ export class DocsExampleComponent {
     this.#changeDetectorRef.markForCheck();
     return `${docsUrl}${path}`;
   });
+
+  /** 'idle' | 'success' | 'error' */
+  readonly copyState = signal<'idle' | 'success' | 'error'>('idle');
+
+  async copyLink(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.href());
+      this.copyState.set('success');
+    } catch {
+      this.copyState.set('error');
+    }
+    this.#changeDetectorRef.markForCheck();
+    setTimeout(() => {
+      this.copyState.set('idle');
+      this.#changeDetectorRef.markForCheck();
+    }, 2000);
+  }
 }

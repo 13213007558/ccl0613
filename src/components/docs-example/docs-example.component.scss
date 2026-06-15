@@ -1,3 +1,14 @@
 :host {
   display: block;
 }
+
+.copy-link-btn {
+  cursor: pointer;
+  transition: color 0.2s ease-in-out;
+  font-size: 0.875rem;
+  white-space: nowrap;
+
+  &:hover {
+    opacity: 0.8;
+  }
+}
