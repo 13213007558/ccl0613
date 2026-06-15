@@ -34,6 +34,7 @@ from ltx_pipelines.utils.helpers import (
 )
 from ltx_pipelines.utils.media_io import encode_video
 from ltx_pipelines.utils.samplers import res2s_audio_video_denoising_loop
+from ltx_pipelines.utils.samplers_info import SamplerPreset, format_sampler_presets
 from ltx_pipelines.utils.types import ModalitySpec, OffloadMode
 
 
@@ -109,6 +110,54 @@ class TI2VidTwoStagesHQPipeline:
             compilation_config=compilation_config,
             offload_mode=offload_mode,
         )
+
+    def sampler_info(
+        self,
+        height: int,
+        width: int,
+        num_frames: int,
+        num_inference_steps: int,
+        stage_1_sigmas: torch.Tensor | None = None,
+        stage_2_sigmas: torch.Tensor = STAGE_2_DISTILLED_SIGMAS,
+    ) -> dict[str, SamplerPreset]:
+        """Return a :class:`SamplerPreset` for each stage without loading the model.
+
+        Computes the scheduler-derived sigma schedule for stage 1 (using the
+        token-count-dependent shift, same as :meth:`__call__`) and reports the
+        fixed stage 2 sigmas.  Intended for ``--show-sampler-info`` so users
+        can confirm the exact sampler, steps, and sigma values before running.
+        """
+        # --- Stage 1 sigmas ------------------------------------------------
+        if stage_1_sigmas is None:
+            stage_1_output_shape = VideoPixelShape(
+                batch=1, frames=num_frames, width=width // 2, height=height // 2, fps=1.0
+            )
+            empty_latent = torch.empty(VideoLatentShape.from_pixel_shape(stage_1_output_shape).to_torch_shape())
+            stage_1_sigmas = self._scheduler.execute(latent=empty_latent, steps=num_inference_steps)
+
+        s1_sigmas = stage_1_sigmas.tolist()
+        s2_sigmas = stage_2_sigmas.tolist()
+
+        stepper_name = Res2sDiffusionStep.__name__
+        loop_name = res2s_audio_video_denoising_loop.__name__
+
+        stage_1_preset = SamplerPreset(
+            name="res_2s",
+            stepper=stepper_name,
+            loop=loop_name,
+            num_steps=len(s1_sigmas) - 1,
+            sigmas=s1_sigmas,
+            extra={"eta": 0.5, "scheduler": "LTX2Scheduler (token-count-dependent shifted logit-normal)"},
+        )
+        stage_2_preset = SamplerPreset(
+            name="res_2s",
+            stepper=stepper_name,
+            loop=loop_name,
+            num_steps=len(s2_sigmas) - 1,
+            sigmas=s2_sigmas,
+            extra={"eta": 0.5, "scheduler": "fixed distilled sigmas"},
+        )
+        return {"Stage 1": stage_1_preset, "Stage 2": stage_2_preset}
 
     @torch.inference_mode()
     def __call__(  # noqa: PLR0913
@@ -260,6 +309,16 @@ def main() -> None:
     )
     tiling_config = TilingConfig.default()
     video_chunks_number = get_video_chunks_number(args.num_frames, tiling_config)
+
+    if args.show_sampler_info:
+        presets = pipeline.sampler_info(
+            height=args.height,
+            width=args.width,
+            num_frames=args.num_frames,
+            num_inference_steps=args.num_inference_steps,
+        )
+        logging.getLogger(__name__).info("\n%s", format_sampler_presets(presets))
+
     video, audio = pipeline(
         prompt=args.prompt,
         negative_prompt=args.negative_prompt,

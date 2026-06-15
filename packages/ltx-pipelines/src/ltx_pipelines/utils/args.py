@@ -706,6 +706,16 @@ def hq_2_stage_arg_parser(params: PipelineParams = LTX_2_3_HQ_PARAMS) -> argpars
         default=0.5,
         help=(f"Strength of the distilled LoRA used in the second stage (default: {0.5})."),
     )
+    parser.add_argument(
+        "--show-sampler-info",
+        action="store_true",
+        default=False,
+        help=(
+            "Print the resolved sampler configuration (sampler name, stepper, loop, "
+            "steps, sigmas) for each stage before running. Does not change any "
+            "sampling behaviour; purely informational."
+        ),
+    )
     return parser
 
 
