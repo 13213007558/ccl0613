@@ -28,6 +28,23 @@ from .utils import get_temp_folder
 from .checker import check, check_equality
 from .dsp import channel_count, size
 
+# Map subtypes to their canonical file extensions
+_SUBTYPE_EXT_MAP = {
+    "PCM_16": "wav",
+    "PCM_24": "wav",
+    "PCM_32": "wav",
+    "FLOAT": "wav",
+    "DOUBLE": "wav",
+    "VORBIS": "ogg",
+    "MP3": "mp3",
+    "FLAC": "flac",
+    "ALAC": "m4a",
+}
+
+
+def _ext_for_subtype(subtype: str) -> str:
+    return _SUBTYPE_EXT_MAP.get(subtype, "wav")
+
 
 def process(
     target: str,
@@ -45,6 +62,22 @@ def process(
 
     if not results:
         raise RuntimeError(f"The result list is empty")
+
+    # Save original paths before load() overwrites them with numpy arrays
+    target_path = target
+    reference_path = reference
+
+    # Resolve any template-based results early so result.file is available
+    for result in results:
+        if result.is_template:
+            ext = _ext_for_subtype(result.subtype)
+            result.resolve(target_path, reference_path, ext)
+
+    # Also resolve preview templates
+    for preview in (preview_target, preview_result):
+        if preview is not None and preview.is_template:
+            ext = _ext_for_subtype(preview.subtype)
+            preview.resolve(target_path, reference_path, ext)
 
     # Get a temporary folder for converting mp3's
     temp_folder = config.temp_folder if config.temp_folder else get_temp_folder(results)
