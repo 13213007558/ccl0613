@@ -12,6 +12,16 @@ Welcome to YOLOX's documentation!
    model_zoo
 
 .. toctree::
+   :maxdepth: 1
+   :caption: CLI Reference
+
+   cli/train
+   cli/eval
+   cli/demo
+   cli/export_onnx
+   cli/export_torchscript
+
+.. toctree::
    :maxdepth: 2
    :caption: Tutorials
 
