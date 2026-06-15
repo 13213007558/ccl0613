@@ -14,7 +14,7 @@
                   </span>
                   <input autoComplete="username" cFormControl placeholder="Username" />
                 </c-input-group>
-                <c-input-group class="mb-4">
+                <c-input-group class="mb-3">
                   <span cInputGroupText>
                     <svg cIcon name="cilLockLocked"></svg>
                   </span>
@@ -22,9 +22,29 @@
                     autoComplete="current-password"
                     cFormControl
                     placeholder="Password"
-                    type="password"
+                    [type]="passwordVisible ? 'text' : 'password'"
                   />
+                  <button
+                    cButton
+                    color="secondary"
+                    variant="outline"
+                    type="button"
+                    (click)="togglePasswordVisibility()"
+                    [attr.aria-label]="passwordVisible ? 'Hide password' : 'Show password'"
+                  >
+                    {{ passwordVisible ? 'Hide' : 'Show' }}
+                  </button>
                 </c-input-group>
+                <c-form-check class="mb-3">
+                  <input
+                    cFormCheckInput
+                    id="rememberMe"
+                    name="rememberMe"
+                    type="checkbox"
+                    [(ngModel)]="rememberMe"
+                  />
+                  <label cFormCheckLabel for="rememberMe">Remember me</label>
+                </c-form-check>
                 <c-row>
                   <c-col xs="6">
                     <button cButton class="px-4" color="primary">
