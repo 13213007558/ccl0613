@@ -125,3 +125,15 @@ python tools/eval.py -n  yolox-s -c yolox_s.pth -b 1 -d 1 --conf 0.001 --fp16 --
                          yolox-l
                          yolox-x
 ```
+
+## 5.Opts Dry-Run
+
+Before launching a full training run, you can preview what your `opts` overrides
+will actually change with `--dry-run`:
+
+```shell
+python tools/train.py -n yolox-s --dry-run max_epoch 100 input_size 416,416 ema False
+```
+
+This prints a table showing old values, new values, type conversions, and warns
+about unknown keys. See [opts_dry_run.md](opts_dry_run.md) for details.

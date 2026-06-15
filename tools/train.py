@@ -4,6 +4,7 @@
 
 import argparse
 import random
+import sys
 import warnings
 from loguru import logger
 
@@ -89,6 +90,13 @@ def make_parser():
         default="tensorboard"
     )
     parser.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        default=False,
+        action="store_true",
+        help="Explain what opts would change without actually training.",
+    )
+    parser.add_argument(
         "opts",
         help="Modify config options using the command-line",
         default=None,
@@ -122,6 +130,9 @@ if __name__ == "__main__":
     configure_module()
     args = make_parser().parse_args()
     exp = get_exp(args.exp_file, args.name)
+    if args.dry_run:
+        exp.explain_opts(args.opts)
+        sys.exit(0)
     exp.merge(args.opts)
     check_exp_value(exp)
 

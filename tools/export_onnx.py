@@ -44,6 +44,13 @@ def make_parser():
     parser.add_argument("-n", "--name", type=str, default=None, help="model name")
     parser.add_argument("-c", "--ckpt", default=None, type=str, help="ckpt path")
     parser.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        default=False,
+        action="store_true",
+        help="Explain what opts would change without actually exporting.",
+    )
+    parser.add_argument(
         "opts",
         help="Modify config options using the command-line",
         default=None,
@@ -63,6 +70,9 @@ def main():
     args = make_parser().parse_args()
     logger.info("args value: {}".format(args))
     exp = get_exp(args.exp_file, args.name)
+    if args.dry_run:
+        exp.explain_opts(args.opts)
+        return
     exp.merge(args.opts)
 
     if not args.experiment_name:
