@@ -21,7 +21,8 @@ searchIndex = elasticlunr(function () {
     this.addField("signature");
     this.addField("bases");
     this.addField("doc");
-    this.setRef("fullname");
+    this.addField("section");
+    this.setRef("ref");
 });
 for (let doc of docs) {
     searchIndex.addDoc(doc);

@@ -55,7 +55,9 @@ import subprocess
 import textwrap
 
 import pdoc.doc
+from pdoc.render_helpers import extract_sections
 from pdoc.render_helpers import format_signature
+from pdoc.render_helpers import prefix_header_ids
 from pdoc.render_helpers import to_html
 from pdoc.render_helpers import to_markdown
 
@@ -73,17 +75,44 @@ def make_index(
     documents = []
     for modname, module in all_modules.items():
 
-        def make_item(doc: pdoc.doc.Doc, **kwargs) -> dict[str, str]:
-            # TODO: We could be extra fancy here and split `doc.docstring` by toc sections.
-            ret = {
+        def make_item(doc: pdoc.doc.Doc, **kwargs) -> list[dict[str, str]]:
+            raw_html = to_html(to_markdown(doc.docstring, module, default_docformat))
+            id_prefix = doc.qualname or doc.modulename
+            prefixed_html = prefix_header_ids(raw_html, id_prefix)
+            sections = extract_sections(prefixed_html)
+
+            headings = " ".join(heading for _, heading, _ in sections) if sections else ""
+
+            main_doc = {
+                "ref": doc.fullname,
                 "fullname": doc.fullname,
                 "modulename": doc.modulename,
                 "qualname": doc.qualname,
                 "kind": doc.kind,
-                "doc": to_html(to_markdown(doc.docstring, module, default_docformat)),
+                "doc": prefixed_html,
                 **kwargs,
             }
-            return {k: v for k, v in ret.items() if v}
+            if headings:
+                main_doc["headings"] = headings
+            main_doc = {k: v for k, v in main_doc.items() if v}
+
+            items = [main_doc]
+            for section_id, heading, content in sections:
+                section_doc = {
+                    "ref": f"{doc.fullname}::{section_id}",
+                    "fullname": doc.fullname,
+                    "modulename": doc.modulename,
+                    "qualname": doc.qualname,
+                    "kind": doc.kind,
+                    "doc": content,
+                    "section": heading,
+                    "section_anchor": section_id,
+                    **kwargs,
+                }
+                section_doc = {k: v for k, v in section_doc.items() if v}
+                items.append(section_doc)
+
+            return items
 
         # TODO: Instead of building our own JSON objects here we could also use module.html.jinja2's member()
         #  implementation to render HTML for each documentation object and then implement a elasticlunr tokenizer that
@@ -92,22 +121,22 @@ def make_index(
         def make_index(mod: pdoc.doc.Namespace, **extra):
             if not is_public(mod):
                 return
-            yield make_item(mod, **extra)
+            yield from make_item(mod, **extra)
             for m in mod.own_members:
                 if isinstance(m, pdoc.doc.Variable) and is_public(m):
-                    yield make_item(
+                    yield from make_item(
                         m,
                         annotation=html.escape(m.annotation_str),
                         default_value=html.escape(m.default_value_str),
                     )
                 elif isinstance(m, pdoc.doc.Function) and is_public(m):
                     if m.name == "__init__":
-                        yield make_item(
+                        yield from make_item(
                             m,
                             signature=format_signature(m.signature_without_self, False),
                         )
                     else:
-                        yield make_item(
+                        yield from make_item(
                             m,
                             signature=format_signature(m.signature, True),
                             funcdef=m.funcdef,

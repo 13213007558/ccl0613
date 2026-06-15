@@ -183,6 +183,46 @@ def to_html(docstring: str) -> str:
     )
 
 
+def prefix_header_ids(html: str, qualname: str) -> str:
+    """
+    Prefix all h6 header IDs with `qualname` to make them unique across the page.
+
+    Docstring sections (Parameters, Returns, etc.) are rendered as h6 headers with
+    auto-generated IDs. Since markdown2's `reset-count` resets duplicate counters
+    between calls, every object ends up with the same IDs (e.g. `id="parameters"`).
+    This function rewrites them to `id="qualname::parameters"` so that deep links
+    from search results can target a specific object's section.
+    """
+    if not qualname:
+        return html
+    return re.sub(
+        r'<h6 id="([^"]*)"',
+        lambda m: f'<h6 id="{qualname}::{m.group(1)}"',
+        html,
+    )
+
+
+def extract_sections(html: str) -> list[tuple[str, str, str]]:
+    """
+    Split docstring HTML by h6 headers into sections.
+
+    Returns a list of `(id, heading_text, section_content)` tuples.
+    Content before the first h6 header (the preamble) is not included.
+    """
+    parts = re.split(r"<h6 id=\"([^\"]*)\">(.*?)</h6>", html)
+    sections: list[tuple[str, str, str]] = []
+    # parts layout after split with 2 capture groups:
+    #   parts[0] = preamble, then for each section:
+    #   parts[i] = id, parts[i+1] = heading text, parts[i+2] = content
+    for i in range(1, len(parts), 3):
+        section_id = parts[i]
+        heading = parts[i + 1]
+        content = parts[i + 2].strip() if i + 2 < len(parts) else ""
+        if content:
+            sections.append((section_id, heading, content))
+    return sections
+
+
 @pass_context
 def to_markdown_with_context(context: Context, docstring: str) -> str:
     """

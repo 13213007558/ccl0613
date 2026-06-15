@@ -28,7 +28,8 @@ window.pdocSearch = (function(){
             this.addField("signature");
             this.addField("bases");
             this.addField("doc");
-            this.setRef("fullname");
+            this.addField("section");
+            this.setRef("ref");
         });
         for (let doc of docs) {
             searchIndex.addDoc(doc);
@@ -45,6 +46,7 @@ window.pdocSearch = (function(){
             signature: {boost: 2},
             bases: {boost: 2},
             doc: {boost: 1},
+            section: {boost: 2},
         },
         expand: true
     });

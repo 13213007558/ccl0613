@@ -429,6 +429,17 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     background-color: var(--active);
 }
 
+.pdoc .search-result-section {
+    display: inline-block;
+    font-size: .75rem;
+    color: var(--muted);
+    background: var(--accent2);
+    padding: 0 .4rem;
+    border-radius: 3px;
+    margin-left: .5rem;
+    vertical-align: middle;
+}
+
 /* "built with pdoc" attribution */
 .pdoc .attribution {
     margin-top: 2rem;
