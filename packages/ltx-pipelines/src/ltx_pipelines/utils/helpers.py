@@ -327,6 +327,41 @@ def generate_enhanced_prompt(
     return clean_response(prompt)
 
 
+def preview_enhanced_prompt(
+    *,
+    gemma_root: str,
+    prompt: str,
+    image_path: str | None = None,
+    seed: int = 42,
+    offload_mode: "OffloadMode | None" = None,
+    registry: "Registry | None" = None,
+) -> str:
+    """Enhance *prompt* via Gemma, print it to stdout, and return it.
+
+    Only the text encoder is loaded — no diffusion or decoder models are
+    initialised, so this is fast and cheap.
+    """
+    # Lazy imports to avoid circular dependency (blocks -> helpers -> blocks).
+    from ltx_pipelines.utils.blocks import PromptEncoder  # noqa: PLC0415
+    from ltx_pipelines.utils.types import OffloadMode  # noqa: PLC0415
+
+    if offload_mode is None:
+        offload_mode = OffloadMode.NONE
+
+    device = get_device()
+    encoder = PromptEncoder(
+        checkpoint_path="",
+        gemma_root=gemma_root,
+        dtype=torch.bfloat16,
+        device=device,
+        registry=registry,
+        offload_mode=offload_mode,
+    )
+    enhanced = encoder.enhance_prompt(prompt, image_path=image_path, seed=seed)
+    print(enhanced)  # noqa: T201
+    return enhanced
+
+
 def assert_resolution(height: int, width: int, is_two_stage: bool) -> None:
     """Assert that the resolution is divisible by the required divisor.
     For two-stage pipelines, the resolution must be divisible by 64.

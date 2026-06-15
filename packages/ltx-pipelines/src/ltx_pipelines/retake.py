@@ -31,6 +31,7 @@ from ltx_pipelines.utils.denoisers import GuidedDenoiser, SimpleDenoiser
 from ltx_pipelines.utils.helpers import (
     audio_latent_from_file,
     get_device,
+    preview_enhanced_prompt,
     video_latent_from_file,
 )
 from ltx_pipelines.utils.media_io import (
@@ -288,6 +289,15 @@ def main() -> None:
     parser = video_editing_arg_parser(distilled=True)
     parser.description = "Retake: regenerate a time region of a video with LTX-2."
     args = parser.parse_args()
+
+    if args.preview_enhanced_prompt:
+        preview_enhanced_prompt(
+            gemma_root=args.gemma_root,
+            prompt=args.prompt,
+            seed=args.seed,
+            offload_mode=args.offload_mode,
+        )
+        return
 
     if args.start_time >= args.end_time:
         raise ValueError("start_time must be less than end_time")

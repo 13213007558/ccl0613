@@ -31,6 +31,7 @@ from ltx_pipelines.utils.helpers import (
     assert_resolution,
     combined_image_conditionings,
     get_device,
+    preview_enhanced_prompt,
 )
 from ltx_pipelines.utils.media_io import encode_video
 from ltx_pipelines.utils.samplers import res2s_audio_video_denoising_loop
@@ -246,6 +247,15 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     parser = hq_2_stage_arg_parser(params=LTX_2_3_HQ_PARAMS)
     args = parser.parse_args()
+    if args.preview_enhanced_prompt:
+        preview_enhanced_prompt(
+            gemma_root=args.gemma_root,
+            prompt=args.prompt,
+            image_path=args.images[0][0] if args.images else None,
+            seed=args.seed,
+            offload_mode=args.offload_mode,
+        )
+        return
     pipeline = TI2VidTwoStagesHQPipeline(
         checkpoint_path=args.checkpoint_path,
         distilled_lora=args.distilled_lora,

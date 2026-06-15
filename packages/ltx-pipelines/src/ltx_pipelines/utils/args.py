@@ -330,6 +330,14 @@ def basic_arg_parser(
     )
 
     parser.add_argument("--enhance-prompt", action="store_true")
+    parser.add_argument(
+        "--preview-enhanced-prompt",
+        action="store_true",
+        help=(
+            "Enhance the prompt (implies --enhance-prompt), print the result, and exit "
+            "without running diffusion or decoding."
+        ),
+    )
 
     def _positive_int(value: str) -> int:
         try:

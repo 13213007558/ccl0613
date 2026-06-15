@@ -515,6 +515,20 @@ class PromptEncoder:
             return _streaming_model(self._streaming_text_encoder_builder, self._offload_mode, self._device, self._dtype)
         return gpu_model(self._build_text_encoder())
 
+    def enhance_prompt(
+        self,
+        prompt: str,
+        image_path: str | None = None,
+        seed: int = 42,
+    ) -> str:
+        """Load the text encoder, enhance *prompt*, and return the enhanced string.
+
+        Does **not** run the embeddings processor — only the Gemma generative
+        rewriting step is performed.
+        """
+        with self._text_encoder_ctx() as text_encoder:
+            return generate_enhanced_prompt(text_encoder, prompt, image_path, seed=seed)
+
     def __call__(
         self,
         prompts: list[str],

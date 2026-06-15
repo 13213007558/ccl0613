@@ -14,6 +14,7 @@ from ltx_pipelines.utils.helpers import (
     combined_image_conditionings,
     get_device,
     image_conditionings_by_adding_guiding_latent,
+    preview_enhanced_prompt,
 )
 from ltx_pipelines.utils.samplers import (
     euler_cfg_pp_denoising_loop,
@@ -45,5 +46,6 @@ __all__ = [
     "get_device",
     "gradient_estimating_euler_denoising_loop",
     "image_conditionings_by_adding_guiding_latent",
+    "preview_enhanced_prompt",
     "res2s_audio_video_denoising_loop",
 ]

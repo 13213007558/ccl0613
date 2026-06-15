@@ -36,7 +36,12 @@ from ltx_pipelines.utils.constants import (
     detect_params,
 )
 from ltx_pipelines.utils.denoisers import SimpleDenoiser
-from ltx_pipelines.utils.helpers import assert_resolution, combined_image_conditionings, get_device
+from ltx_pipelines.utils.helpers import (
+    assert_resolution,
+    combined_image_conditionings,
+    get_device,
+    preview_enhanced_prompt,
+)
 from ltx_pipelines.utils.media_io import decode_video_by_frame, encode_video, video_preprocess
 from ltx_pipelines.utils.types import ModalitySpec, OffloadMode
 
@@ -367,6 +372,16 @@ def main() -> None:
         ),
     )
     args = parser.parse_args()
+
+    if args.preview_enhanced_prompt:
+        preview_enhanced_prompt(
+            gemma_root=args.gemma_root,
+            prompt=args.prompt,
+            image_path=args.images[0][0] if args.images else None,
+            seed=args.seed,
+            offload_mode=args.offload_mode,
+        )
+        return
 
     # Load mask video if provided via --conditioning-attention-mask
     conditioning_attention_mask = None

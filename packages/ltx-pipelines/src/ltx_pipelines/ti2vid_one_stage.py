@@ -20,6 +20,7 @@ from ltx_pipelines.utils import (
     assert_resolution,
     combined_image_conditionings,
     get_device,
+    preview_enhanced_prompt,
 )
 from ltx_pipelines.utils.args import (
     ImageConditioningInput,
@@ -191,6 +192,15 @@ def main() -> None:
     params = detect_params(checkpoint_path)
     parser = default_1_stage_arg_parser(params=params)
     args = parser.parse_args()
+    if args.preview_enhanced_prompt:
+        preview_enhanced_prompt(
+            gemma_root=args.gemma_root,
+            prompt=args.prompt,
+            image_path=args.images[0][0] if args.images else None,
+            seed=args.seed,
+            offload_mode=args.offload_mode,
+        )
+        return
     pipeline = TI2VidOneStagePipeline(
         checkpoint_path=args.checkpoint_path,
         gemma_root=args.gemma_root,
