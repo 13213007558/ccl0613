@@ -33,6 +33,76 @@ def get_explanation_handler(show_codes: bool = False):
     return __verbose if show_codes else __default
 
 
+__recovery = {
+    Code.ERROR_TARGET_LOADING: (
+        "The target audio file could not be read. "
+        "Please check that the file exists, is not corrupted, and is in a supported format "
+        "(WAV, FLAC, AIFF, OGG, or a common lossy format). "
+        "Try converting the file to WAV before uploading."
+    ),
+    Code.ERROR_TARGET_LENGTH_IS_EXCEEDED: (
+        "The target audio file is too long. "
+        "Please trim or split the audio into shorter segments and try again."
+    ),
+    Code.ERROR_TARGET_LENGTH_IS_TOO_SMALL: (
+        "The target audio file is too short. "
+        "Please provide a longer audio file — at least a few seconds of audio are required."
+    ),
+    Code.ERROR_TARGET_NUM_OF_CHANNELS_IS_EXCEEDED: (
+        "The target audio file has too many channels. "
+        "Please convert the file to mono or stereo (1 or 2 channels) before uploading."
+    ),
+    Code.ERROR_TARGET_EQUALS_REFERENCE: (
+        "The target and reference audio files are identical. "
+        "Matchering needs two different files: the audio to master (target) "
+        "and the reference track to match against. Please provide different files."
+    ),
+    Code.ERROR_REFERENCE_LOADING: (
+        "The reference audio file could not be read. "
+        "Please check that the file exists, is not corrupted, and is in a supported format "
+        "(WAV, FLAC, AIFF, OGG, or a common lossy format). "
+        "Try converting the file to WAV before uploading."
+    ),
+    Code.ERROR_REFERENCE_LENGTH_LENGTH_IS_EXCEEDED: (
+        "The reference audio file is too long. "
+        "Please trim or split the audio into shorter segments and try again."
+    ),
+    Code.ERROR_REFERENCE_LENGTH_LENGTH_TOO_SMALL: (
+        "The reference audio file is too short. "
+        "Please provide a longer reference audio file — at least a few seconds of audio are required."
+    ),
+    Code.ERROR_REFERENCE_NUM_OF_CHANNELS_IS_EXCEEDED: (
+        "The reference audio file has too many channels. "
+        "Please convert the file to mono or stereo (1 or 2 channels) before uploading."
+    ),
+    Code.ERROR_UNKNOWN: (
+        "An unexpected error occurred. Please try again with different files. "
+        "If the problem persists, contact support."
+    ),
+    Code.ERROR_VALIDATION: (
+        "Internal validation failed after processing. "
+        "Please ensure your target and reference files are valid audio and try again. "
+        "If the problem persists, report this to the developers."
+    ),
+}
+
+
+def get_recovery(code: Code):
+    """Return a user-facing recovery suggestion for the given *code*, or ``None``
+    if no suggestion is available (e.g. for informational / non-actionable codes).
+
+    Integrators can use this to display actionable hints in their UI after
+    catching a :class:`ModuleError`::
+
+        try:
+            matchering.process(...)
+        except matchering.log.ModuleError as e:
+            hint = matchering.log.get_recovery(e.code)
+            show_to_user(hint)
+    """
+    return __recovery.get(code)
+
+
 __en = {
     Code.INFO_UPLOADING: "Uploading files",
     Code.INFO_WAITING: "Queued for processing",

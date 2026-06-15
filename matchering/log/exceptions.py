@@ -24,4 +24,5 @@ from .codes import Code
 
 class ModuleError(Exception):
     def __init__(self, code: Code):
+        self.code = code
         Exception.__init__(self, get_explanation_handler(show_codes=True)(code))
