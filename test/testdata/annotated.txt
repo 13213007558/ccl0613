@@ -1,0 +1,18 @@
+<module annotated  # A module exercising …
+    <class annotated.Foo  # A simple class used …
+        <method def __init__(): ...>
+    >
+    <function def greet(name: Annotated[str, 'The user name']) -> Annotated[str, 'A greeting']: ...  # Return a greeting fo…>
+    <function def multi(
+        a: Annotated[int, 'first', 42],
+        b: Literal['r', 'w'],
+        c: int | str
+    ) -> Annotated[bool, 'success flag']: ...  # A function mixing An…>
+    <function def nested_generics(
+        items: list[Annotated[int, 'positive']]
+    ) -> dict[str, Annotated[int, 'count']]: ...  # Annotated nested ins…>
+    <function def annotated_literal(mode: Annotated[Literal['r', 'w'], 'file mode']) -> None: ...  # Annotated wrapping a…>
+    <function def annotated_union(value: Annotated[int | str, 'either type']) -> None: ...  # Annotated wrapping a…>
+    <var x: Annotated[int, 'positive integer'] = 5  # A module-level varia…>
+    <var y: list[Annotated[str, 'tag']] = []  # A module-level varia…>
+>

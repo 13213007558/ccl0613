@@ -1144,10 +1144,10 @@ class Variable(Doc[None]):
             return ""
         if isinstance(self.default_value, TypeAliasType):
             formatted = formatannotation(self.default_value.__value__)
-            return _remove_collections_abc(formatted)
+            return _remove_typing_prefix(_remove_collections_abc(formatted))
         elif self.annotation == TypeAlias:
             formatted = formatannotation(self.default_value)
-            return _remove_collections_abc(formatted)
+            return _remove_typing_prefix(_remove_collections_abc(formatted))
 
         # This is not perfect, but a solid attempt at preventing accidental leakage of secrets.
         # If you have input on how to improve the heuristic, please send a pull request!
@@ -1183,7 +1183,7 @@ class Variable(Doc[None]):
             # type aliases don't include the module name in their __repr__, so we add it here.
             if isinstance(self.annotation, TypeAliasType):
                 formatted = f"{self.annotation.__module__}.{formatted}"
-            return f": {_remove_collections_abc(formatted)}"
+            return f": {_remove_typing_prefix(_remove_collections_abc(formatted))}"
         else:
             return ""
 
@@ -1220,6 +1220,7 @@ class _PrettySignature(inspect.Signature):
             formatted = str(param)
             formatted = _remove_memory_addresses(formatted)
             formatted = _remove_collections_abc(formatted)
+            formatted = _remove_typing_prefix(formatted)
 
             kind = param.kind
 
@@ -1257,7 +1258,7 @@ class _PrettySignature(inspect.Signature):
     def _return_annotation_str(self) -> str:
         if self.return_annotation is not empty:
             formatted = formatannotation(self.return_annotation)
-            return _remove_collections_abc(formatted)
+            return _remove_typing_prefix(_remove_collections_abc(formatted))
         else:
             return ""
 
@@ -1357,3 +1358,13 @@ def _remove_memory_addresses(x: str) -> str:
 def _remove_collections_abc(x: str) -> str:
     """Remove 'collections.abc' from type signatures."""
     return re.sub(r"(?!\.)\bcollections\.abc\.", "", x)
+
+
+def _remove_typing_prefix(x: str) -> str:
+    """Remove 'typing.' prefix from Annotated and Literal in type signatures.
+
+    `inspect.formatannotation` emits e.g. ``typing.Annotated[...]`` when these
+    special forms appear nested inside generics.  We strip the redundant
+    ``typing.`` qualifier so the rendered output stays clean.
+    """
+    return re.sub(r"(?<![.\w])typing\.(Annotated|Literal)\b", r"\1", x)

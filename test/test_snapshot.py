@@ -95,6 +95,7 @@ class Snapshot:
 
 
 snapshots = [
+    Snapshot("annotated"),
     Snapshot("ast_parsing"),
     Snapshot("collections_abc"),
     Snapshot("demo"),

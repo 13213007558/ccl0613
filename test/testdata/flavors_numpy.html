@@ -894,7 +894,7 @@ with the NumPy docstring style.</p>
 The name of each parameter is required. The type and description of each
 parameter is optional, but should be included if not obvious.</p>
 
-<p>If <em>args or *</em>kwargs are accepted,
+<p>If *args or **kwargs are accepted,
 they should be listed as <code>*args</code> and <code>**kwargs</code>.</p>
 
 <p>The format for a parameter is::</p>
@@ -917,8 +917,8 @@ they should be listed as <code>*args</code> and <code>**kwargs</code>.</p>
 The first parameter.</li>
 <li><strong>param2</strong> (<code>str</code>, optional):
 The second parameter.</li>
-<li><strong>*args</strong>: Variable length argument list.</li>
-<li><strong>**kwargs</strong>: Arbitrary keyword arguments.</li>
+<li>*<strong>args</strong>: Variable length argument list.</li>
+<li>**<strong>kwargs</strong>: Arbitrary keyword arguments.</li>
 </ul>
 
 <h6 id="returns">Returns</h6>
@@ -1713,11 +1713,11 @@ variables like <code>var1</code>.</li>
 The type above can either refer to an actual Python type
 (e.g. <code>int</code>), or describe the type of the variable in more
 detail, e.g. <code>(N,) ndarray</code> or <code>array_like</code>.</li>
-<li><strong>*args</strong> (iterable):
+<li>*<strong>args</strong> (iterable):
 Other arguments.</li>
 <li><strong>long_var_name</strong> ({'hi', 'ho'}, optional):
 Choices in brackets, default first when optional.</li>
-<li><strong>**kwargs</strong> (dict):
+<li>**<strong>kwargs</strong> (dict):
 Keyword arguments.</li>
 </ul>
 

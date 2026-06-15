@@ -866,7 +866,7 @@ included in the docstring:</p>
 of each parameter is required. The type and description of each parameter
 is optional, but should be included if not obvious.</p>
 
-<p>If <em>args or *</em>kwargs are accepted,
+<p>If *args or **kwargs are accepted,
 they should be listed as <code>*args</code> and <code>**kwargs</code>.</p>
 
 <p>The format for a parameter is::</p>
@@ -885,8 +885,8 @@ they should be listed as <code>*args</code> and <code>**kwargs</code>.</p>
 <li><strong>param1 (int):</strong>  The first parameter.</li>
 <li><strong>param2 (<code>str</code>, optional):</strong>  The second parameter. Defaults to None.
 Second line of description should be indented.</li>
-<li><strong>*args:</strong>  Variable length argument list.</li>
-<li><strong>**kwargs:</strong>  Arbitrary keyword arguments.</li>
+<li>*<strong>args:</strong>  Variable length argument list.</li>
+<li>**<strong>kwargs:</strong>  Arbitrary keyword arguments.</li>
 </ul>
 
 <h6 id="returns">Returns:</h6>
@@ -1990,7 +1990,7 @@ there is unexpected whitespace before test.</li>
 <h6 id="arguments">Arguments:</h6>
 
 <ul>
-<li><strong>**kwargs:</strong>  A dictionary containing user info.</li>
+<li>**<strong>kwargs:</strong>  A dictionary containing user info.</li>
 </ul>
 
 <h6 id="keyword-args">Keyword Args:</h6>

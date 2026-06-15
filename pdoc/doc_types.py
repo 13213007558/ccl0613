@@ -20,6 +20,7 @@ from types import UnionType
 import typing
 from typing import TYPE_CHECKING
 from typing import Any
+from typing import Annotated
 from typing import Literal
 from typing import _GenericAlias  # type: ignore
 from typing import get_origin
@@ -177,6 +178,16 @@ def _eval_type(t, globalns, localns, recursive_guard=frozenset()):
 
     if get_origin(t) is Literal:
         return t
+
+    if get_origin(t) is Annotated:
+        # Annotated[T, meta1, meta2, ...] – only evaluate the base type;
+        # metadata is arbitrary data and must NOT be evaluated.
+        ev_args = tuple(
+            _eval_type(a, globalns, localns, recursive_guard) for a in t.__args__
+        )
+        if ev_args == t.__args__:
+            return t
+        return Annotated[(*ev_args, *t.__metadata__)]
 
     if isinstance(t, typing.ForwardRef):
         # inlined from
