@@ -66,3 +66,51 @@ async def insert_chunk(fs):
         _idx[0] += 1
         await db.commit()
     return _insert
+
+
+@pytest.fixture
+async def insert_annotated_chunk(fs):
+    """Insert a chunk with explicit source/annotation text.
+
+    Lets tests build the three chunk shapes the search attribution logic
+    distinguishes:
+      - source-only:  annotations_text=None
+      - note-only:    query lives only in annotations_text (not source_content)
+      - source+note:  query lives in both
+
+    `content` is what FTS indexes, so it must contain the query for the row to
+    be returned; by default it is source_content + annotations_text
+    materialized together, exactly as the real highlight sync does.
+    """
+    _idx = [0]
+
+    async def _insert(
+        doc_id: str,
+        source_content: str = "",
+        annotations_text: str | None = None,
+        *,
+        content: str | None = None,
+        has_highlight: bool | None = None,
+        page: int = 1,
+        breadcrumb: str = "",
+    ):
+        from vaultfs.sqlite import SqliteVaultFS
+        db = SqliteVaultFS._db_or_raise()
+        if content is None:
+            content = source_content
+            if annotations_text:
+                content = f"{source_content}\n\n{annotations_text}".strip()
+        if has_highlight is None:
+            has_highlight = bool(annotations_text)
+        await db.execute(
+            "INSERT INTO document_chunks (id, document_id, chunk_index, content, "
+            "source_content, annotations_text, has_highlight, page, header_breadcrumb, token_count) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 10)",
+            (str(uuid.uuid4()), doc_id, _idx[0], content, source_content,
+             annotations_text, 1 if has_highlight else 0, page, breadcrumb),
+        )
+        _idx[0] += 1
+        await db.commit()
+        return _idx[0] - 1
+
+    return _insert

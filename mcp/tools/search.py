@@ -91,6 +91,10 @@ class SearchHandler:
         `scope='annotations'` matches only within the user's notes/quotes;
         `scope='source'` matches only within original document content;
         `scope='all'` (default) matches either.
+
+        When annotations are involved, the header summarizes where the hits
+        came from — `(source: N, notes: M, both: K)` — so the caller can see
+        at a glance how much of the result set rests on the user's own notes.
         """
         path_filter = self._path_filter_key(path)
 
@@ -111,7 +115,25 @@ class SearchHandler:
                 scope_msg = f" (annotated only{scope_msg})"
             return f"No matches for `{query}` in {self.slug}{scope_msg}."
 
-        lines = [f"**{len(matches)} result(s)** for `{query}`:\n"]
+        # Attribution breakdown for the batch. Categories are disjoint and
+        # mirror the per-result markers below:
+        #   both   -> matched in source AND annotation  ([matched: source+note])
+        #   notes  -> matched only in annotation         ([matched: note])
+        #   source -> everything else (plain source body, incl. the rare
+        #             FTS-only row that matched the materialized content but
+        #             neither raw column on substring check)
+        both = sum(1 for m in matches if m.get("source_hit") and m.get("annotation_hit"))
+        notes = sum(1 for m in matches if m.get("annotation_hit") and not m.get("source_hit"))
+        source = len(matches) - both - notes
+
+        header = f"**{len(matches)} result(s)** for `{query}`"
+        # Surface the breakdown whenever annotations are in play — either a
+        # result actually touched a note, or the caller explicitly narrowed to
+        # an annotation-aware mode. Plain source-only searches keep the terser
+        # header to avoid redundant "(source: N, notes: 0, both: 0)" noise.
+        if notes or both or annotated_only or scope != "all":
+            header += f" (source: {source}, notes: {notes}, both: {both})"
+        lines = [header + ":\n"]
         for m in matches:
             lines.append(self._format_search_result(m, query))
 

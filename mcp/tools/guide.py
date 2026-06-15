@@ -184,6 +184,8 @@ Link between wiki pages using standard markdown links to other wiki paths.
 - `[annotated]` — the match itself came from the source, but the chunk also has user notes attached (worth surfacing alongside the answer)
 - no tag — plain source match, no annotations on this chunk
 
+The result header carries an attribution summary for the whole batch — e.g. `**7 result(s)** for `tumor` (source: 4, notes: 2, both: 1)` — counting how many hits came from the document text only, the user's notes only, and both sides. Skim it before reading the lines to judge how much of the answer rests on the user's own annotations. The summary only appears when annotations are in play (a note matched, or you used `annotated_only` / a non-default `scope`).
+
 - `search(mode="search", query="solid tumor", annotated_only=true)` — only chunks the user has highlighted. Use this when answering "what have I already flagged about solid tumors?" — much higher signal than searching the full corpus.
 - `search(mode="search", query="contradicts", scope="annotations")` — only hits where the match came from the user's notes / highlighted text. Use this when you're trying to find the user's own commentary on a topic ("where did I say X contradicts Y?").
 - `search(mode="search", query="dose escalation", scope="source")` — exclude annotation-only matches; only return chunks where the document body itself contains the term. Useful when you want raw source claims without the user's interpretation mixed in.

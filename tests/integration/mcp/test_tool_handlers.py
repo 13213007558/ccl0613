@@ -758,3 +758,123 @@ class TestSearchDeleteLifecycle:
         assert "Deleted" in delete_result
 
         assert await instance.get_document(kb_id, "lifecycle.md", "/") is None
+
+
+class TestSearchAnnotationAttribution:
+    """Where each search hit came from: source body vs. user note vs. both.
+
+    Chunks are inserted directly with explicit source_content / annotations_text
+    so we can construct source-only, note-only, and source+note shapes. Docs are
+    created with empty content so the chunker adds no chunks of its own and the
+    attribution counts stay deterministic.
+    """
+
+    async def _doc(self, instance, kb_id, filename: str) -> str:
+        doc = await instance.create_document(kb_id, filename, filename, "/", "md", "", ["t"])
+        return str(doc["id"])
+
+    async def test_source_only_chunk_has_no_note_marker(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        doc_id = await self._doc(instance, kb_id, "src.md")
+        await insert_annotated_chunk(doc_id, source_content="alpha appears in the body text")
+
+        result = await searcher.search_chunks("alpha", "*", None, 10)
+        assert "alpha" in result.lower()
+        assert "[matched: note]" not in result
+        assert "[matched: source+note]" not in result
+        # A plain source-only batch keeps the terse header — no breakdown noise.
+        assert "source:" not in result
+
+    async def test_note_only_chunk_marked_and_counted(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        doc_id = await self._doc(instance, kb_id, "note.md")
+        await insert_annotated_chunk(
+            doc_id,
+            source_content="unrelated body about widgets",
+            annotations_text="alpha is the user's note",
+        )
+
+        result = await searcher.search_chunks("alpha", "*", None, 10)
+        assert "[matched: note]" in result
+        assert "(source: 0, notes: 1, both: 0)" in result
+
+    async def test_source_and_note_chunk_marked_and_counted(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        doc_id = await self._doc(instance, kb_id, "both.md")
+        await insert_annotated_chunk(
+            doc_id,
+            source_content="alpha in the document body",
+            annotations_text="alpha also in the user's note",
+        )
+
+        result = await searcher.search_chunks("alpha", "*", None, 10)
+        assert "[matched: source+note]" in result
+        assert "(source: 0, notes: 0, both: 1)" in result
+
+    async def test_header_breakdown_counts_mixed_batch(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        doc_id = await self._doc(instance, kb_id, "mixed.md")
+        # One of each shape, all matching "alpha".
+        await insert_annotated_chunk(doc_id, source_content="alpha body only")
+        await insert_annotated_chunk(doc_id, source_content="plain body", annotations_text="alpha note only")
+        await insert_annotated_chunk(doc_id, source_content="alpha body", annotations_text="alpha note")
+
+        result = await searcher.search_chunks("alpha", "*", None, 10)
+        assert "**3 result(s)**" in result
+        assert "(source: 1, notes: 1, both: 1)" in result
+
+    async def test_scope_source_excludes_note_only(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        src_doc = await self._doc(instance, kb_id, "src.md")
+        note_doc = await self._doc(instance, kb_id, "note.md")
+        await insert_annotated_chunk(src_doc, source_content="alpha in body")
+        await insert_annotated_chunk(note_doc, source_content="no match here", annotations_text="alpha note")
+
+        result = await searcher.search_chunks("alpha", "*", None, 10, scope="source")
+        assert "src.md" in result
+        assert "note.md" not in result
+
+    async def test_scope_annotations_excludes_source_only(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        src_doc = await self._doc(instance, kb_id, "src.md")
+        note_doc = await self._doc(instance, kb_id, "note.md")
+        await insert_annotated_chunk(src_doc, source_content="alpha in body")
+        await insert_annotated_chunk(note_doc, source_content="no match here", annotations_text="alpha note")
+
+        result = await searcher.search_chunks("alpha", "*", None, 10, scope="annotations")
+        assert "note.md" in result
+        assert "src.md" not in result
+
+    async def test_annotated_only_filters_unhighlighted(self, fs, insert_annotated_chunk):
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        plain_doc = await self._doc(instance, kb_id, "plain.md")
+        hl_doc = await self._doc(instance, kb_id, "highlighted.md")
+        await insert_annotated_chunk(plain_doc, source_content="alpha in plain body")
+        await insert_annotated_chunk(
+            hl_doc, source_content="body", annotations_text="alpha note", has_highlight=True,
+        )
+
+        result = await searcher.search_chunks("alpha", "*", None, 10, annotated_only=True)
+        assert "highlighted.md" in result
+        assert "plain.md" not in result
