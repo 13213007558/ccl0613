@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 from functools import cache
+import html
 import inspect
 import mimetypes
 import os
@@ -279,6 +280,19 @@ def rst(contents: str, source_file: Path | None) -> str:
 
     def replace_reference(m):
         _, kind, name = m.groups()
+
+        # Sphinx ~ prefix: display short name, link to full path.
+        if name.startswith("~"):
+            full_path = name[1:]
+            short_name = full_path.rpartition(".")[2]
+            display_name = (
+                f"{short_name}()" if kind in ("meth", "func") else short_name
+            )
+            return (
+                f'<span data-pdoc-ref="{html.escape(full_path, quote=True)}">'
+                f"{html.escape(display_name)}</span>"
+            )
+
         if kind in ("meth", "func"):
             return f"`{name}()`"
         else:

@@ -401,6 +401,81 @@ def linkify(
         # No matches found.
         return text
 
+    # Pre-pass: handle Sphinx ~ cross-references emitted by docstrings.rst().
+    # These are <span data-pdoc-ref="full.path">display text</span> elements
+    # that need to be resolved and replaced with <a> links.
+    def _linkify_xref(m: re.Match):
+        full_path = m.group(1)
+        display_name = m.group(2)
+        identifier = full_path.removesuffix("()")
+        mod: pdoc.doc.Module = context["module"]
+
+        # Relative reference handling
+        if identifier.startswith("."):
+            taken_from_mod = mod
+            if namespace and (ns := mod.get(namespace)):
+                taken_from_mod = context["all_modules"].get(ns.taken_from[0], mod)
+            if taken_from_mod.is_package:
+                parent_module = taken_from_mod.modulename
+            else:
+                parent_module = taken_from_mod.modulename.rpartition(".")[0]
+            while identifier.startswith(".."):
+                identifier = identifier[1:]
+                parent_module = parent_module.rpartition(".")[0]
+            identifier = parent_module + identifier
+        else:
+            # Local reference within this module?
+            for qualname in qualname_candidates(identifier, namespace):
+                doc = mod.get(qualname)
+                if doc and context["is_public"](doc).strip():
+                    return f'<a href="#{qualname}">{display_name}</a>'
+
+        # Direct module reference?
+        if identifier in context["all_modules"]:
+            return (
+                f'<a href="{relative_link(context["module"].modulename, identifier)}">'
+                f"{display_name}</a>"
+            )
+
+        try:
+            sources = list(possible_sources(context["all_modules"], identifier))
+        except ValueError:
+            return display_name
+
+        # Find the actual target object for verification.
+        target_object = None
+        for module_name, qualname in sources:
+            if doc := context["all_modules"].get(module_name, {}).get(qualname):
+                target_object = doc.obj
+                break
+
+        # Search modules where the target may be exposed.
+        for module_name in module_candidates(identifier, mod.modulename):
+            module: pdoc.doc.Module | None = context["all_modules"].get(module_name)
+            if not module:
+                continue
+
+            for _, qualname in sources:
+                doc = module.get(qualname)
+                if (
+                    doc
+                    and (target_object is doc.obj or target_object is None)
+                    and context["is_public"](doc).strip()
+                ):
+                    return (
+                        f'<a href="{relative_link(context["module"].modulename, doc.modulename)}'
+                        f'#{qualname}">{display_name}</a>'
+                    )
+
+        # Unresolved — show display text without a link.
+        return display_name
+
+    code = re.sub(
+        r'<span data-pdoc-ref="([^"]+)">([\s\S]*?)</span>',
+        _linkify_xref,
+        code,
+    )
+
     return Markup(
         re.sub(
             r"""
