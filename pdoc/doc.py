@@ -901,6 +901,15 @@ class Function(Doc[types.FunctionType]):
     obj: types.FunctionType
     """The unwrapped "real" function."""
 
+    overloads: list[inspect.Signature]
+    """
+    A list of overload signatures extracted from a `.pyi` stub file.
+
+    When a function has multiple `@overload` decorators in its stub file,
+    this attribute contains the list of all overload signatures. When empty,
+    the function's single `signature` attribute should be used instead.
+    """
+
     def __init__(
         self,
         modulename: str,
@@ -920,6 +929,7 @@ class Function(Doc[types.FunctionType]):
             unwrapped = func
         super().__init__(modulename, qualname, unwrapped, taken_from)
         self.wrapped = func  # type: ignore
+        self.overloads = []
 
     @cache
     @_include_fullname_in_traceback
@@ -932,6 +942,9 @@ class Function(Doc[types.FunctionType]):
             t = "method"
         else:
             t = "function"
+        if self.overloads:
+            sigs = " | ".join(str(sig) for sig in self.overloads)
+            return f"<{_decorators(self)}{t} {self.funcdef} {self.name}{sigs}: ...{_docstr(self)}>"
         return f"<{_decorators(self)}{t} {self.funcdef} {self.name}{self.signature}: ...{_docstr(self)}>"
 
     @cached_property
@@ -1048,6 +1061,21 @@ class Function(Doc[types.FunctionType]):
         return self.signature.replace(
             parameters=list(self.signature.parameters.values())[1:]
         )
+
+    @property
+    def overloads_without_self(self) -> list[inspect.Signature]:
+        """Like `overloads`, but without the first argument of each signature.
+
+        This is useful to display constructors with overloads.
+        """
+        result = []
+        for sig in self.overloads:
+            params = list(sig.parameters.values())
+            if params:
+                result.append(sig.replace(parameters=params[1:]))
+            else:
+                result.append(sig)
+        return result
 
 
 class Variable(Doc[None]):

@@ -9,6 +9,11 @@ def func(x: str, y: Any, z: "Iterable[str]") -> int: ...
 var: list[str]
 """Docstring override from the .pyi file."""
 
+@overload
+def overloaded_func(x: int) -> int: ...
+@overload
+def overloaded_func(x: str) -> str: ...
+
 class Class:
     attr: int
 
@@ -24,9 +29,17 @@ class Class:
     @overload
     def overloaded(self, x: str) -> str: ...
 
+    @overload
+    def multi_overload(self, x: int) -> int: ...
+    @overload
+    def multi_overload(self, x: str) -> str: ...
+    @overload
+    def multi_overload(self, x: bytes, flag: bool = True) -> bytes: ...
+
 __all__ = [
     "func",
     "var",
+    "overloaded_func",
     "Class",
     "ImportedClass",
 ]

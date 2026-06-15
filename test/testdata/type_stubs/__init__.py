@@ -13,6 +13,10 @@ var = []
 """A simple variable."""
 
 
+def overloaded_func(x):
+    """An overloaded module-level function."""
+
+
 class Class:
     attr = 42
     """An attribute"""
@@ -33,10 +37,14 @@ class Class:
     def overloaded(self, x):
         """An overloaded method."""
 
+    def multi_overload(self, x, flag=True):
+        """A method with three overloads."""
+
 
 __all__ = [
     "func",
     "var",
+    "overloaded_func",
     "Class",
     "ImportedClass",
 ]

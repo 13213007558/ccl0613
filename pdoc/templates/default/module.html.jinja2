@@ -167,7 +167,22 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
 {% enddefaultmacro %}
 {% defaultmacro function(fn) -%}
     {{ decorators(fn) }}
-    {% if fn.name == "__init__" %}
+    {% if fn.overloads %}
+        {% if fn.name == "__init__" %}
+            {% for sig in fn.overloads_without_self %}
+                <span class="name">{{ ".".join(fn.qualname.split(".")[:-1]) }}</span>
+                {{- sig | format_signature(colon=False) | linkify }}
+                {% if not loop.last %}<br>{% endif %}
+            {% endfor %}
+        {% else %}
+            {% for sig in fn.overloads %}
+                <span class="def">{{ fn.funcdef }}</span>
+                <span class="name">{{ fn.name }}</span>
+                {{- sig | format_signature(colon=True) | linkify }}
+                {% if not loop.last %}<br>{% endif %}
+            {% endfor %}
+        {% endif %}
+    {% elif fn.name == "__init__" %}
         <span class="name">{{ ".".join(fn.qualname.split(".")[:-1]) }}</span>
         {{- fn.signature_without_self | format_signature(colon=False) | linkify }}
     {% else %}
