@@ -59,6 +59,147 @@ from pdoc.doc_types import resolve_annotations
 from pdoc.doc_types import safe_eval_type
 
 
+# ---------------------------------------------------------------------------
+# Public API summary dataclasses
+# ---------------------------------------------------------------------------
+
+
+@dataclasses.dataclass(frozen=True)
+class VariableSummary:
+    """Structured summary of a documented variable."""
+
+    name: str
+    fullname: str
+    annotation_str: str
+    default_value_str: str
+    doc_summary: str
+    inherited_from: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class FunctionSummary:
+    """Structured summary of a documented function or method."""
+
+    name: str
+    fullname: str
+    signature_str: str
+    doc_summary: str
+    is_classmethod: bool
+    is_staticmethod: bool
+    inherited_from: str | None
+
+
+@dataclasses.dataclass(frozen=True)
+class ClassSummary:
+    """Structured summary of a documented class."""
+
+    name: str
+    fullname: str
+    doc_summary: str
+    bases: list[str]
+    own_members: list[FunctionSummary | VariableSummary]
+    inherited_members: list[tuple[str, list[FunctionSummary | VariableSummary]]]
+
+
+@dataclasses.dataclass(frozen=True)
+class ModuleSummary:
+    """Structured summary of a documented module."""
+
+    name: str
+    fullname: str
+    doc_summary: str
+    variables: list[VariableSummary]
+    classes: list[ClassSummary]
+    functions: list[FunctionSummary]
+    submodules: list[str]
+
+
+def _doc_summary(docstring: str) -> str:
+    """Extract the first paragraph from a docstring."""
+    if not docstring:
+        return ""
+    paragraphs = docstring.split("\n\n", 1)
+    return paragraphs[0].strip()
+
+
+def _is_public(doc: Doc, all_: list[str] | None = None) -> bool:
+    """Pure-Python mirror of the template's ``is_public`` macro.
+
+    Returns ``True`` if *doc* should be considered part of the public API.
+    """
+    if "@private" in doc.docstring:
+        return False
+    if "@public" in doc.docstring:
+        return True
+    if doc.name == "__doc__":
+        return False
+    if doc.kind == "variable" and doc.is_typevar and not doc.docstring:
+        return False
+    if doc.name == "__init__":
+        if doc.docstring:
+            return True
+        if isinstance(doc, Function) and doc.signature_without_self.parameters:
+            return True
+        return False
+    if all_ is not None and (doc.qualname or doc.name) in all_:
+        return True
+    if not doc.name.startswith("_"):
+        return True
+    return False
+
+
+def _member_summary(
+    doc: Doc, inherited_from: str | None = None
+) -> FunctionSummary | VariableSummary:
+    """Build a ``FunctionSummary`` or ``VariableSummary`` from a doc object."""
+    if isinstance(doc, Function):
+        return FunctionSummary(
+            name=doc.name,
+            fullname=doc.fullname,
+            signature_str=str(doc.signature),
+            doc_summary=_doc_summary(doc.docstring),
+            is_classmethod=doc.is_classmethod,
+            is_staticmethod=doc.is_staticmethod,
+            inherited_from=inherited_from,
+        )
+    assert isinstance(doc, Variable)
+    annotation_str = doc.annotation_str
+    if annotation_str.startswith(": "):
+        annotation_str = annotation_str[2:]
+    return VariableSummary(
+        name=doc.name,
+        fullname=doc.fullname,
+        annotation_str=annotation_str,
+        default_value_str=doc.default_value_str,
+        doc_summary=_doc_summary(doc.docstring),
+        inherited_from=inherited_from,
+    )
+
+
+def _class_summary(cls: Class) -> ClassSummary:
+    """Build a ``ClassSummary`` from a `Class` doc object."""
+    own: list[FunctionSummary | VariableSummary] = []
+    for m in cls.own_members:
+        if _is_public(m):
+            own.append(_member_summary(m))
+
+    inherited: list[tuple[str, list[FunctionSummary | VariableSummary]]] = []
+    for (mod, qualname), members in cls.inherited_members.items():
+        source = f"{mod}.{qualname}" if qualname else mod
+        public = [_member_summary(m, source) for m in members if _is_public(m)]
+        if public:
+            inherited.append((source, public))
+
+    return ClassSummary(
+        name=cls.name,
+        fullname=cls.fullname,
+        doc_summary=_doc_summary(cls.docstring),
+        bases=[b[2] for b in cls.bases],
+        own_members=own,
+        inherited_members=inherited,
+    )
+
+
 def _include_fullname_in_traceback(f):
     """
     Doc.__repr__ should not raise, but it may raise if we screwed up.
@@ -578,6 +719,29 @@ class Module(Namespace[types.ModuleType]):
         """
         return [x for x in self.members.values() if isinstance(x, Function)]
 
+    @cached_property
+    def summary(self) -> ModuleSummary:
+        """
+        A structured summary of this module's public API.
+
+        Returns a `ModuleSummary` dataclass containing summaries of all public
+        variables, classes, functions, and submodules.
+        """
+        all_: list[str] | None = _safe_getattr(self.obj, "__all__", None)
+        return ModuleSummary(
+            name=self.name,
+            fullname=self.fullname,
+            doc_summary=_doc_summary(self.docstring),
+            variables=[
+                _member_summary(v) for v in self.variables if _is_public(v, all_)
+            ],
+            classes=[_class_summary(c) for c in self.classes if _is_public(c, all_)],
+            functions=[
+                _member_summary(f) for f in self.functions if _is_public(f, all_)
+            ],
+            submodules=[s.name for s in self.submodules],
+        )
+
 
 class Class(Namespace[type]):
     """
@@ -880,6 +1044,16 @@ class Class(Namespace[type]):
             and not x.is_staticmethod
             and not x.is_classmethod
         ]
+
+    @cached_property
+    def summary(self) -> ClassSummary:
+        """
+        A structured summary of this class's public API.
+
+        Returns a `ClassSummary` dataclass containing summaries of own members
+        and inherited members with their provenance.
+        """
+        return _class_summary(self)
 
 
 WrappedFunction = types.FunctionType | staticmethod | classmethod
