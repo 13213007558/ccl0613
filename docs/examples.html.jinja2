@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Browse pdoc examples: dark mode, custom templates, mkdocs integration, library usage, and more.">
+    <title>pdoc – Examples</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg"/>
+    {% autoescape false %}{% filter replace("\n","") | replace("    ","") | replace("<s","\n    <s") %}
+        <style>{% include 'resources/bootstrap.min.css' %}</style>
+        <style>
+            .example-card {
+                border: 1px solid #dee2e6;
+                border-radius: .5rem;
+                transition: box-shadow 200ms ease-in-out;
+            }
+            .example-card:hover {
+                box-shadow: rgba(0, 0, 0, 0.15) 0 8px 24px;
+            }
+            .example-card .card-body {
+                display: flex;
+                flex-direction: column;
+            }
+            .example-card .card-text {
+                flex: 1;
+            }
+            .example-card code {
+                font-size: 0.85em;
+                color: #6c757d;
+            }
+            .badge-demo {
+                background-color: #198754;
+            }
+            .badge-source {
+                background-color: #6c757d;
+            }
+        </style>
+    {% endfilter %}{% endautoescape %}
+</head>
+<body class="my-4">
+<header class="container mb-4">
+    <div class="row align-items-center">
+        <div class="col">
+            <a href="/" class="text-decoration-none">
+                <h1 class="display-5">
+                    <span class="text-muted">pdoc</span> Examples
+                </h1>
+            </a>
+            <p class="lead text-muted">
+                Practical examples showing how to customize and integrate pdoc with your project.
+            </p>
+        </div>
+    </div>
+</header>
+<main class="container">
+    <div class="row g-4">
+        {% for ex in examples %}
+        <div class="col-md-6">
+            <div class="example-card card h-100">
+                <div class="card-body p-4">
+                    <h2 class="card-title h4">{{ ex.name }}</h2>
+                    <p class="card-text">{{ ex.description }}</p>
+                    {% if ex.command %}
+                    <p class="card-text">
+                        <code>{{ ex.command }}</code>
+                    </p>
+                    {% endif %}
+                    <div class="mt-auto pt-3 border-top">
+                        {% if ex.demo_url %}
+                        <a href="{{ ex.demo_url }}" class="btn btn-sm btn-success me-2">Live Demo</a>
+                        {% endif %}
+                        <a href="{{ ex.source_url }}" class="btn btn-sm btn-outline-secondary">Source on GitHub</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <section class="mt-5">
+        <h2>Third-Party Examples</h2>
+        <ul>
+            <li>
+                <strong>Hugo Integration</strong> &mdash;
+                <a href="https://docs.mitmproxy.org/stable/api/events.html">Final Result</a>,
+                <a href="https://github.com/mitmproxy/mitmproxy/tree/main/docs/scripts/pdoc-template">Template</a>,
+                <a href="https://github.com/mitmproxy/mitmproxy/blob/main/docs/scripts/api-render.py">Generation Script</a>
+            </li>
+        </ul>
+        <p class="text-muted">
+            If you have a good example of embedding pdoc into a particular CMS or static site generator,
+            please <a href="https://github.com/mitmproxy/pdoc">add it on GitHub</a>!
+        </p>
+    </section>
+</main>
+<footer class="container mt-5 mb-4">
+    <hr>
+    <div class="d-flex justify-content-between">
+        <a href="/" class="text-muted text-decoration-none">&larr; Back to pdoc</a>
+        <a href="/docs/pdoc.html" class="text-muted text-decoration-none">API Documentation</a>
+    </div>
+</footer>
+</body>
+</html>

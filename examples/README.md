@@ -1,5 +1,7 @@
 # Examples
 
+Browse examples with live demos and descriptions at **[pdoc.dev/docs/examples.html](https://pdoc.dev/docs/examples.html)**.
+
 This directory contains some pdoc template examples:
 
  - `custom-template`: Showcasing various template configuration options.

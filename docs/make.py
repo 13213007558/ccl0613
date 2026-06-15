@@ -97,6 +97,47 @@ if __name__ == "__main__":
         output_directory=here / "docs" / "mermaid",
     )
 
+    # Render examples index page
+    examples = [
+        {
+            "name": "Custom Template",
+            "description": "Customize pdoc's default Jinja2 template: override blocks, add favicons, "
+                           "control member visibility, and inject environment variables.",
+            "command": "pdoc -t ./examples/custom-template mypackage",
+            "source_url": "https://github.com/mitmproxy/pdoc/tree/main/examples/custom-template",
+            "demo_url": None,
+        },
+        {
+            "name": "Dark Mode",
+            "description": "Style pdoc with a dark color theme by overriding CSS custom properties "
+                           "in theme.css and syntax-highlighting.css.",
+            "command": "cd examples/dark-mode && pdoc -t . mypackage",
+            "source_url": "https://github.com/mitmproxy/pdoc/tree/main/examples/dark-mode",
+            "demo_url": "/docs/dark-mode/demo.html",
+        },
+        {
+            "name": "Library Usage",
+            "description": "Use pdoc as a Python library to programmatically patch docstrings and "
+                           "render documentation — useful for pybind11 and PyO3 projects.",
+            "command": "python examples/library-usage/make.py",
+            "source_url": "https://github.com/mitmproxy/pdoc/tree/main/examples/library-usage",
+            "demo_url": None,
+        },
+        {
+            "name": "MkDocs Integration",
+            "description": "Embed pdoc-generated API docs inside an MkDocs site by stripping "
+                           "pdoc's HTML frame and renaming output to .md files.",
+            "command": "python examples/mkdocs/make.py && mkdocs serve",
+            "source_url": "https://github.com/mitmproxy/pdoc/tree/main/examples/mkdocs",
+            "demo_url": None,
+        },
+    ]
+    (here / "docs" / "examples.html").write_bytes(
+        env.get_template("examples.html.jinja2")
+        .render(examples=examples)
+        .encode()
+    )
+
     # Add sitemap.xml
     with (here / "sitemap.xml").open("w", newline="\n") as f:
         f.write(
