@@ -52,6 +52,9 @@
   </c-container>
   <c-container [fluid]="true" class="px-4">
     <c-breadcrumb-router />
+    @if (pageTitle.current(); as title) {
+      <h4 class="mb-0">{{ title }}</h4>
+    }
   </c-container>
 </ng-container>
 <!--</c-header>-->

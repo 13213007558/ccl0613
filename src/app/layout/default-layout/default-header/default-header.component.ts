@@ -23,6 +23,7 @@ import {
 } from '@coreui/angular';
 
 import { IconDirective } from '@coreui/icons-angular';
+import { PageTitleService } from '../../../services/page-title.service';
 
 @Component({
   selector: 'app-default-header',
@@ -33,6 +34,7 @@ export class DefaultHeaderComponent extends HeaderComponent {
 
   readonly #colorModeService = inject(ColorModeService);
   readonly colorMode = this.#colorModeService.colorMode;
+  readonly pageTitle = inject(PageTitleService);
 
   readonly colorModes = [
     { name: 'light', text: 'Light', icon: 'cilSun' },
