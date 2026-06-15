@@ -59,6 +59,43 @@ def test_reference_inside_autodoc(ext_markdown: Markdown) -> None:
     assert re.search(r"Link to <.*something\.Else.*>something\.Else<.*>\.", output)
 
 
+def test_sphinx_short_cross_reference(ext_markdown: Markdown) -> None:
+    """Assert Sphinx `:role:`~target`` shows the short name but links to the full object."""
+    output = ext_markdown.convert("::: tests.fixtures.sphinx_cross_reference")
+    # `:class:`~something.Else`` displays "Else" but links to the full "something.Else" object.
+    assert re.search(r'<autoref\b[^>]*\bidentifier="something\.Else"[^>]*>Else</autoref>', output)
+    # The `py:` domain prefix is also accepted: `:py:meth:`~something.Else``.
+    assert output.count(">Else</autoref>") >= 2
+
+
+def test_sphinx_cross_reference_no_regression(ext_markdown: Markdown) -> None:
+    """Assert plain roles, relative references and existing autolinks are not regressed."""
+    output = ext_markdown.convert("::: tests.fixtures.sphinx_cross_reference")
+
+    # Plain role (no tilde): the full dotted name is displayed and linked.
+    assert re.search(r'<autoref\b[^>]*\bidentifier="something\.Else"[^>]*>something\.Else</autoref>', output)
+
+    # Explicit title: `:func:`the title <something.Else>`` displays the custom title.
+    assert re.search(r'<autoref\b[^>]*\bidentifier="something\.Else"[^>]*>the title</autoref>', output)
+
+    # Relative reference: `:class:`.Else`` keeps the relative identifier and short display.
+    assert re.search(r'<autoref\b[^>]*\bidentifier="Else"[^>]*>Else</autoref>', output)
+
+    # Non cross-reference RST roles are left untouched (rendered as before).
+    assert ":strong:<code>emphasized text</code>" in output
+    assert ":ref:<code>some-label</code>" in output
+
+    # Existing Markdown auto-links keep working (and keep their slug).
+    assert re.search(
+        r'<autoref\b[^>]*\bidentifier="something\.Else"[^>]*\bslug="somethingelse"[^>]*>something\.Else</autoref>',
+        output,
+    )
+
+    # A regular inline code span next to a role is preserved.
+    assert "<code>inline code</code>" in output
+    assert re.search(r'<autoref\b[^>]*\bidentifier="a\.b\.c"[^>]*>c</autoref>', output)
+
+
 def test_quote_inside_annotation(ext_markdown: Markdown) -> None:
     """Assert that inline highlighting doesn't double-escape HTML."""
     output = ext_markdown.convert("::: tests.fixtures.string_annotation.Foo")

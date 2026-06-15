@@ -22,6 +22,7 @@ from mkdocstrings._internal.handlers.rendering import (
     IdPrependingTreeprocessor,
     MkdocstringsInnerExtension,
     ParagraphStrippingTreeprocessor,
+    SphinxCrossReferenceInlineProcessor,
 )
 from mkdocstrings._internal.inventory import Inventory, InventoryItem
 from mkdocstrings._internal.loggers import (
@@ -55,6 +56,7 @@ __all__: list[str] = [
     "MkdocstringsPlugin",
     "ParagraphStrippingTreeprocessor",
     "PluginConfig",
+    "SphinxCrossReferenceInlineProcessor",
     "TemplateLogger",
     "ThemeNotSupported",
     "do_any",

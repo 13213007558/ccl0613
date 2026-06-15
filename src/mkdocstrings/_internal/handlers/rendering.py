@@ -6,16 +6,17 @@ import copy
 import re
 import textwrap
 from typing import TYPE_CHECKING, Any
+from xml.etree.ElementTree import Element
 
 from markdown.extensions import Extension
 from markdown.extensions.codehilite import CodeHiliteExtension
+from markdown.inlinepatterns import InlineProcessor
 from markdown.treeprocessors import Treeprocessor
 from markupsafe import Markup
+from mkdocs_autorefs import AutorefsInlineProcessor
 from pymdownx.highlight import Highlight, HighlightExtension
 
 if TYPE_CHECKING:
-    from xml.etree.ElementTree import Element
-
     from markdown import Markdown
 
 
@@ -269,6 +270,126 @@ class ParagraphStrippingTreeprocessor(Treeprocessor):
         return None
 
 
+# Python-domain reStructuredText cross-reference roles (short and long forms), as understood by Sphinx.
+# Only these roles are turned into cross-references; any other role (`:ref:`, `:doc:`, `:strong:`, a role
+# from another domain, etc.) is left untouched so that "plain" RST roles keep rendering as before.
+# Longer names come first so that, e.g., `function` is preferred over `func`.
+_SPHINX_XREF_ROLES = (
+    "function",
+    "func",
+    "method",
+    "meth",
+    "module",
+    "mod",
+    "exception",
+    "exc",
+    "attribute",
+    "attr",
+    "object",
+    "obj",
+    "decoratormethod",
+    "decorator",
+    "classmethod",
+    "staticmethod",
+    "class",
+    "data",
+    "const",
+    "property",
+    "any",
+)
+
+# Match `:role:` (optionally prefixed with the `py:` domain) immediately followed by a backtick-quoted target.
+_SPHINX_XREF_RE = re.compile(r":(?:py:)?(?:" + "|".join(_SPHINX_XREF_ROLES) + r"):`(?P<content>[^`]+?)`")
+
+# Explicit-title form of a cross-reference target: `title <target>`.
+_SPHINX_XREF_TITLE_RE = re.compile(r"^(?P<title>.+?)\s*<(?P<target>.+?)>$", re.DOTALL)
+
+
+def _parse_sphinx_xref(content: str) -> tuple[str, str]:
+    """Split a cross-reference role's content into a `(title, identifier)` pair.
+
+    This mirrors Sphinx's `PyXRefRole` behavior:
+
+    - `pkg.mod.Name` -> title `pkg.mod.Name`, identifier `pkg.mod.Name`.
+    - `~pkg.mod.Name` -> title `Name`, identifier `pkg.mod.Name`.
+    - `.Name` -> title `Name`, identifier `Name` (relative reference, leading dot stripped).
+    - `Custom <pkg.mod.Name>` -> title `Custom`, identifier `pkg.mod.Name`.
+
+    Arguments:
+        content: The text between the backticks of a cross-reference role.
+
+    Returns:
+        The title to display and the identifier to link to.
+    """
+    content = content.strip()
+    if match := _SPHINX_XREF_TITLE_RE.match(content):
+        title = match["title"].strip()
+        target = match["target"].strip()
+    else:
+        # A leading tilde only affects the target; leading dots only affect the displayed title.
+        title = content.lstrip(".")
+        target = content.lstrip("~")
+        if title.startswith("~"):
+            # Display only the last dotted component of the target.
+            title = title[1:].rsplit(".", 1)[-1]
+    # A leading dot on the target denotes a relative reference; strip it for the identifier.
+    if target.startswith("."):
+        target = target[1:]
+    return title, target
+
+
+class SphinxCrossReferenceInlineProcessor(InlineProcessor):
+    """Inline processor converting Sphinx cross-reference roles into auto-references.
+
+    For example, `:class:`~pkg.mod.Name`` produces a link that displays `Name`
+    but points to the full `pkg.mod.Name` object.
+    """
+
+    name: str = "mkdocstrings_sphinx_cross_reference"
+    """The name of the inline processor."""
+
+    def __init__(self, md: Markdown):
+        """Initialize the object.
+
+        Arguments:
+            md: A `markdown.Markdown` instance.
+        """
+        super().__init__(_SPHINX_XREF_RE.pattern, md)
+
+    def handleMatch(  # type: ignore[override]  # noqa: N802
+        self,
+        m: re.Match,
+        data: str,  # noqa: ARG002
+    ) -> tuple[Element | None, int | None, int | None]:
+        """Convert a matched cross-reference role into an `autoref` element.
+
+        Arguments:
+            m: The match object.
+            data: The matched data.
+
+        Returns:
+            A new `autoref` element (or nothing), and the match's start and end positions.
+        """
+        title, identifier = _parse_sphinx_xref(m["content"])
+        if not identifier:
+            return None, None, None
+
+        # Reuse the autorefs hook (set by the handler while rendering docstrings) to expand
+        # relative identifiers and attach the surrounding context, exactly like the regular
+        # `[title][identifier]` auto-references produced by AutorefsInlineProcessor.
+        hook = None
+        if AutorefsInlineProcessor.name in self.md.inlinePatterns:
+            hook = getattr(self.md.inlinePatterns[AutorefsInlineProcessor.name], "hook", None)
+
+        el = Element("autoref")
+        if hook is not None:
+            identifier = hook.expand_identifier(identifier)
+            el.attrib.update(hook.get_context().as_dict())
+        el.set("identifier", identifier)
+        el.text = title
+        return el, m.start(0), m.end(0)
+
+
 class MkdocstringsInnerExtension(Extension):
     """Extension that should always be added to Markdown sub-documents that handlers request (and *only* them)."""
 
@@ -289,6 +410,11 @@ class MkdocstringsInnerExtension(Extension):
             md: A `markdown.Markdown` instance.
         """
         md.registerExtension(self)
+        md.inlinePatterns.register(
+            SphinxCrossReferenceInlineProcessor(md),
+            SphinxCrossReferenceInlineProcessor.name,
+            priority=200,  # Before 'backtick' (190), so a role's own backticks aren't turned into <code>.
+        )
         md.treeprocessors.register(
             HeadingShiftingTreeprocessor(md, 0),
             HeadingShiftingTreeprocessor.name,
