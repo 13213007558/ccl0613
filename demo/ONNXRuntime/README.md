@@ -42,6 +42,10 @@ Notes:
 * -c: the model you have trained
 * -o: opset version, default 11. **However, if you will further convert your onnx model to [OpenVINO](https://github.com/Megvii-BaseDetection/YOLOX/demo/OpenVINO/), please specify the opset version to 10.**
 * --no-onnxsim: disable onnxsim
+* --dynamic: enable dynamic batch axis
+* --decode_in_inference: bake anchor decode into the ONNX graph
+* --check: print a configuration report and exit without exporting
+* --dry-run: export with random weights (no checkpoint needed) for pipeline validation
 * To customize an input shape for onnx model,  modify the following code in tools/export.py:
 
     ```python
@@ -60,6 +64,77 @@ python3 tools/export_onnx.py --output-name yolox_s.onnx -f exps/default/yolox_s.
 python3 tools/export_onnx.py --output-name your_yolox.onnx -f exps/your_dir/your_yolox.py -c your_yolox.pth
 ```
 
+### Configuration Self-Check
+
+Before exporting, you can verify your configuration with `--check`:
+
+```shell
+# Quick config review
+python3 tools/export_onnx.py -n yolox-s --check
+
+# Review with dynamic batch and custom opset
+python3 tools/export_onnx.py -n yolox-s --check --dynamic --opset 13
+
+# Or use the standalone check tool
+python3 tools/onnx_export_check.py -n yolox-s --dynamic --decode_in_inference
+```
+
+This prints a report including:
+* All export parameters (opset, batch, dynamic, decode mode, etc.)
+* Derived info (input/output shape, anchor count)
+* Diagnostic warnings for common misconfigurations
+* The matching ONNXRuntime inference command
+
+### Export Without Real Weights (Dry Run)
+
+Use `--dry-run` to verify the full export pipeline without a trained checkpoint:
+
+```shell
+# Basic dry-run
+python3 tools/export_onnx.py -n yolox-s --dry-run --output-name /tmp/yolox_s.onnx
+
+# Dry-run with decode baked in
+python3 tools/export_onnx.py -n yolox-s --dry-run --decode_in_inference --output-name /tmp/yolox_s_decode.onnx
+```
+
+This will:
+1. Initialize the model with random weights (no `-c` needed)
+2. Export to ONNX and run `onnx.checker.check_model`
+3. Run a dummy inference through ONNXRuntime and print the output shape
+
+Useful for CI pipelines, environment setup verification, and testing export flags.
+
+### Decode Mode & ONNXRuntime
+
+The `--decode_in_inference` flag controls whether anchor decode is baked into the ONNX graph:
+
+| Export Flag | ONNX Output | ONNXRuntime Post-processing |
+|:---|:---|:---|
+| `--decode_in_inference` **not set** (default) | Raw predictions `[batch, n_anchors, 85]` | Must call `demo_postprocess()` (default demo does this) |
+| `--decode_in_inference` **set** | Decoded predictions `[batch, n_anchors, 85]` (xywh in pixel coords) | Must **NOT** call `demo_postprocess()` — use `--decode_in_inference` in `onnx_inference.py` |
+
+Matching ONNXRuntime commands:
+
+```shell
+# For models exported WITHOUT --decode_in_inference (default):
+python3 onnx_inference.py -m yolox_s.onnx -i test.jpg -s 0.3 --input_shape 640,640
+
+# For models exported WITH --decode_in_inference:
+python3 onnx_inference.py -m yolox_s_decode.onnx -i test.jpg -s 0.3 --input_shape 640,640 --decode_in_inference
+```
+
+> **Warning**: Calling `demo_postprocess()` on an already-decoded model will double-decode and produce garbage bounding boxes.
+
+### Common Pitfalls
+
+| Symptom | Cause | Fix |
+|:---|:---|:---|
+| Bounding boxes are scattered/garbage | Called `demo_postprocess()` on a model exported with `--decode_in_inference` | Add `--decode_in_inference` to `onnx_inference.py` |
+| ORT error: "Invalid feed shape" | Input shape mismatch between export and inference | Ensure `--input_shape` matches `exp.test_size` |
+| ORT error with dynamic batch | Used `--dynamic` but fixed batch in ORT input | ORT auto-handles dynamic; check your custom code |
+| Export fails with onnxsim error | onnxsim version incompatible with opset | Try `--no-onnxsim` or upgrade onnxsim |
+| OpenVINO conversion fails | Opset version too high | Use `-o 10` for OpenVINO |
+
 ### Step3: ONNXRuntime Demo
 
 Step1.
@@ -67,7 +142,7 @@ Step1.
 cd <YOLOX_HOME>/demo/ONNXRuntime
 ```
 
-Step2. 
+Step2.
 ```shell
 python3 onnx_inference.py -m <ONNX_MODEL_PATH> -i <IMAGE_PATH> -o <OUTPUT_DIR> -s 0.3 --input_shape 640,640
 ```
@@ -76,3 +151,4 @@ Notes:
 * -i: input_image
 * -s: score threshold for visualization.
 * --input_shape: should be consistent with the shape you used for onnx convertion.
+* --decode_in_inference: set this if the model was exported with `--decode_in_inference`.

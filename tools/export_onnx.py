@@ -4,6 +4,8 @@
 
 import argparse
 import os
+import sys
+
 from loguru import logger
 
 import torch
@@ -54,6 +56,16 @@ def make_parser():
         action="store_true",
         help="decode in inference or not"
     )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="print export configuration report and exit without exporting",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="export with random weights (no checkpoint needed) to verify the pipeline",
+    )
 
     return parser
 
@@ -68,27 +80,56 @@ def main():
     if not args.experiment_name:
         args.experiment_name = exp.exp_name
 
-    model = exp.get_model()
-    if args.ckpt is None:
-        file_name = os.path.join(exp.output_dir, args.experiment_name)
-        ckpt_file = os.path.join(file_name, "best_ckpt.pth")
-    else:
-        ckpt_file = args.ckpt
+    # ── Configuration self-check report ───────────────────────────
+    # Import the shared report helper (same directory)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from onnx_export_check import print_onnx_export_report
 
-    # load the model state dict
-    ckpt = torch.load(ckpt_file, map_location="cpu")
+    n_warnings = print_onnx_export_report(
+        output_name=args.output_name,
+        input_name=args.input,
+        output_node_name=args.output,
+        opset=args.opset,
+        batch_size=args.batch_size,
+        dynamic=args.dynamic,
+        no_onnxsim=args.no_onnxsim,
+        decode_in_inference=args.decode_in_inference,
+        test_size=exp.test_size,
+        num_classes=exp.num_classes,
+    )
+
+    if args.check:
+        logger.info("--check mode: exiting without export.")
+        sys.exit(1 if n_warnings > 0 else 0)
+
+    model = exp.get_model()
+
+    # ── Dry-run mode: skip checkpoint loading ─────────────────────
+    if args.dry_run:
+        logger.info("--dry-run: using random weights (no checkpoint loaded).")
+    else:
+        if args.ckpt is None:
+            file_name = os.path.join(exp.output_dir, args.experiment_name)
+            ckpt_file = os.path.join(file_name, "best_ckpt.pth")
+        else:
+            ckpt_file = args.ckpt
+
+        # load the model state dict
+        ckpt = torch.load(ckpt_file, map_location="cpu")
+
+        if "model" in ckpt:
+            ckpt = ckpt["model"]
+        model.load_state_dict(ckpt)
+        logger.info("loading checkpoint done.")
 
     model.eval()
-    if "model" in ckpt:
-        ckpt = ckpt["model"]
-    model.load_state_dict(ckpt)
     model = replace_module(model, nn.SiLU, SiLU)
     model.head.decode_in_inference = args.decode_in_inference
 
-    logger.info("loading checkpoint done.")
     dummy_input = torch.randn(args.batch_size, 3, exp.test_size[0], exp.test_size[1])
 
-    torch.onnx._export(
+    _onnx_export_fn = getattr(torch.onnx, '_export', None) or torch.onnx.export
+    _onnx_export_fn(
         model,
         dummy_input,
         args.output_name,
@@ -110,6 +151,56 @@ def main():
         assert check, "Simplified ONNX model could not be validated"
         onnx.save(model_simp, args.output_name)
         logger.info("generated simplified onnx model named {}".format(args.output_name))
+
+    # ── Dry-run: validate ONNX graph + ORT dummy inference ────────
+    if args.dry_run:
+        _dry_run_validate(args)
+
+
+def _dry_run_validate(args):
+    """Validate the exported ONNX model: graph check + ONNXRuntime dummy inference."""
+    import numpy as np
+
+    try:
+        import onnx
+        onnx_model = onnx.load(args.output_name)
+        onnx.checker.check_model(onnx_model)
+        logger.info("[dry-run] ONNX graph check passed.")
+    except ImportError:
+        logger.warning("[dry-run] 'onnx' package not installed; skipping graph check.")
+
+    try:
+        import onnxruntime as ort
+        session = ort.InferenceSession(args.output_name)
+
+        # Build dummy input matching the model's expected shape
+        input_info = session.get_inputs()[0]
+        input_name = input_info.name
+        shape = [d if isinstance(d, int) else 1 for d in input_info.shape]
+        dummy = np.random.randn(*shape).astype(np.float32)
+
+        outputs = session.run(None, {input_name: dummy})
+        out_shape = outputs[0].shape
+        logger.info(
+            "[dry-run] ONNXRuntime inference OK. "
+            "Output shape: {}".format(out_shape)
+        )
+
+        if args.decode_in_inference:
+            logger.info(
+                "[dry-run] Output is decoded (decode_in_inference=True). "
+                "Skip demo_postprocess() in ONNXRuntime."
+            )
+        else:
+            logger.info(
+                "[dry-run] Output is raw (decode_in_inference=False). "
+                "Call demo_postprocess() in ONNXRuntime."
+            )
+    except ImportError:
+        logger.warning(
+            "[dry-run] 'onnxruntime' package not installed; "
+            "skipping ORT inference check."
+        )
 
 
 if __name__ == "__main__":

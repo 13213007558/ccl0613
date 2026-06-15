@@ -50,6 +50,13 @@ def make_parser():
         default="640,640",
         help="Specify an input shape for inference.",
     )
+    parser.add_argument(
+        "--decode_in_inference",
+        action="store_true",
+        help="Set this flag if the ONNX model was exported with --decode_in_inference. "
+             "When set, demo_postprocess() is skipped because decode is already "
+             "baked into the ONNX graph.",
+    )
     return parser
 
 
@@ -64,7 +71,14 @@ if __name__ == '__main__':
 
     ort_inputs = {session.get_inputs()[0].name: img[None, :, :, :]}
     output = session.run(None, ort_inputs)
-    predictions = demo_postprocess(output[0], input_shape)[0]
+
+    if args.decode_in_inference:
+        # Decode was baked into the ONNX graph during export.
+        # Output is already in decoded format: [batch, n_anchors, 85]
+        predictions = output[0][0]
+    else:
+        # Raw output: need NumPy-side anchor decode
+        predictions = demo_postprocess(output[0], input_shape)[0]
 
     boxes = predictions[:, :4]
     scores = predictions[:, 4:5] * predictions[:, 5:]
