@@ -13,7 +13,7 @@
         <method def no_type_annotation(self, z): ...  # A method not present…>
         <method def overloaded(*args, **kwds): ...  # An overloaded method…>
     >
-    <class type_stubs.ImportedClass  # inherited from type_stubs._utils.ImportedClass, Docstring from impor…
+    <class type_stubs.ImportedClass  # re-exported from type_stubs._utils.ImportedClass, Docstring from impor…
         <method def __init__(): ...  # inherited from type_stubs._utils.ImportedClass.__init__>
     >
 >

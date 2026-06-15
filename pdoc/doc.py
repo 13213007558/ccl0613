@@ -204,6 +204,35 @@ class Doc(Generic[T]):
         """
         return (self.modulename, self.qualname) != self.taken_from
 
+    @cached_property
+    def is_reexport(self) -> bool:
+        """
+        If True, the doc object is re-exported from a different module.
+
+        This is True for classes, functions, or variables that are imported from
+        another module and re-exported (typically via `__all__`), but NOT for
+        class members inherited from a parent class.
+
+        For example, if `__init__.py` contains `from ._internal import Foo` and
+        `__all__ = ["Foo"]`, then `Foo`'s `is_reexport` is True. But `Foo`'s
+        inherited method `__init__` (inherited from `_internal.Foo.__init__`)
+        has `is_reexport == False` — it is inherited, not re-exported.
+        """
+        if self.taken_from[0] == self.modulename:
+            return False
+        # Class members (methods, nested classes, class variables) are not
+        # re-exports, even when their parent class is re-exported from a
+        # different module.  They are inherited members of the class.
+        parent_qualname = ".".join(self.qualname.split(".")[:-1])
+        if parent_qualname and parent_qualname != self.qualname:
+            return False
+        # If the member name doesn't match the source name, this is an
+        # assignment (e.g. `MyDict = dict[str, str]`), not a re-export.
+        source_name = self.taken_from[1].rsplit(".", maxsplit=1)[-1]
+        if self.name != source_name:
+            return False
+        return True
+
     def __lt__(self, other):
         assert isinstance(other, Doc)
         return self.fullname.replace("__init__", "").__lt__(
@@ -1288,7 +1317,9 @@ def _cut(x: str) -> str:
 def _docstr(doc: Doc) -> str:
     """helper function for Doc.__repr__()"""
     docstr = []
-    if doc.is_inherited:
+    if doc.is_reexport:
+        docstr.append(f"re-exported from {'.'.join(doc.taken_from).rstrip('.')}")
+    elif doc.is_inherited:
         docstr.append(f"inherited from {'.'.join(doc.taken_from).rstrip('.')}")
     if doc.docstring:
         docstr.append(_cut(doc.docstring))

@@ -205,6 +205,9 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
     </div>
     <a class="headerlink" href="#{{ doc.qualname or doc.name }}"></a>
     {{ view_source_code(doc) }}
+    {% if doc.is_reexport %}
+    <div class="reexported">Re-exported from {{ (doc.taken_from[0], "") | link }}</div>
+    {% endif %}
     {{ docstring(doc) }}
 {% enddefaultmacro %}
 {% defaultmacro docstring(var) %}

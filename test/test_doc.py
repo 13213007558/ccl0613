@@ -186,3 +186,53 @@ def test_source_file_method():
     assert m.members["Foo"].members["a_cached_function"].source_file == (
         here / "testdata" / "demo_long.py"
     )
+
+
+def test_is_reexport_vs_inherited():
+    """Regression test: re-exported module members vs. inherited class members.
+
+    For `top_level_reimports/__init__.py` which re-exports Foo, Bar, baz
+    from `_internal.py`:
+      - Top-level classes/functions should have is_reexport == True
+      - Their class members (methods, nested classes) should have is_reexport == False
+        (they are *inherited*, not re-exported)
+    """
+    mod = extract.load_module(
+        extract.parse_spec(here / "testdata" / "top_level_reimports")
+    )
+    m = Module(mod)
+
+    # Foo is re-exported from _internal
+    foo = m.members["Foo"]
+    assert foo.is_reexport
+    assert foo.is_inherited
+    assert foo.taken_from == ("top_level_reimports._internal", "Foo")
+
+    # Foo.__init__ is a class member — inherited, NOT a re-export
+    foo_init = foo.members["__init__"]
+    assert not foo_init.is_reexport
+    assert foo_init.is_inherited
+
+    # Foo.FooSub is a nested class — inherited, NOT a re-export
+    foo_sub = foo.members["FooSub"]
+    assert not foo_sub.is_reexport
+    assert foo_sub.is_inherited
+
+    # Bar is re-exported from _internal
+    bar = m.members["Bar"]
+    assert bar.is_reexport
+
+    # Bar.__init__ is inherited from Foo (via Bar's parent) — NOT a re-export
+    bar_init = bar.members["__init__"]
+    assert not bar_init.is_reexport
+    assert bar_init.is_inherited
+
+    # Bar.FooSub is inherited from Foo — NOT a re-export
+    bar_foo_sub = bar.members["FooSub"]
+    assert not bar_foo_sub.is_reexport
+    assert bar_foo_sub.is_inherited
+
+    # baz is re-exported from _internal
+    baz = m.members["baz"]
+    assert baz.is_reexport
+    assert baz.is_inherited

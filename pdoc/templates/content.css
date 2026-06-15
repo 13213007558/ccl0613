@@ -397,6 +397,19 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     margin-left: 2rem;
 }
 
+/* Re-exported indicator */
+.pdoc .reexported {
+    font-size: .85rem;
+    color: var(--muted);
+    margin-left: clamp(0rem, 5vw - 2rem, 1rem);
+    margin-bottom: .5rem;
+}
+
+.pdoc .reexported a {
+    color: var(--muted);
+    text-decoration: underline;
+}
+
 .pdoc .inherited dt {
     font-weight: 700;
 }
