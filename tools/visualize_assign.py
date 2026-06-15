@@ -58,11 +58,44 @@ class AssignVisualizer(Trainer):
 def assign_vis_parser():
     parser = make_parser()
     parser.add_argument("--max-batch", type=int, default=1, help="max batch of images to visualize")
+    parser.add_argument(
+        "--dry-run",
+        dest="dry_run",
+        action="store_true",
+        help="only print the visualization plan (exp, max-batch, results dir) and exit without running",
+    )
     return parser
+
+
+def log_vis_plan(exp: Exp, args, save_dir):
+    if args.exp_file is not None:
+        exp_source = f"exp file '{args.exp_file}'"
+    elif args.name is not None:
+        exp_source = f"model name '{args.name}'"
+    else:
+        exp_source = "default (no -f/-n given)"
+
+    plan = (
+        "\n-------------------- assignment visualization plan --------------------\n"
+        f"  exp:          {exp_source} (resolved exp name: {exp.exp_name})\n"
+        f"  devices:      {args.devices}\n"
+        f"  batch size:   {args.batch_size}\n"
+        f"  max batches:  {args.max_batch} "
+        f"(only the first {args.max_batch} batch(es) will be visualized)\n"
+        f"  results dir:  {save_dir}\n"
+        "-----------------------------------------------------------------------"
+    )
+    logger.info(plan)
 
 
 @logger.catch
 def main(exp: Exp, args):
+    save_dir = os.path.join(exp.output_dir, args.experiment_name, "vis")
+    log_vis_plan(exp, args, save_dir)
+    if args.dry_run:
+        logger.info("Dry run only: no images will be visualized. Exiting.")
+        return
+
     if exp.seed is not None:
         random.seed(exp.seed)
         torch.manual_seed(exp.seed)

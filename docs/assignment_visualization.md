@@ -4,15 +4,21 @@ This tutorial explains how to visualize your label asssignment result when train
 
 ## 1. Visualization command
 
-We provide a visualization tool to help you visualize your label assignment result. You can find it in [`tools/visualize_assignment.py`](../tools/visualize_assign.py).
+We provide a visualization tool to help you visualize your label assignment result. You can find it in [`tools/visualize_assign.py`](../tools/visualize_assign.py).
 
 Here is an example of command to visualize your label assignment result:
 
 ```shell
-python3 tools/visualize_assign.py -f /path/to/your/exp.py yolox-s -d 1 -b 8 --max-batch 2
+python3 tools/visualize_assign.py -f /path/to/your/exp.py -d 1 -b 8 --max-batch 2
 ```
 
-`max-batch` here means the maximum number of batches to visualize. The default value is 1, which the tool means only visualize the first batch.
+`max-batch` here means the maximum number of batches to visualize. The default value is 1, which means only the first batch will be visualized.
+
+Before the visualization starts, the tool prints a short plan summarizing which exp is used, how many batches will be processed at most, and where the results will be saved. If you only want to preview this plan without actually running, add `--dry-run`:
+
+```shell
+python3 tools/visualize_assign.py -f /path/to/your/exp.py -d 1 -b 8 --max-batch 2 --dry-run
+```
 
 By the way, the mosaic augmentation is used in default dataloader, so you can also see the mosaic result here.
 
