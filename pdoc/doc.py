@@ -578,6 +578,38 @@ class Module(Namespace[types.ModuleType]):
         """
         return [x for x in self.members.values() if isinstance(x, Function)]
 
+    def api_summary(self) -> list[DocSummary]:
+        """
+        A flat list of `DocSummary` records describing this module's public API.
+
+        The first record is the module itself; the remaining records are the module's
+        public members (functions, classes, variables) and, recursively, the public
+        members of each class (methods, class/instance variables) — including inherited
+        ones, in which case `DocSummary.is_inherited` is `True` and `DocSummary.taken_from`
+        points at the origin.
+
+        "Public" follows pdoc's default conventions (`__all__`, `@public`/`@private`, and
+        the leading-underscore rule); see `pdoc.doc._is_public`. This is a stable,
+        serializable entry point intended for consumers outside of pdoc's HTML templates;
+        it does not depend on any HTML rendering options.
+        """
+        module_all = _safe_getattr(self.obj, "__all__", None)
+        if module_all is not None:
+            module_all = set(module_all)
+
+        result: list[DocSummary] = [_summarize(self)]
+
+        def visit(ns: Namespace) -> None:
+            for member in ns.members.values():
+                if not _is_public(member, module_all):
+                    continue
+                result.append(_summarize(member))
+                if isinstance(member, Class):
+                    visit(member)
+
+        visit(self)
+        return result
+
 
 class Class(Namespace[type]):
     """
@@ -1188,6 +1220,47 @@ class Variable(Doc[None]):
             return ""
 
 
+@dataclasses.dataclass(frozen=True)
+class DocSummary:
+    """
+    A stable, serializable summary of a single public API object.
+
+    These records are produced by `Module.api_summary` and are intended for consumers
+    outside of pdoc's HTML templates (for example, an external documentation portal)
+    that want a compact, JSON-friendly view of a module's public API. All fields are
+    plain `str`, `bool`, or `tuple` values, so a list of `DocSummary` objects can be
+    serialized directly (e.g. via `dataclasses.asdict`).
+    """
+
+    name: str
+    """The name of the object, e.g. `bark`. See `Doc.name`."""
+
+    fullname: str
+    """The fully qualified name of the object, e.g. `demo.Dog.bark`. See `Doc.fullname`."""
+
+    kind: str
+    """The kind of object: `"module"`, `"class"`, `"function"`, or `"variable"`. See `Doc.kind`."""
+
+    docstring: str
+    """The first paragraph of the object's docstring, or an empty string if there is none."""
+
+    signature: str
+    """
+    For functions and methods, the call signature, e.g. `(loud: bool = True) -> None`.
+    For variables, the type annotation, e.g. `int` or `ClassVar[str]`.
+    For modules and classes, an empty string.
+    """
+
+    taken_from: tuple[str, str]
+    """
+    The `(modulename, qualname)` location this object was taken from, i.e. its
+    inheritance or import source. See `Doc.taken_from`.
+    """
+
+    is_inherited: bool
+    """`True` if the object is inherited from another location. See `Doc.is_inherited`."""
+
+
 @cache
 def _environ_lookup():
     """
@@ -1357,3 +1430,58 @@ def _remove_memory_addresses(x: str) -> str:
 def _remove_collections_abc(x: str) -> str:
     """Remove 'collections.abc' from type signatures."""
     return re.sub(r"(?!\.)\bcollections\.abc\.", "", x)
+
+
+def _docstring_summary(docstring: str) -> str:
+    """The first paragraph of a docstring (already cleaned by `inspect.cleandoc`)."""
+    return docstring.strip().split("\n\n", 1)[0].strip()
+
+
+def _summarize(doc: Doc) -> DocSummary:
+    """Build a `DocSummary` from any documentation object."""
+    if isinstance(doc, Function):
+        signature = str(doc.signature)
+    elif isinstance(doc, Variable):
+        signature = doc.annotation_str.removeprefix(": ")
+    else:
+        signature = ""
+    return DocSummary(
+        name=doc.name,
+        fullname=doc.fullname,
+        kind=doc.kind,
+        docstring=_docstring_summary(doc.docstring),
+        signature=signature,
+        taken_from=doc.taken_from,
+        is_inherited=doc.is_inherited,
+    )
+
+
+def _is_public(doc: Doc, module_all: set | None) -> bool:
+    """
+    Whether `doc` is part of the public API, following pdoc's default conventions.
+
+    This mirrors the stable parts of the default template's `is_public` macro:
+    `@private`/`@public` overrides, the `__init__` constructor rule, the `__doc__` and
+    bare-`TypeVar` exclusions, membership in `__all__`, and the leading-underscore rule.
+    Render-only options such as `include_undocumented` and the cross-module `all_modules`
+    exclusion are intentionally not applied here, as they are concerns of the HTML output.
+
+    `module_all` is the owning module's `__all__` as a set, or `None` if it is undefined.
+    """
+    if "@private" in doc.docstring:
+        return False
+    if "@public" in doc.docstring:
+        return True
+    if doc.name == "__init__":
+        # Constructors are public if they have a docstring or at least one extra argument.
+        return bool(doc.docstring) or (
+            isinstance(doc, Function) and bool(doc.signature_without_self.parameters)
+        )
+    if doc.name == "__doc__":
+        return False
+    if isinstance(doc, Variable) and doc.is_typevar and not doc.docstring:
+        return False
+    if module_all is not None and (doc.qualname or doc.name) in module_all:
+        # Members listed in __all__ are public, even if they start with an underscore.
+        return True
+    return not doc.name.startswith("_")

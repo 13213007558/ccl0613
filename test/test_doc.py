@@ -1,5 +1,6 @@
 import builtins
 import dataclasses
+import json
 from pathlib import Path
 import types
 from unittest.mock import patch
@@ -8,6 +9,7 @@ import pytest
 
 from pdoc import extract
 from pdoc.doc import Class
+from pdoc.doc import DocSummary
 from pdoc.doc import Module
 from pdoc.doc import Variable
 from pdoc.doc import _environ_lookup
@@ -186,3 +188,102 @@ def test_source_file_method():
     assert m.members["Foo"].members["a_cached_function"].source_file == (
         here / "testdata" / "demo_long.py"
     )
+
+
+def test_api_summary_basic():
+    mod = extract.load_module(extract.parse_spec(here / "testdata" / "demo_long.py"))
+    m = Module(mod)
+    summary = m.api_summary()
+
+    assert summary
+    assert all(isinstance(s, DocSummary) for s in summary)
+
+    # The module itself is the first record.
+    assert summary[0].kind == "module"
+    assert summary[0].fullname == m.fullname
+    assert summary[0].name == m.name
+
+    by_fullname = {s.fullname: s for s in summary}
+
+    fn = by_fullname[f"{m.modulename}.a_simple_function"]
+    assert fn.kind == "function"
+    assert fn.signature == "(a: str) -> str"
+    assert fn.docstring == "This is a basic module-level function."
+    assert fn.is_inherited is False
+
+    cls = by_fullname[f"{m.modulename}.Foo"]
+    assert cls.kind == "class"
+    assert cls.signature == ""
+
+    # The whole summary is JSON-serializable for external consumers.
+    json.dumps([dataclasses.asdict(s) for s in summary])
+
+
+def test_api_summary_variable_annotations():
+    mod = extract.load_module(extract.parse_spec(here / "testdata" / "demo_long.py"))
+    m = Module(mod)
+    name = m.modulename
+    by_fullname = {s.fullname: s for s in m.api_summary()}
+
+    foo_constant = by_fullname[f"{name}.FOO_CONSTANT"]
+    assert foo_constant.kind == "variable"
+    assert foo_constant.signature == "int"
+
+    # Annotation-only variable using a forward reference; it resolves to the Foo class.
+    singleton = by_fullname[f"{name}.FOO_SINGLETON"]
+    assert singleton.kind == "variable"
+    assert "Foo" in singleton.signature
+
+    # ClassVar annotation on a class attribute.
+    class_attr = by_fullname[f"{name}.Foo.a_class_attribute"]
+    assert class_attr.kind == "variable"
+    assert "ClassVar" in class_attr.signature
+
+    # Union annotation on an instance attribute, e.g. "str | list[int]".
+    an_attr = by_fullname[f"{name}.Foo.an_attribute"]
+    assert an_attr.kind == "variable"
+    assert an_attr.signature
+
+
+def test_api_summary_inherited_members():
+    mod = extract.load_module(extract.parse_spec(here / "testdata" / "demo_long.py"))
+    m = Module(mod)
+    name = m.modulename
+    by_fullname = {s.fullname: s for s in m.api_summary()}
+
+    # Bar inherits a_regular_function from Foo.
+    inherited = by_fullname[f"{name}.Bar.a_regular_function"]
+    assert inherited.is_inherited is True
+    assert inherited.taken_from == (name, "Foo.a_regular_function")
+
+    # Bar.bar is defined on Bar itself, so it is not inherited.
+    own = by_fullname[f"{name}.Bar.bar"]
+    assert own.is_inherited is False
+    assert own.taken_from == (name, "Bar.bar")
+
+
+def test_api_summary_respects_all():
+    mod = types.ModuleType("summary_all_demo")
+
+    def public_fn():
+        pass
+
+    def _exported_fn():
+        pass
+
+    def not_exported_fn():
+        pass
+
+    mod.__dict__["public_fn"] = public_fn
+    mod.__dict__["_exported_fn"] = _exported_fn
+    mod.__dict__["not_exported_fn"] = not_exported_fn
+    mod.__dict__["__all__"] = ["public_fn", "_exported_fn"]
+
+    m = Module(mod)
+    names = {s.name for s in m.api_summary()}
+
+    # Listed in __all__ -> public, even the underscore-prefixed one.
+    assert "public_fn" in names
+    assert "_exported_fn" in names
+    # Not listed in __all__ -> excluded, despite not starting with an underscore.
+    assert "not_exported_fn" not in names
