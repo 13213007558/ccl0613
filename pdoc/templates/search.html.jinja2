@@ -56,7 +56,7 @@
                 script.async = true;
                 script.onload = () => resolve(window.pdocSearch);
                 script.onerror = (e) => reject(e);
-                script.src = "{{ rootprefix }}search.js";
+                script.src = "{{ rootprefix }}search.js{% if search_mtime %}?v={{ search_mtime }}{% endif %}";
                 document.getElementsByTagName("head")[0].appendChild(script);
             });
         } catch (e) {

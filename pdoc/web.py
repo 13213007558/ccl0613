@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from collections.abc import Iterator
-from functools import cache
 import http.server
 import traceback
 from typing import Mapping
@@ -46,7 +45,10 @@ class DocHandler(http.server.BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
 
         if path == "/" or path == "/index.html":
-            out = render.html_index(self.server.all_modules)
+            out = render.html_index(
+                self.server.all_modules,
+                search_mtime=self.server._search_mtime(),
+            )
         elif path == "/search.js":
             self.send_response(200)
             self.send_header("content-type", "application/javascript")
@@ -85,6 +87,7 @@ class DocHandler(http.server.BaseHTTPRequestHandler):
                     module=mod,
                     all_modules=self.server.all_modules,
                     mtime=mtime,
+                    search_mtime=self.server._search_mtime(),
                 )
             except Exception:
                 self.send_response(500)
@@ -113,19 +116,58 @@ class DocServer(http.server.HTTPServer):
         super().__init__(addr, DocHandler, **kwargs)  # type: ignore
         module_names = extract.walk_specs(specs)
         self.all_modules = AllModules(module_names)
+        self._cached_search_index: str | None = None
+        self._cached_mtime: float = 0.0
 
-    @cache
+    def _max_module_mtime(self) -> float:
+        """Return the maximum mtime across all tracked module source files."""
+        return max(
+            (extract.module_mtime(mod) or 0.0 for mod in self.all_modules),
+            default=0.0,
+        )
+
+    def _search_mtime(self) -> float:
+        """Return the current max mtime of all modules.
+
+        This value is embedded in the search.js URL as a cache-busting
+        query parameter so that browsers re-fetch the index after source
+        files change.
+        """
+        return self._max_module_mtime()
+
     def render_search_index(self) -> str:
-        """Render the search index. For performance reasons this is always cached."""
-        # Some modules may not be importable, which means that they would raise an RuntimeError
-        # when accessed. We "fix" this by pre-loading all modules here and only passing the ones that work.
+        """Render the search index, rebuilding only when module files have changed.
+
+        The previous ``@functools.cache`` decorator meant the index was built
+        once and never updated.  Now we track the maximum *mtime* of all
+        tracked module source files and only rebuild when it changes, so the
+        search results stay in sync with live-reloaded module pages.
+        """
+        current_mtime = self._max_module_mtime()
+        if (
+            self._cached_search_index is not None
+            and current_mtime == self._cached_mtime
+        ):
+            return self._cached_search_index
+
+        # Source files changed – invalidate per-module caches so that
+        # doc.Module.from_name() returns fresh data for the new build.
+        for mod in self.all_modules:
+            extract.invalidate_caches(mod)
+
+        self._cached_mtime = current_mtime
+
+        # Some modules may not be importable, which means that they would raise
+        # a RuntimeError when accessed.  We "fix" this by pre-loading all
+        # modules here and only passing the ones that work.
         all_modules_safe = {}
         for mod in self.all_modules:
             try:
                 all_modules_safe[mod] = doc.Module.from_name(mod)
             except RuntimeError:
                 warnings.warn(f"Error importing {mod!r}:\n{traceback.format_exc()}")
-        return render.search_index(all_modules_safe)
+        self._cached_search_index = render.search_index(all_modules_safe)
+        return self._cached_search_index
 
 
 class AllModules(Mapping[str, doc.Module]):

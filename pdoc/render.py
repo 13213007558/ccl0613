@@ -94,6 +94,7 @@ def html_module(
     module: pdoc.doc.Module,
     all_modules: Mapping[str, pdoc.doc.Module],
     mtime: str | None = None,
+    search_mtime: float = 0.0,
 ) -> str:
     """
     Renders the documentation for a `pdoc.doc.Module`.
@@ -102,6 +103,8 @@ def html_module(
       This is used to determine which identifiers should be linked and which should not.
     - If `mtime` is given, include additional JavaScript on the page for live-reloading.
       This is only passed by `pdoc.web`.
+    - `search_mtime` is forwarded to the search template as a cache-busting
+      query parameter for `search.js`.
     """
     return env.get_template("module.html.jinja2").render(
         module=module,
@@ -113,15 +116,20 @@ def html_module(
             cast(Mapping[str, str], env.globals["edit_url_map"]),
         ),
         mtime=mtime,
+        search_mtime=search_mtime,
     )
 
 
 @defuse_unsafe_reprs()
-def html_index(all_modules: Mapping[str, pdoc.doc.Module]) -> str:
+def html_index(
+    all_modules: Mapping[str, pdoc.doc.Module],
+    search_mtime: float = 0.0,
+) -> str:
     """Renders the module index."""
     return env.get_template("index.html.jinja2").render(
         all_modules=all_modules,
         root_module_name=root_module_name(all_modules),
+        search_mtime=search_mtime,
     )
 
 
