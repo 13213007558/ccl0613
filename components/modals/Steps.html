@@ -13,56 +13,113 @@
 </head>
 
 <body>
-    <div x-data="{ isOpen: true }" class="relative flex justify-center">
-        <button @click="isOpen = true" class="px-6 py-2 mx-auto tracking-wide text-white capitalize transition-colors duration-300 transform bg-blue-600 rounded-md hover:bg-blue-500 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-80">
+    <div x-data="{
+            isOpen: true,
+            currentStep: 0,
+            steps: [
+                {
+                    image: 'https://images.unsplash.com/photo-1579226905180-636b76d96082?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=687&q=80',
+                    title: 'Welcome to your dashboard',
+                    description: 'Lorem, ipsum dolor sit amet consectetur adipisicing elit. Aspernatur dolorum aliquam ea, ratione deleniti porro officia? Explicabo maiores suscipit.'
+                },
+                {
+                    image: 'https://images.unsplash.com/photo-1551434678-e076c223a692?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=687&q=80',
+                    title: 'Track your progress',
+                    description: 'Monitor key metrics in real time with customizable charts and alerts tailored to your workflow.'
+                },
+                {
+                    image: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=687&q=80',
+                    title: 'Collaborate with your team',
+                    description: 'Invite teammates, assign tasks, and share dashboards — everything stays in sync automatically.'
+                },
+                {
+                    image: 'https://images.unsplash.com/photo-1553877522-43269d4ea984?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=687&q=80',
+                    title: 'You are all set!',
+                    description: 'Your workspace is ready. Dive in and start exploring — you can always revisit this tour later.'
+                }
+            ],
+            get isLastStep() { return this.currentStep === this.steps.length - 1 },
+            get isFirstStep() { return this.currentStep === 0 },
+            next() { this.isLastStep ? this.isOpen = false : this.currentStep++ },
+            back() { if (!this.isFirstStep) this.currentStep-- },
+            goTo(step) { this.currentStep = step }
+        }" class="relative flex justify-center">
+        <button @click="isOpen = true; currentStep = 0" class="px-6 py-2 mx-auto tracking-wide text-white capitalize transition-colors duration-300 transform bg-blue-600 rounded-md hover:bg-blue-500 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-80">
             Open Modal
         </button>
 
-        <div x-show="isOpen" 
+        <div x-show="isOpen"
             x-transition:enter="transition duration-300 ease-out"
             x-transition:enter-start="translate-y-4 opacity-0 sm:translate-y-0 sm:scale-95"
             x-transition:enter-end="translate-y-0 opacity-100 sm:scale-100"
             x-transition:leave="transition duration-150 ease-in"
             x-transition:leave-start="translate-y-0 opacity-100 sm:scale-100"
             x-transition:leave-end="translate-y-4 opacity-0 sm:translate-y-0 sm:scale-95"
-            class="fixed inset-0 z-10 overflow-y-auto" 
+            class="fixed inset-0 z-10 overflow-y-auto"
             aria-labelledby="modal-title" role="dialog" aria-modal="true"
         >
+            <!-- backdrop -->
+            <div @click="isOpen = false" class="fixed inset-0 bg-black bg-opacity-40" aria-hidden="true"></div>
+
             <div class="flex items-end justify-center min-h-screen px-4 pt-4 pb-20 text-center sm:block sm:p-0">
 
                 <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
 
                 <div class="relative inline-block px-4 pt-5 pb-4 overflow-hidden text-left align-bottom transition-all transform bg-white rounded-lg shadow-xl dark:bg-gray-900 sm:my-8 sm:align-middle sm:max-w-md sm:w-full sm:p-6">
                     <div>
-                        <img class="object-cover w-full h-48 rounded-md" src="https://images.unsplash.com/photo-1579226905180-636b76d96082?ixlib=rb-1.2.1&ixid=MnwxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8&auto=format&fit=crop&w=687&q=80" alt="">
+                        <template x-for="(step, index) in steps" :key="index">
+                            <div x-show="currentStep === index"
+                                x-transition:enter="transition duration-200 ease-out"
+                                x-transition:enter-start="opacity-0 translate-x-4"
+                                x-transition:enter-end="opacity-100 translate-x-0"
+                                x-transition:leave="transition duration-150 ease-in"
+                                x-transition:leave-start="opacity-100 translate-x-0"
+                                x-transition:leave-end="opacity-0 -translate-x-4"
+                            >
+                                <img class="object-cover w-full h-48 rounded-md" :src="step.image" :alt="step.title">
 
-                        <div class="mt-4 text-center">
-                            <h3 class="font-medium leading-6 text-gray-800 capitalize dark:text-white" id="modal-title">
-                                Welcome to your dashboard
-                            </h3>
+                                <div class="mt-4 text-center">
+                                    <h3 class="font-medium leading-6 text-gray-800 capitalize dark:text-white" id="modal-title" x-text="step.title"></h3>
 
-                            <p class="mt-2 text-sm text-gray-500 dark:text-gray-400">
-                                Lorem, ipsum dolor sit amet consectetur
-                                adipisicing elit. Aspernatur dolorum aliquam ea, ratione deleniti porro officia? Explicabo
-                                maiores suscipit.
-                            </p>
-                        </div>
+                                    <p class="mt-2 text-sm text-gray-500 dark:text-gray-400" x-text="step.description"></p>
+                                </div>
+                            </div>
+                        </template>
                     </div>
 
+                    <!-- step indicators -->
                     <div class="flex items-center justify-center mt-4">
-                        <button class="w-2 h-2 focus:outline-none mx-1.5 bg-blue-500 rounded-full "></button>
-                        <button class="w-2 h-2 focus:outline-none mx-1.5 bg-blue-100 dark:bg-gray-700 rounded-full "></button>
-                        <button class="w-2 h-2 focus:outline-none mx-1.5 bg-blue-100 dark:bg-gray-700 rounded-full "></button>
-                        <button lass="w-2 h-2 focus:outline-none mx-1.5 bg-blue-100 dark:bg-gray-700 rounded-full "></button>
+                        <template x-for="(step, index) in steps" :key="index">
+                            <button
+                                @click="goTo(index)"
+                                :class="currentStep === index ? 'bg-blue-500' : 'bg-blue-100 dark:bg-gray-700'"
+                                class="w-2 h-2 focus:outline-none mx-1.5 rounded-full transition-colors duration-300"
+                                :aria-label="'Go to step ' + (index + 1)"
+                            ></button>
+                        </template>
                     </div>
 
-                    <div class="mt-5 sm:flex sm:items-center sm:-mx-2">
-                        <button @click="isOpen = false" class="w-full px-4 py-2 text-sm font-medium tracking-wide text-gray-700 capitalize transition-colors duration-300 transform border border-gray-200 rounded-md sm:w-1/2 sm:mx-2 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-800 hover:bg-gray-100 focus:outline-none focus:ring focus:ring-gray-300 focus:ring-opacity-40">
+                    <div class="flex items-center justify-center mt-5 sm:flex sm:items-center sm:-mx-2">
+                        <button
+                            x-show="!isFirstStep"
+                            @click="back()"
+                            class="w-full px-4 py-2 text-sm font-medium tracking-wide text-gray-700 capitalize transition-colors duration-300 transform border border-gray-200 rounded-md sm:w-1/3 sm:mx-2 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-800 hover:bg-gray-100 focus:outline-none focus:ring focus:ring-gray-300 focus:ring-opacity-40"
+                        >
+                            Back
+                        </button>
+
+                        <button
+                            @click="isOpen = false"
+                            class="w-full px-4 py-2 text-sm font-medium tracking-wide text-gray-700 capitalize transition-colors duration-300 transform border border-gray-200 rounded-md sm:w-1/3 sm:mx-2 dark:text-gray-200 dark:border-gray-700 dark:hover:bg-gray-800 hover:bg-gray-100 focus:outline-none focus:ring focus:ring-gray-300 focus:ring-opacity-40"
+                        >
                             Skip
                         </button>
 
-                        <button class="w-full px-4 py-2 mt-4 text-sm font-medium tracking-wide text-white capitalize transition-colors duration-300 transform bg-blue-600 rounded-md sm:mt-0 sm:w-1/2 sm:mx-2 hover:bg-blue-500 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40">
-                            Next
+                        <button
+                            @click="next()"
+                            class="w-full px-4 py-2 mt-4 text-sm font-medium tracking-wide text-white capitalize transition-colors duration-300 transform bg-blue-600 rounded-md sm:mt-0 sm:w-1/3 sm:mx-2 hover:bg-blue-500 focus:outline-none focus:ring focus:ring-blue-300 focus:ring-opacity-40"
+                            x-text="isLastStep ? 'Done' : 'Next'"
+                        >
                         </button>
                     </div>
                 </div>
