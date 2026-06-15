@@ -15,22 +15,21 @@ from yolox.exp import get_exp
 
 
 def make_parser():
-    parser = argparse.ArgumentParser("YOLOX ncnn deploy")
-    parser.add_argument("-expn", "--experiment-name", type=str, default=None)
-    parser.add_argument("-n", "--name", type=str, default=None, help="model name")
-
+    parser = argparse.ArgumentParser("YOLOX TensorRT deploy")
+    parser.add_argument("-expn", "--experiment-name", type=str, default=None, help="experiment name for output dir")
+    parser.add_argument("-n", "--name", type=str, default=None, help="model name (e.g. yolox-s, yolox-m, yolox-l, yolox-x)")
     parser.add_argument(
         "-f",
         "--exp_file",
         default=None,
         type=str,
-        help="please input your experiment description file",
+        help="experiment description file (use instead of -n for custom models)",
     )
-    parser.add_argument("-c", "--ckpt", default=None, type=str, help="ckpt path")
+    parser.add_argument("-c", "--ckpt", default=None, type=str, help="checkpoint path")
     parser.add_argument(
-        "-w", '--workspace', type=int, default=32, help='max workspace size in detect'
+        "-w", '--workspace', type=int, default=32, help='max workspace size (GB) for TensorRT engine'
     )
-    parser.add_argument("-b", '--batch', type=int, default=1, help='max batch size in detect')
+    parser.add_argument("-b", '--batch', type=int, default=1, help='max batch size for TensorRT engine')
     return parser
 
 

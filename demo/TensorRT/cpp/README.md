@@ -1,7 +1,7 @@
 # YOLOX-TensorRT in C++
 
-As YOLOX models are easy to convert to tensorrt using [torch2trt gitrepo](https://github.com/NVIDIA-AI-IOT/torch2trt), 
-our C++ demo does not include the model converting or constructing like other tenorrt demos.
+As YOLOX models are easy to convert to TensorRT using [torch2trt gitrepo](https://github.com/NVIDIA-AI-IOT/torch2trt),
+our C++ demo does not include the model conversion or construction like other TensorRT demos.
 
 
 ## Step 1: Prepare serialized engine file

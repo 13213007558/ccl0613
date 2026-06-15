@@ -95,6 +95,7 @@ for m in [
     "pycocotools", "pycocotools.mask", "pycocotools.coco", "pycocotools.cocoeval",
     "google", "google.protobuf", "google.protobuf.internal", "onnx",
     "caffe2", "caffe2.proto", "caffe2.python", "caffe2.python.utils", "caffe2.python.onnx", "caffe2.python.onnx.backend",
+    "tensorrt", "torch2trt",
 ]:
     sys.modules[m] = mock.Mock(name=m)
 # fmt: on
