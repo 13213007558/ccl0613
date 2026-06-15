@@ -99,6 +99,19 @@ def check_api(ctx: Context, *cli_args: str) -> None:
 
 
 @duty
+def check_release(ctx: Context, *cli_args: str) -> None:
+    """Check release/version consistency across the project.
+
+    Parameters:
+        cli_args: Additional arguments passed to the checker (e.g. `--strict`).
+    """
+    ctx.run(
+        [sys.executable, "scripts/check_release_consistency.py", *cli_args],
+        title="Checking release/version consistency",
+    )
+
+
+@duty
 def docs(ctx: Context, *cli_args: str, host: str = "127.0.0.1", port: int = 8000) -> None:
     """Serve the documentation (localhost:8000).
 

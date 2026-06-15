@@ -16,6 +16,7 @@ actions = \
 	check-api \
 	check-docs \
 	check-quality \
+	check-release \
 	check-types \
 	clean \
 	coverage \
