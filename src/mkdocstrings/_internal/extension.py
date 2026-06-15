@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from functools import partial
 from inspect import signature
@@ -411,6 +412,56 @@ class _ToolConfig:
 
 _AUTOREFS = None
 _HANDLERS = None
+_CACHE_KEY: str | None = None
+
+
+def _make_cache_key(
+    *,
+    default_handler: str | None,
+    handlers: dict[str, dict] | None,
+    custom_templates: str | None,
+    markdown_extensions: list | None,
+    locale: str | None,
+    config_file_path: str | None,
+) -> str:
+    """Build a comparable cache key from config-relevant parameters.
+
+    Uses JSON serialization for stable comparison of nested dicts/lists.
+    Extension objects are represented by their qualified class name plus
+    serializable config values, so equivalent instances produce the same key.
+    Falls back to repr() for objects that cannot be JSON-serialized.
+    """
+
+    def _ext_repr(item: Any) -> Any:
+        if isinstance(item, Extension):
+            cls = type(item)
+            qname = f"{cls.__module__}.{cls.__qualname__}"
+            # Include only JSON-serializable config values to keep the key stable.
+            safe_config: dict[str, Any] = {}
+            for k, v in getattr(item, "config", {}).items():
+                val = v[0] if isinstance(v, list) and v else v
+                try:
+                    json.dumps(val)
+                    safe_config[k] = val
+                except (TypeError, ValueError):
+                    safe_config[k] = repr(val)
+            return {"__ext__": qname, "config": safe_config}
+        if isinstance(item, (str, dict)):
+            return item
+        return str(item)
+
+    payload = {
+        "default_handler": default_handler,
+        "handlers": handlers,
+        "custom_templates": custom_templates,
+        "locale": locale,
+        "config_file_path": config_file_path,
+        "markdown_extensions": [_ext_repr(item) for item in (markdown_extensions or [])],
+    }
+    try:
+        return json.dumps(payload, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return repr(payload)
 
 
 def makeExtension(  # noqa: N802
@@ -429,7 +480,20 @@ def makeExtension(  # noqa: N802
     We only support this function being used by Zensical.
     Consider this function private API.
     """
-    global _AUTOREFS  # noqa: PLW0603
+    global _AUTOREFS, _HANDLERS, _CACHE_KEY  # noqa: PLW0603
+
+    current_key = _make_cache_key(
+        default_handler=default_handler,
+        handlers=handlers,
+        custom_templates=custom_templates,
+        markdown_extensions=markdown_extensions,
+        locale=locale,
+        config_file_path=config_file_path,
+    )
+    if _CACHE_KEY is not None and current_key != _CACHE_KEY:
+        _reset()
+    _CACHE_KEY = current_key
+
     if _AUTOREFS is None:
         _AUTOREFS = AutorefsPlugin()
         _AUTOREFS.config = AutorefsConfig()  # ty:ignore[invalid-assignment]
@@ -440,7 +504,6 @@ def makeExtension(  # noqa: N802
         _AUTOREFS._link_titles = "external"
         _AUTOREFS._strip_title_tags = False
 
-    global _HANDLERS  # noqa: PLW0603
     if _HANDLERS is None:
         mdx, mdx_config = _split_configs(markdown_extensions or [])
         tool_config = _ToolConfig(config_file_path=config_file_path)
@@ -471,9 +534,10 @@ def makeExtension(  # noqa: N802
 
 
 def _reset() -> None:
-    global _AUTOREFS, _HANDLERS  # noqa: PLW0603
+    global _AUTOREFS, _HANDLERS, _CACHE_KEY  # noqa: PLW0603
     _AUTOREFS = None
     _HANDLERS = None
+    _CACHE_KEY = None
 
 
 def _get_autorefs() -> dict[str, Any]:
