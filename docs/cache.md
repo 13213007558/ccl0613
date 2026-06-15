@@ -10,6 +10,8 @@ This page explains how to cache your own custom data with YOLOX.
 
 **Stpe2** Read the [Training on custom data](./train_custom_data.md) tutorial to understand how to prepare your custom data.
 
+**Step3** After implementing the dataset, run [`tools/check_custom_dataset.py`](../tools/check_custom_dataset.py) with `--cache ram` (or `--cache disk`) to confirm your `read_img`/`CacheDataset` interface works. See [Check custom data](./check_custom_data.md).
+
 ## 1. Inheirit from `CacheDataset`
 
 

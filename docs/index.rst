@@ -16,6 +16,7 @@ Welcome to YOLOX's documentation!
    :caption: Tutorials
 
    train_custom_data
+   check_custom_data
 
 .. toctree::
    :maxdepth: 2
