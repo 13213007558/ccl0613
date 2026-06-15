@@ -4,8 +4,12 @@
   <span> &copy; 2026 creativeLabs</span>
 </div>
 <div class="ms-auto">
+  <span>Template v{{ templateVersion }}</span>
+  <span> &middot; </span>
+  <span>Docs v{{ docsVersion }}</span>
+  <span> &middot; </span>
   Powered by
-  <a href="https://coreui.io/angular" target="_blank">
+  <a [href]="docsUrl" target="_blank">
     <span> CoreUI for Angular</span>
   </a>
 </div>
