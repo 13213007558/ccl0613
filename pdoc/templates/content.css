@@ -468,3 +468,34 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     padding: 6px 13px;
     border: 1px solid var(--accent2);
 }
+
+/* Pydantic metadata */
+.pdoc .pydantic-deprecated {
+    color: #842029;
+    background-color: #f8d7da;
+    border: 1px solid #f5c2c7;
+    border-radius: .25rem;
+    padding: .5rem 1rem;
+    margin-bottom: .5rem;
+}
+
+.pdoc .pydantic-extra-info {
+    background-color: var(--accent);
+    border: 1px solid var(--accent2);
+    border-radius: .25rem;
+    padding: .5rem 1rem;
+    margin-bottom: .5rem;
+    font-size: .9em;
+}
+
+.pdoc .pydantic-extra-info > div {
+    margin-bottom: .25rem;
+}
+
+.pdoc .pydantic-extra-info > div:last-child {
+    margin-bottom: 0;
+}
+
+.pdoc .pydantic-extra-info code {
+    font-size: .85em;
+}

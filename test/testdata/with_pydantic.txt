@@ -2,5 +2,9 @@
     <class with_pydantic.Foo  # Foo class documentat…
         <var a: int = 1  # Docstring for a>
         <var b: int = 2  # Docstring for b.>
+        <var old_field: str  # This field is deprec… [deprecated]>
+        <var score: int = 50  # A score between 1 an… [extra_info]>
+        <var tagged: str = 'tag'  # A tagged field. [extra_info]>
+        <var legacy_value  # A deprecated compute… [deprecated]>
     >
 >

@@ -206,10 +206,40 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
     <a class="headerlink" href="#{{ doc.qualname or doc.name }}"></a>
     {{ view_source_code(doc) }}
     {{ docstring(doc) }}
+    {{ pydantic_info(doc) }}
 {% enddefaultmacro %}
 {% defaultmacro docstring(var) %}
     {% if var.docstring %}
         <div class="docstring">{{ var.docstring | replace("@public", "") | to_markdown | to_html | linkify(namespace=var.qualname, shorten=False) }}</div>
+    {% endif %}
+{% enddefaultmacro %}
+{% defaultmacro pydantic_info(var) %}
+    {% if var.kind == "variable" and (var.deprecation_message or var.extra_info) %}
+        {% if var.deprecation_message %}
+            <div class="pydantic-deprecated">
+                ⚠️ <strong>Deprecated</strong>{% if var.deprecation_message != "deprecated" %}: {{ var.deprecation_message }}{% endif %}
+            </div>
+        {% endif %}
+        {% if var.extra_info %}
+            <div class="pydantic-extra-info">
+                {% if var.extra_info.extra %}
+                    <div class="pydantic-extra">
+                        <strong>Extra:</strong>
+                        {% for key, value in var.extra_info.extra.items() %}
+                            <span class="pydantic-extra-item"><code>{{ key }}</code>: <code>{{ value }}</code>{% if not loop.last %}, {% endif %}</span>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+                {% if var.extra_info.constraints %}
+                    <div class="pydantic-constraints">
+                        <strong>Constraints:</strong>
+                        {% for c in var.extra_info.constraints %}
+                            <code class="pydantic-constraint">{{ c }}</code>{% if not loop.last %}, {% endif %}
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            </div>
+        {% endif %}
     {% endif %}
 {% enddefaultmacro %}
 {% defaultmacro nav_members(members) %}

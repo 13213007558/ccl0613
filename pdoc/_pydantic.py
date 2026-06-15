@@ -54,3 +54,48 @@ def get_field_docstring(parent: ClassOrModule, field_name: str) -> str | None:
         if computed := parent.__pydantic_computed_fields__.get(field_name, None):
             return computed.description
     return None
+
+
+def get_field_info(parent: ClassOrModule, field_name: str) -> dict[str, Any]:
+    """Extract displayable pydantic v2 field metadata.
+
+    Returns a dict with optional keys:
+    - "deprecated": str | None (deprecation message)
+    - "extra": dict | None (json_schema_extra if it's a dict)
+    - "constraints": list[str] (human-readable constraint representations)
+
+    Returns {} for non-pydantic classes or fields with no extra metadata.
+    """
+    if not is_pydantic_model(parent):
+        return {}
+
+    # Look up in regular fields first, then computed fields.
+    field_info: Any = None
+    if field_name in parent.__pydantic_fields__:
+        field_info = parent.__pydantic_fields__[field_name]
+    elif field_name in parent.__pydantic_computed_fields__:
+        field_info = parent.__pydantic_computed_fields__[field_name]
+
+    if field_info is None:
+        return {}
+
+    result: dict[str, Any] = {}
+
+    # Deprecation: use deprecation_message which normalizes bool/str/None → str | None.
+    deprecation_message = getattr(field_info, "deprecation_message", None)
+    if deprecation_message:
+        result["deprecated"] = deprecation_message
+
+    # json_schema_extra: only display if it's a dict (not a callable).
+    extra = getattr(field_info, "json_schema_extra", None)
+    if extra is not None and isinstance(extra, dict):
+        result["extra"] = extra
+
+    # Validation constraints from metadata (e.g. Gt, Le, MinLen, MaxLen, Pattern).
+    metadata = getattr(field_info, "metadata", None)
+    if metadata:
+        constraints = [repr(m) for m in metadata]
+        if constraints:
+            result["constraints"] = constraints
+
+    return result

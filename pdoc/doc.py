@@ -334,6 +334,18 @@ class Namespace(Doc[U], metaclass=ABCMeta):
             elif self._func_docstrings.get(name) and not doc.docstring:
                 doc.docstring = self._func_docstrings[name]
 
+            if isinstance(doc, Variable):
+                field_info = _pydantic.get_field_info(cast(type, self.obj), name)
+                if field_info:
+                    doc.deprecation_message = field_info.get("deprecated")
+                    extra: dict[str, Any] = {}
+                    if "extra" in field_info:
+                        extra["extra"] = field_info["extra"]
+                    if "constraints" in field_info:
+                        extra["constraints"] = field_info["constraints"]
+                    if extra:
+                        doc.extra_info = extra
+
             members[doc.name] = doc
 
         if isinstance(self, Module):
@@ -1062,7 +1074,7 @@ class Variable(Doc[None]):
     )  # technically Any includes empty, but this conveys intent.
     """
     The variable's default value.
-    
+
     In some cases, no default value is known. This may either be because a variable is only defined in the constructor,
     or it is only declared with a type annotation without assignment (`foo: int`).
     To distinguish this case from a default value of `None`, `pdoc.doc_types.empty` is used as a placeholder.
@@ -1071,8 +1083,20 @@ class Variable(Doc[None]):
     annotation: type | empty
     """
     The variable's type annotation.
-    
+
     If there is no type annotation, `pdoc.doc_types.empty` is used as a placeholder.
+    """
+
+    deprecation_message: str | None
+    """
+    Deprecation message for this variable, extracted from Pydantic field metadata if available.
+    `None` if the field is not deprecated.
+    """
+
+    extra_info: dict[str, Any] | None
+    """
+    Additional Pydantic field metadata (e.g. `json_schema_extra`, validation constraints).
+    `None` if no extra info is available.
     """
 
     def __init__(
@@ -1084,6 +1108,8 @@ class Variable(Doc[None]):
         docstring: str,
         annotation: type | empty = empty,
         default_value: Any | empty = empty,
+        deprecation_message: str | None = None,
+        extra_info: dict[str, Any] | None = None,
     ):
         """
         Construct a variable doc object.
@@ -1098,6 +1124,8 @@ class Variable(Doc[None]):
         self.docstring = inspect.cleandoc(docstring)
         self.annotation = annotation
         self.default_value = default_value
+        self.deprecation_message = deprecation_message
+        self.extra_info = extra_info
 
     @cache
     @_include_fullname_in_traceback
@@ -1106,7 +1134,9 @@ class Variable(Doc[None]):
             default = f" = {self.default_value_str}"
         else:
             default = ""
-        return f"<var {self.qualname.rsplit('.')[-1]}{self.annotation_str}{default}{_docstr(self)}>"
+        deprecated = " [deprecated]" if self.deprecation_message else ""
+        extra = " [extra_info]" if self.extra_info else ""
+        return f"<var {self.qualname.rsplit('.')[-1]}{self.annotation_str}{default}{_docstr(self)}{deprecated}{extra}>"
 
     @cached_property
     def is_classvar(self) -> bool:
