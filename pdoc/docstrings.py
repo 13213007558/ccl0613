@@ -107,6 +107,13 @@ def google(docstring: str) -> str:
 GOOGLE_LIST_SECTIONS = ["Args", "Raises", "Attributes", "Keyword Args"]
 """Section headers listed in the official Google docstring style guide."""
 
+GOOGLE_EXAMPLE_SECTIONS = ["Example", "Examples"]
+"""
+Section headers whose contents are example code/prose. Their bodies are emitted
+verbatim (only dedented) instead of being wrapped in a blockquote, so that code
+blocks, doctests, and blank lines are preserved.
+"""
+
 GOOGLE_LIST_SECTION_ALIASES = {
     "Parameters": "Args",
     "Params": "Args",
@@ -140,6 +147,10 @@ def _google_section(m: re.Match[str]) -> str:
             else:
                 contents += f" - **{attr}** " + indent(desc, "   ")[3:]
             contents += "\n"
+    elif name in GOOGLE_EXAMPLE_SECTIONS:
+        # Keep the (already dedented) contents verbatim so that code blocks,
+        # doctests, and blank lines are not mangled by a blockquote prefix.
+        pass
     else:
         contents = indent(contents, "> ", lambda line: True)
 

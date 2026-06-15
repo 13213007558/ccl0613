@@ -126,6 +126,9 @@
                     <a class="function" href="#example_code">example_code</a>
             </li>
             <li>
+                    <a class="function" href="#example_with_mixed_content">example_with_mixed_content</a>
+            </li>
+            <li>
                     <a class="function" href="#newline_after_args">newline_after_args</a>
             </li>
             <li>
@@ -158,14 +161,12 @@ with a section header and a colon followed by a block of indented text.</p>
 
 <h6 id="example">Example:</h6>
 
-<blockquote>
-  <p>Examples can be given using either the <code>Example</code> or <code>Examples</code>
-  sections. Sections support any reStructuredText formatting, including
-  literal blocks::</p>
+<p>Examples can be given using either the <code>Example</code> or <code>Examples</code>
+sections. Sections support any reStructuredText formatting, including
+literal blocks::</p>
 
 <pre><code>$ python example_google.py
 </code></pre>
-</blockquote>
 
 <p>Section breaks are created by resuming unindented text. Section breaks
 are also implicitly created anytime a new section starts.</p>
@@ -632,37 +633,55 @@ with it.</p></li>
 </span><span id="L-434"><a href="#L-434"><span class="linenos">434</span></a><span class="sd">    &quot;&quot;&quot;</span>
 </span><span id="L-435"><a href="#L-435"><span class="linenos">435</span></a>
 </span><span id="L-436"><a href="#L-436"><span class="linenos">436</span></a>
-</span><span id="L-437"><a href="#L-437"><span class="linenos">437</span></a><span class="k">def</span><span class="w"> </span><span class="nf">newline_after_args</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+</span><span id="L-437"><a href="#L-437"><span class="linenos">437</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_with_mixed_content</span><span class="p">():</span>
 </span><span id="L-438"><a href="#L-438"><span class="linenos">438</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="L-439"><a href="#L-439"><span class="linenos">439</span></a><span class="sd">    Test case for https://github.com/mitmproxy/pdoc/pull/458.</span>
+</span><span id="L-439"><a href="#L-439"><span class="linenos">439</span></a><span class="sd">    Example sections preserve prose, blank lines, and code blocks verbatim.</span>
 </span><span id="L-440"><a href="#L-440"><span class="linenos">440</span></a>
-</span><span id="L-441"><a href="#L-441"><span class="linenos">441</span></a><span class="sd">    Args:</span>
-</span><span id="L-442"><a href="#L-442"><span class="linenos">442</span></a>
-</span><span id="L-443"><a href="#L-443"><span class="linenos">443</span></a><span class="sd">      test</span>
-</span><span id="L-444"><a href="#L-444"><span class="linenos">444</span></a><span class="sd">        there is unexpected whitespace before test.</span>
-</span><span id="L-445"><a href="#L-445"><span class="linenos">445</span></a><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="L-446"><a href="#L-446"><span class="linenos">446</span></a>
+</span><span id="L-441"><a href="#L-441"><span class="linenos">441</span></a><span class="sd">    Example:</span>
+</span><span id="L-442"><a href="#L-442"><span class="linenos">442</span></a><span class="sd">        First, set things up:</span>
+</span><span id="L-443"><a href="#L-443"><span class="linenos">443</span></a>
+</span><span id="L-444"><a href="#L-444"><span class="linenos">444</span></a><span class="sd">        ```python</span>
+</span><span id="L-445"><a href="#L-445"><span class="linenos">445</span></a><span class="sd">        x = setup()</span>
+</span><span id="L-446"><a href="#L-446"><span class="linenos">446</span></a><span class="sd">        ```</span>
 </span><span id="L-447"><a href="#L-447"><span class="linenos">447</span></a>
-</span><span id="L-448"><a href="#L-448"><span class="linenos">448</span></a><span class="k">def</span><span class="w"> </span><span class="nf">alternative_section_names</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-</span><span id="L-449"><a href="#L-449"><span class="linenos">449</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="L-450"><a href="#L-450"><span class="linenos">450</span></a><span class="sd">    In this example, we check whether alternative section names aliased to</span>
-</span><span id="L-451"><a href="#L-451"><span class="linenos">451</span></a><span class="sd">    &#39;Args&#39; are handled properly.</span>
-</span><span id="L-452"><a href="#L-452"><span class="linenos">452</span></a>
-</span><span id="L-453"><a href="#L-453"><span class="linenos">453</span></a><span class="sd">    Parameters:</span>
-</span><span id="L-454"><a href="#L-454"><span class="linenos">454</span></a><span class="sd">        test: the test string</span>
-</span><span id="L-455"><a href="#L-455"><span class="linenos">455</span></a><span class="sd">    &quot;&quot;&quot;</span>
-</span><span id="L-456"><a href="#L-456"><span class="linenos">456</span></a>
-</span><span id="L-457"><a href="#L-457"><span class="linenos">457</span></a><span class="k">def</span><span class="w"> </span><span class="nf">keyword_arguments</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-</span><span id="L-458"><a href="#L-458"><span class="linenos">458</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="L-459"><a href="#L-459"><span class="linenos">459</span></a><span class="sd">    This an example for a function with keyword arguments documented in the docstring.</span>
+</span><span id="L-448"><a href="#L-448"><span class="linenos">448</span></a><span class="sd">        Then verify the result, written in doctest format:</span>
+</span><span id="L-449"><a href="#L-449"><span class="linenos">449</span></a>
+</span><span id="L-450"><a href="#L-450"><span class="linenos">450</span></a><span class="sd">        &gt;&gt;&gt; x.value</span>
+</span><span id="L-451"><a href="#L-451"><span class="linenos">451</span></a><span class="sd">        42</span>
+</span><span id="L-452"><a href="#L-452"><span class="linenos">452</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-453"><a href="#L-453"><span class="linenos">453</span></a>
+</span><span id="L-454"><a href="#L-454"><span class="linenos">454</span></a>
+</span><span id="L-455"><a href="#L-455"><span class="linenos">455</span></a><span class="k">def</span><span class="w"> </span><span class="nf">newline_after_args</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+</span><span id="L-456"><a href="#L-456"><span class="linenos">456</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="L-457"><a href="#L-457"><span class="linenos">457</span></a><span class="sd">    Test case for https://github.com/mitmproxy/pdoc/pull/458.</span>
+</span><span id="L-458"><a href="#L-458"><span class="linenos">458</span></a>
+</span><span id="L-459"><a href="#L-459"><span class="linenos">459</span></a><span class="sd">    Args:</span>
 </span><span id="L-460"><a href="#L-460"><span class="linenos">460</span></a>
-</span><span id="L-461"><a href="#L-461"><span class="linenos">461</span></a><span class="sd">    Args:</span>
-</span><span id="L-462"><a href="#L-462"><span class="linenos">462</span></a><span class="sd">        **kwargs: A dictionary containing user info.</span>
-</span><span id="L-463"><a href="#L-463"><span class="linenos">463</span></a>
-</span><span id="L-464"><a href="#L-464"><span class="linenos">464</span></a><span class="sd">    Keyword Arguments:</span>
-</span><span id="L-465"><a href="#L-465"><span class="linenos">465</span></a><span class="sd">        str_arg (str): First string argument.</span>
-</span><span id="L-466"><a href="#L-466"><span class="linenos">466</span></a><span class="sd">        int_arg (int): Second integer argument.</span>
-</span><span id="L-467"><a href="#L-467"><span class="linenos">467</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-461"><a href="#L-461"><span class="linenos">461</span></a><span class="sd">      test</span>
+</span><span id="L-462"><a href="#L-462"><span class="linenos">462</span></a><span class="sd">        there is unexpected whitespace before test.</span>
+</span><span id="L-463"><a href="#L-463"><span class="linenos">463</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-464"><a href="#L-464"><span class="linenos">464</span></a>
+</span><span id="L-465"><a href="#L-465"><span class="linenos">465</span></a>
+</span><span id="L-466"><a href="#L-466"><span class="linenos">466</span></a><span class="k">def</span><span class="w"> </span><span class="nf">alternative_section_names</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+</span><span id="L-467"><a href="#L-467"><span class="linenos">467</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="L-468"><a href="#L-468"><span class="linenos">468</span></a><span class="sd">    In this example, we check whether alternative section names aliased to</span>
+</span><span id="L-469"><a href="#L-469"><span class="linenos">469</span></a><span class="sd">    &#39;Args&#39; are handled properly.</span>
+</span><span id="L-470"><a href="#L-470"><span class="linenos">470</span></a>
+</span><span id="L-471"><a href="#L-471"><span class="linenos">471</span></a><span class="sd">    Parameters:</span>
+</span><span id="L-472"><a href="#L-472"><span class="linenos">472</span></a><span class="sd">        test: the test string</span>
+</span><span id="L-473"><a href="#L-473"><span class="linenos">473</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-474"><a href="#L-474"><span class="linenos">474</span></a>
+</span><span id="L-475"><a href="#L-475"><span class="linenos">475</span></a><span class="k">def</span><span class="w"> </span><span class="nf">keyword_arguments</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="L-476"><a href="#L-476"><span class="linenos">476</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="L-477"><a href="#L-477"><span class="linenos">477</span></a><span class="sd">    This an example for a function with keyword arguments documented in the docstring.</span>
+</span><span id="L-478"><a href="#L-478"><span class="linenos">478</span></a>
+</span><span id="L-479"><a href="#L-479"><span class="linenos">479</span></a><span class="sd">    Args:</span>
+</span><span id="L-480"><a href="#L-480"><span class="linenos">480</span></a><span class="sd">        **kwargs: A dictionary containing user info.</span>
+</span><span id="L-481"><a href="#L-481"><span class="linenos">481</span></a>
+</span><span id="L-482"><a href="#L-482"><span class="linenos">482</span></a><span class="sd">    Keyword Arguments:</span>
+</span><span id="L-483"><a href="#L-483"><span class="linenos">483</span></a><span class="sd">        str_arg (str): First string argument.</span>
+</span><span id="L-484"><a href="#L-484"><span class="linenos">484</span></a><span class="sd">        int_arg (int): Second integer argument.</span>
+</span><span id="L-485"><a href="#L-485"><span class="linenos">485</span></a><span class="sd">    &quot;&quot;&quot;</span>
 </span></pre></div>
 
 
@@ -970,16 +989,14 @@ that are relevant to the interface.</li>
 
 <h6 id="examples">Examples:</h6>
 
-<blockquote>
-  <p>Examples should be written in doctest format, and should illustrate how
-  to use the function.</p>
-  
-  <div class="pdoc-code codehilite">
+<p>Examples should be written in doctest format, and should illustrate how
+to use the function.</p>
+
+<div class="pdoc-code codehilite">
 <pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">([</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">example_generator</span><span class="p">(</span><span class="mi">4</span><span class="p">)])</span>
 <span class="go">[0, 1, 2, 3]</span>
 </code></pre>
-  </div>
-</blockquote>
+</div>
 </div>
 
 
@@ -1879,14 +1896,64 @@ there is a colon missing in the previous line</li>
 
 <h6 id="example">Example:</h6>
 
-<blockquote>
-  <div class="pdoc-code codehilite">
+<div class="pdoc-code codehilite">
 <pre><span></span><code><span class="n">tmp</span> <span class="o">=</span> <span class="n">a2</span><span class="p">()</span>
 
 <span class="n">tmp2</span> <span class="o">=</span> <span class="n">a</span><span class="p">()</span>
 </code></pre>
-  </div>
-</blockquote>
+</div>
+</div>
+
+
+                </section>
+                <section id="example_with_mixed_content">
+                            <input id="example_with_mixed_content-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">example_with_mixed_content</span><span class="signature pdoc-code condensed">(<span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="example_with_mixed_content-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#example_with_mixed_content"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="example_with_mixed_content-438"><a href="#example_with_mixed_content-438"><span class="linenos">438</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_with_mixed_content</span><span class="p">():</span>
+</span><span id="example_with_mixed_content-439"><a href="#example_with_mixed_content-439"><span class="linenos">439</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="example_with_mixed_content-440"><a href="#example_with_mixed_content-440"><span class="linenos">440</span></a><span class="sd">    Example sections preserve prose, blank lines, and code blocks verbatim.</span>
+</span><span id="example_with_mixed_content-441"><a href="#example_with_mixed_content-441"><span class="linenos">441</span></a>
+</span><span id="example_with_mixed_content-442"><a href="#example_with_mixed_content-442"><span class="linenos">442</span></a><span class="sd">    Example:</span>
+</span><span id="example_with_mixed_content-443"><a href="#example_with_mixed_content-443"><span class="linenos">443</span></a><span class="sd">        First, set things up:</span>
+</span><span id="example_with_mixed_content-444"><a href="#example_with_mixed_content-444"><span class="linenos">444</span></a>
+</span><span id="example_with_mixed_content-445"><a href="#example_with_mixed_content-445"><span class="linenos">445</span></a><span class="sd">        ```python</span>
+</span><span id="example_with_mixed_content-446"><a href="#example_with_mixed_content-446"><span class="linenos">446</span></a><span class="sd">        x = setup()</span>
+</span><span id="example_with_mixed_content-447"><a href="#example_with_mixed_content-447"><span class="linenos">447</span></a><span class="sd">        ```</span>
+</span><span id="example_with_mixed_content-448"><a href="#example_with_mixed_content-448"><span class="linenos">448</span></a>
+</span><span id="example_with_mixed_content-449"><a href="#example_with_mixed_content-449"><span class="linenos">449</span></a><span class="sd">        Then verify the result, written in doctest format:</span>
+</span><span id="example_with_mixed_content-450"><a href="#example_with_mixed_content-450"><span class="linenos">450</span></a>
+</span><span id="example_with_mixed_content-451"><a href="#example_with_mixed_content-451"><span class="linenos">451</span></a><span class="sd">        &gt;&gt;&gt; x.value</span>
+</span><span id="example_with_mixed_content-452"><a href="#example_with_mixed_content-452"><span class="linenos">452</span></a><span class="sd">        42</span>
+</span><span id="example_with_mixed_content-453"><a href="#example_with_mixed_content-453"><span class="linenos">453</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Example sections preserve prose, blank lines, and code blocks verbatim.</p>
+
+<h6 id="example">Example:</h6>
+
+<p>First, set things up:</p>
+
+<div class="pdoc-code codehilite">
+<pre><span></span><code><span class="n">x</span> <span class="o">=</span> <span class="n">setup</span><span class="p">()</span>
+</code></pre>
+</div>
+
+<p>Then verify the result, written in doctest format:</p>
+
+<div class="pdoc-code codehilite">
+<pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span><span class="o">.</span><span class="n">value</span>
+<span class="go">42</span>
+</code></pre>
+</div>
 </div>
 
 
@@ -1902,15 +1969,15 @@ there is a colon missing in the previous line</li>
 
     </div>
     <a class="headerlink" href="#newline_after_args"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="newline_after_args-438"><a href="#newline_after_args-438"><span class="linenos">438</span></a><span class="k">def</span><span class="w"> </span><span class="nf">newline_after_args</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-</span><span id="newline_after_args-439"><a href="#newline_after_args-439"><span class="linenos">439</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="newline_after_args-440"><a href="#newline_after_args-440"><span class="linenos">440</span></a><span class="sd">    Test case for https://github.com/mitmproxy/pdoc/pull/458.</span>
-</span><span id="newline_after_args-441"><a href="#newline_after_args-441"><span class="linenos">441</span></a>
-</span><span id="newline_after_args-442"><a href="#newline_after_args-442"><span class="linenos">442</span></a><span class="sd">    Args:</span>
-</span><span id="newline_after_args-443"><a href="#newline_after_args-443"><span class="linenos">443</span></a>
-</span><span id="newline_after_args-444"><a href="#newline_after_args-444"><span class="linenos">444</span></a><span class="sd">      test</span>
-</span><span id="newline_after_args-445"><a href="#newline_after_args-445"><span class="linenos">445</span></a><span class="sd">        there is unexpected whitespace before test.</span>
-</span><span id="newline_after_args-446"><a href="#newline_after_args-446"><span class="linenos">446</span></a><span class="sd">    &quot;&quot;&quot;</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="newline_after_args-456"><a href="#newline_after_args-456"><span class="linenos">456</span></a><span class="k">def</span><span class="w"> </span><span class="nf">newline_after_args</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+</span><span id="newline_after_args-457"><a href="#newline_after_args-457"><span class="linenos">457</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="newline_after_args-458"><a href="#newline_after_args-458"><span class="linenos">458</span></a><span class="sd">    Test case for https://github.com/mitmproxy/pdoc/pull/458.</span>
+</span><span id="newline_after_args-459"><a href="#newline_after_args-459"><span class="linenos">459</span></a>
+</span><span id="newline_after_args-460"><a href="#newline_after_args-460"><span class="linenos">460</span></a><span class="sd">    Args:</span>
+</span><span id="newline_after_args-461"><a href="#newline_after_args-461"><span class="linenos">461</span></a>
+</span><span id="newline_after_args-462"><a href="#newline_after_args-462"><span class="linenos">462</span></a><span class="sd">      test</span>
+</span><span id="newline_after_args-463"><a href="#newline_after_args-463"><span class="linenos">463</span></a><span class="sd">        there is unexpected whitespace before test.</span>
+</span><span id="newline_after_args-464"><a href="#newline_after_args-464"><span class="linenos">464</span></a><span class="sd">    &quot;&quot;&quot;</span>
 </span></pre></div>
 
 
@@ -1937,14 +2004,14 @@ there is unexpected whitespace before test.</li>
 
     </div>
     <a class="headerlink" href="#alternative_section_names"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="alternative_section_names-449"><a href="#alternative_section_names-449"><span class="linenos">449</span></a><span class="k">def</span><span class="w"> </span><span class="nf">alternative_section_names</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-</span><span id="alternative_section_names-450"><a href="#alternative_section_names-450"><span class="linenos">450</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="alternative_section_names-451"><a href="#alternative_section_names-451"><span class="linenos">451</span></a><span class="sd">    In this example, we check whether alternative section names aliased to</span>
-</span><span id="alternative_section_names-452"><a href="#alternative_section_names-452"><span class="linenos">452</span></a><span class="sd">    &#39;Args&#39; are handled properly.</span>
-</span><span id="alternative_section_names-453"><a href="#alternative_section_names-453"><span class="linenos">453</span></a>
-</span><span id="alternative_section_names-454"><a href="#alternative_section_names-454"><span class="linenos">454</span></a><span class="sd">    Parameters:</span>
-</span><span id="alternative_section_names-455"><a href="#alternative_section_names-455"><span class="linenos">455</span></a><span class="sd">        test: the test string</span>
-</span><span id="alternative_section_names-456"><a href="#alternative_section_names-456"><span class="linenos">456</span></a><span class="sd">    &quot;&quot;&quot;</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="alternative_section_names-467"><a href="#alternative_section_names-467"><span class="linenos">467</span></a><span class="k">def</span><span class="w"> </span><span class="nf">alternative_section_names</span><span class="p">(</span><span class="n">test</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
+</span><span id="alternative_section_names-468"><a href="#alternative_section_names-468"><span class="linenos">468</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="alternative_section_names-469"><a href="#alternative_section_names-469"><span class="linenos">469</span></a><span class="sd">    In this example, we check whether alternative section names aliased to</span>
+</span><span id="alternative_section_names-470"><a href="#alternative_section_names-470"><span class="linenos">470</span></a><span class="sd">    &#39;Args&#39; are handled properly.</span>
+</span><span id="alternative_section_names-471"><a href="#alternative_section_names-471"><span class="linenos">471</span></a>
+</span><span id="alternative_section_names-472"><a href="#alternative_section_names-472"><span class="linenos">472</span></a><span class="sd">    Parameters:</span>
+</span><span id="alternative_section_names-473"><a href="#alternative_section_names-473"><span class="linenos">473</span></a><span class="sd">        test: the test string</span>
+</span><span id="alternative_section_names-474"><a href="#alternative_section_names-474"><span class="linenos">474</span></a><span class="sd">    &quot;&quot;&quot;</span>
 </span></pre></div>
 
 
@@ -1971,17 +2038,17 @@ there is unexpected whitespace before test.</li>
 
     </div>
     <a class="headerlink" href="#keyword_arguments"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="keyword_arguments-458"><a href="#keyword_arguments-458"><span class="linenos">458</span></a><span class="k">def</span><span class="w"> </span><span class="nf">keyword_arguments</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
-</span><span id="keyword_arguments-459"><a href="#keyword_arguments-459"><span class="linenos">459</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
-</span><span id="keyword_arguments-460"><a href="#keyword_arguments-460"><span class="linenos">460</span></a><span class="sd">    This an example for a function with keyword arguments documented in the docstring.</span>
-</span><span id="keyword_arguments-461"><a href="#keyword_arguments-461"><span class="linenos">461</span></a>
-</span><span id="keyword_arguments-462"><a href="#keyword_arguments-462"><span class="linenos">462</span></a><span class="sd">    Args:</span>
-</span><span id="keyword_arguments-463"><a href="#keyword_arguments-463"><span class="linenos">463</span></a><span class="sd">        **kwargs: A dictionary containing user info.</span>
-</span><span id="keyword_arguments-464"><a href="#keyword_arguments-464"><span class="linenos">464</span></a>
-</span><span id="keyword_arguments-465"><a href="#keyword_arguments-465"><span class="linenos">465</span></a><span class="sd">    Keyword Arguments:</span>
-</span><span id="keyword_arguments-466"><a href="#keyword_arguments-466"><span class="linenos">466</span></a><span class="sd">        str_arg (str): First string argument.</span>
-</span><span id="keyword_arguments-467"><a href="#keyword_arguments-467"><span class="linenos">467</span></a><span class="sd">        int_arg (int): Second integer argument.</span>
-</span><span id="keyword_arguments-468"><a href="#keyword_arguments-468"><span class="linenos">468</span></a><span class="sd">    &quot;&quot;&quot;</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="keyword_arguments-476"><a href="#keyword_arguments-476"><span class="linenos">476</span></a><span class="k">def</span><span class="w"> </span><span class="nf">keyword_arguments</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+</span><span id="keyword_arguments-477"><a href="#keyword_arguments-477"><span class="linenos">477</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;</span>
+</span><span id="keyword_arguments-478"><a href="#keyword_arguments-478"><span class="linenos">478</span></a><span class="sd">    This an example for a function with keyword arguments documented in the docstring.</span>
+</span><span id="keyword_arguments-479"><a href="#keyword_arguments-479"><span class="linenos">479</span></a>
+</span><span id="keyword_arguments-480"><a href="#keyword_arguments-480"><span class="linenos">480</span></a><span class="sd">    Args:</span>
+</span><span id="keyword_arguments-481"><a href="#keyword_arguments-481"><span class="linenos">481</span></a><span class="sd">        **kwargs: A dictionary containing user info.</span>
+</span><span id="keyword_arguments-482"><a href="#keyword_arguments-482"><span class="linenos">482</span></a>
+</span><span id="keyword_arguments-483"><a href="#keyword_arguments-483"><span class="linenos">483</span></a><span class="sd">    Keyword Arguments:</span>
+</span><span id="keyword_arguments-484"><a href="#keyword_arguments-484"><span class="linenos">484</span></a><span class="sd">        str_arg (str): First string argument.</span>
+</span><span id="keyword_arguments-485"><a href="#keyword_arguments-485"><span class="linenos">485</span></a><span class="sd">        int_arg (int): Second integer argument.</span>
+</span><span id="keyword_arguments-486"><a href="#keyword_arguments-486"><span class="linenos">486</span></a><span class="sd">    &quot;&quot;&quot;</span>
 </span></pre></div>
 
 

@@ -434,6 +434,24 @@ def example_code():
     """
 
 
+def example_with_mixed_content():
+    """
+    Example sections preserve prose, blank lines, and code blocks verbatim.
+
+    Example:
+        First, set things up:
+
+        ```python
+        x = setup()
+        ```
+
+        Then verify the result, written in doctest format:
+
+        >>> x.value
+        42
+    """
+
+
 def newline_after_args(test: str):
     """
     Test case for https://github.com/mitmproxy/pdoc/pull/458.
