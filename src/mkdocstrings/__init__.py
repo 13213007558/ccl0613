@@ -15,6 +15,7 @@ from mkdocstrings._internal.handlers.base import (
     Handlers,
     ThemeNotSupported,
     do_any,
+    format_toc_label,
 )
 from mkdocstrings._internal.handlers.rendering import (
     HeadingShiftingTreeprocessor,
@@ -58,6 +59,7 @@ __all__: list[str] = [
     "TemplateLogger",
     "ThemeNotSupported",
     "do_any",
+    "format_toc_label",
     "get_logger",
     "get_template_logger",
     "get_template_logger_function",

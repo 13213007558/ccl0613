@@ -57,6 +57,11 @@ HandlerOptions = Any
 # and used in `outer_layer`.
 _markdown_conversion_layer: int = 0
 
+# Private ElementTree attribute used to carry a TOC label from the
+# `format_toc_label` Jinja filter to `do_heading`.  This is intentionally
+# *not* a ``data-*`` attribute so that it never leaks into the final HTML.
+_TOC_LABEL_ATTR: str = "_mkdocstrings_toc_label"
+
 
 class CollectionError(Exception):
     """An exception raised when some collection of data failed."""
@@ -81,6 +86,56 @@ def do_any(seq: Sequence, attribute: str | None = None) -> bool:
     if attribute is None:
         return any(seq)
     return any(_[attribute] for _ in seq)
+
+
+def format_toc_label(content: Markup | str, label: str) -> Markup:
+    """Mark up *content* so that the heading filter uses *label* in the TOC.
+
+    This is a Jinja filter (registered as ``format_toc_label``) that wraps
+    the heading body – typically a full function/class signature – while
+    attaching a short label – typically just the object name – for the
+    table of contents.
+
+    The marker is carried on a private ElementTree attribute that never
+    appears in the final HTML output.  If an explicit ``toc_label``
+    keyword argument is also passed to the ``heading`` filter, it takes
+    precedence over the marker.
+
+    Example usage in a Jinja template::
+
+        {{ full_signature | format_toc_label(obj.name) | heading(heading_level, id=html_id) }}
+
+    Arguments:
+        content: The HTML content of the heading (usually a ``Markup`` instance).
+        label: The short label to display in the table of contents.
+
+    Returns:
+        The original *content* wrapped as :class:`~markupsafe.Markup`,
+        carrying the TOC label as a private attribute.
+    """
+    result = Markup(content) if not isinstance(content, Markup) else content
+    # Store on a private ElementTree attribute.  `do_heading` reads this
+    # back from the content string via a `Markup` subclass – see
+    # `_TocLabelMarkup` below.
+    #
+    # ElementTree attributes must be strings, so we use a small Markup
+    # subclass that remembers the label in Python-land instead.
+    return _TocLabelMarkup(result, toc_label=label)
+
+
+class _TocLabelMarkup(Markup):
+    """A :class:`~markupsafe.Markup` subclass that carries a TOC label.
+
+    This is the return type of :func:`format_toc_label`.  It behaves
+    exactly like a plain ``Markup`` string in every context *except* that
+    :meth:`BaseHandler.do_heading` recognises the extra ``_toc_label``
+    attribute and uses it as the default ``data-toc-label`` value.
+    """
+
+    def __new__(cls, content: str | Markup, *, toc_label: str) -> _TocLabelMarkup:
+        instance = super().__new__(cls, content)
+        instance._toc_label = toc_label  # type: ignore[attr-defined]
+        return instance  # type: ignore[return-value]
 
 
 class BaseHandler:
@@ -178,6 +233,7 @@ class BaseHandler:
         self.env.filters["convert_markdown"] = self.do_convert_markdown
         self.env.filters["heading"] = self.do_heading
         self.env.filters["any"] = do_any
+        self.env.filters["format_toc_label"] = format_toc_label
         self.env.globals["log"] = get_template_logger(self.name)  # ty:ignore[invalid-assignment]
 
     @property
@@ -394,11 +450,15 @@ class BaseHandler:
         """Render an HTML heading and register it for the table of contents. For use inside templates.
 
         Arguments:
-            content: The HTML within the heading.
+            content: The HTML within the heading.  If *content* was wrapped
+                by the :func:`format_toc_label` filter, its short label is
+                used as the default TOC label (unless *toc_label* is given
+                explicitly).
             heading_level: The level of heading (e.g. 3 -> `h3`).
             role: An optional role for the object bound to this heading.
             hidden: If True, only register it for the table of contents, don't render anything.
             toc_label: The title to use in the table of contents ('data-toc-label' attribute).
+                Takes precedence over a label set by :func:`format_toc_label`.
             skip_inventory: Flag element to not be registered in the inventory (by setting a `data-skip-inventory` attribute).
             **attributes: Any extra HTML attributes of the heading.
 
@@ -417,7 +477,17 @@ class BaseHandler:
         #   so we bubble up the information to where the mkdocstrings extension knows that.
         el = Element(f"h{heading_level}", attributes)
         if toc_label is None:
-            toc_label = content.unescape() if isinstance(content, Markup) else content
+            # Resolve the TOC label in this order:
+            #   1. Explicit `toc_label` keyword argument (handled above).
+            #   2. Label attached by the `format_toc_label` Jinja filter
+            #      (carried on a `_TocLabelMarkup` wrapper).
+            #   3. Fall back to the unescaped text content.
+            if isinstance(content, _TocLabelMarkup):
+                toc_label = content._toc_label  # type: ignore[attr-defined]
+            elif isinstance(content, Markup):
+                toc_label = content.unescape()
+            else:
+                toc_label = content
         el.set("data-toc-label", toc_label)
         if skip_inventory:
             el.set("data-skip-inventory", "true")
