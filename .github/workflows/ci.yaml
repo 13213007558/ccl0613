@@ -38,3 +38,8 @@ jobs:
     # Runs a set of commands using the runners shell
     - name: Format check
       run: ./.github/workflows/format_check.sh
+
+    # Validate docs/index.rst toctree targets (e.g. the deployment demo
+    # symlinks) before any Sphinx build. Stdlib-only, no extra deps.
+    - name: Docs toctree check
+      run: python docs/check_docs.py
