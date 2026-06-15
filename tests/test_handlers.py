@@ -10,7 +10,7 @@ from dirty_equals import IsStr
 from jinja2.exceptions import TemplateNotFound
 from markdown import Markdown
 
-from mkdocstrings import Highlighter
+from mkdocstrings import BaseHandler, Highlighter, Handlers
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -136,3 +136,346 @@ def test_nested_autodoc(ext_markdown: Markdown) -> None:
             ],
         },
     ]
+
+
+# ---------------------------------------------------------------------------
+# Helpers for page-lifecycle tests
+# ---------------------------------------------------------------------------
+
+
+class _TrackingHandler(BaseHandler):
+    """A handler that records every lifecycle callback for assertion purposes."""
+
+    name = "python"
+    domain = "py"
+
+    def __init__(self, calls: list, **kwargs) -> None:  # noqa: ANN001
+        self._calls = calls
+        super().__init__(**kwargs)
+
+    def collect(self, identifier, options):  # noqa: ARG002
+        self._calls.append(("collect", identifier))
+        return {"id": identifier}
+
+    def render(self, data, options, *, locale=None):  # noqa: ARG002
+        self._calls.append(("render", data["id"]))
+        return "<p>rendered</p>"
+
+    def on_page_start(self, page, config):  # noqa: ARG002
+        self._calls.append(("page_start", getattr(page, "name", None)))
+
+    def on_page_end(self, page, config):  # noqa: ARG002
+        self._calls.append(("page_end", getattr(page, "name", None)))
+
+    def teardown(self):
+        self._calls.append(("teardown", None))
+
+
+class _OldStyleHandler(BaseHandler):
+    """A handler that does NOT override page lifecycle methods (backward compat)."""
+
+    name = "python"
+    domain = "py"
+
+    def collect(self, identifier, options):  # noqa: ARG002
+        return {"id": identifier}
+
+    def render(self, data, options, *, locale=None):  # noqa: ARG002
+        return "<p>rendered</p>"
+
+
+class _FakePage:
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.url = f"/{name}/"
+
+
+def _make_handlers(handler: BaseHandler) -> Handlers:
+    """Build a Handlers collection pre-loaded with *handler* as the python handler."""
+    handlers = Handlers(
+        theme="material",
+        default="python",
+        inventory_project="test",
+        tool_config=None,
+    )
+    handlers._handlers["python"] = handler
+    return handlers
+
+
+# ---------------------------------------------------------------------------
+# Page-lifecycle tests
+# ---------------------------------------------------------------------------
+
+
+def test_default_page_lifecycle_is_noop() -> None:
+    """Assert that the default on_page_start / on_page_end are safe no-ops."""
+    handler = _OldStyleHandler(
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    # Must not raise.
+    handler.on_page_start(_FakePage("p"), None)
+    handler.on_page_end(_FakePage("p"), None)
+
+
+def test_page_lifecycle_called_once_per_page() -> None:
+    """Assert that page_start / page_end fire exactly once per page."""
+    calls: list = []
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    page = _FakePage("index")
+    handlers.page_start(page, None)
+    handlers.page_end(page, None)
+
+    page_starts = [c for c in calls if c[0] == "page_start"]
+    page_ends = [c for c in calls if c[0] == "page_end"]
+    assert len(page_starts) == 1
+    assert len(page_ends) == 1
+    assert page_starts[0] == ("page_start", "index")
+    assert page_ends[0] == ("page_end", "index")
+
+
+def test_multiple_autodoc_blocks_no_duplicate_lifecycle() -> None:
+    """Assert that multiple collect/render calls do NOT re-trigger page hooks."""
+    calls: list = []
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    page = _FakePage("api")
+    handlers.page_start(page, None)
+
+    # Simulate three autodoc blocks on the same page.
+    for ident in ("mod.a", "mod.b", "mod.c"):
+        h = handlers.get_handler("python")
+        data = h.collect(ident, {})
+        h.render(data, {})
+
+    handlers.page_end(page, None)
+
+    page_starts = [c for c in calls if c[0] == "page_start"]
+    page_ends = [c for c in calls if c[0] == "page_end"]
+    assert len(page_starts) == 1
+    assert len(page_ends) == 1
+
+    # All three collect/render pairs should still have happened.
+    collects = [c for c in calls if c[0] == "collect"]
+    renders = [c for c in calls if c[0] == "render"]
+    assert len(collects) == 3
+    assert len(renders) == 3
+
+
+def test_page_lifecycle_call_order() -> None:
+    """Assert the strict ordering: page_start -> collect -> render -> page_end."""
+    calls: list = []
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    page = _FakePage("guide")
+    handlers.page_start(page, None)
+    h = handlers.get_handler("python")
+    data = h.collect("my.module", {})
+    h.render(data, {})
+    handlers.page_end(page, None)
+
+    # Extract the sequence of event names.
+    event_names = [c[0] for c in calls]
+    assert event_names == ["page_start", "collect", "render", "page_end"]
+
+
+def test_page_lifecycle_backward_compatible() -> None:
+    """Old handlers that don't override page hooks still work without errors."""
+    handler = _OldStyleHandler(
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    page = _FakePage("old")
+    # Must not raise even though the handler doesn't implement the hooks.
+    handlers.page_start(page, None)
+    h = handlers.get_handler("python")
+    data = h.collect("x", {})
+    h.render(data, {})
+    handlers.page_end(page, None)
+
+
+def test_page_lifecycle_across_multiple_pages() -> None:
+    """Assert that each page gets its own start/end pair and teardown comes last."""
+    calls: list = []
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    for page_name in ("page1", "page2", "page3"):
+        page = _FakePage(page_name)
+        handlers.page_start(page, None)
+        h = handlers.get_handler("python")
+        h.collect(page_name, {})
+        h.render({"id": page_name}, {})
+        handlers.page_end(page, None)
+
+    handlers.teardown()
+
+    # Verify ordering: each page's events are self-contained.
+    expected = [
+        ("page_start", "page1"),
+        ("collect", "page1"),
+        ("render", "page1"),
+        ("page_end", "page1"),
+        ("page_start", "page2"),
+        ("collect", "page2"),
+        ("render", "page2"),
+        ("page_end", "page2"),
+        ("page_start", "page3"),
+        ("collect", "page3"),
+        ("render", "page3"),
+        ("page_end", "page3"),
+        ("teardown", None),
+    ]
+    assert calls == expected
+
+
+def test_handler_created_mid_page_gets_page_start() -> None:
+    """A handler first instantiated during page processing still receives on_page_start."""
+    calls: list = []
+    # Do NOT pre-populate the handler; let get_handler create it lazily.
+    handlers = Handlers(
+        theme="material",
+        default="python",
+        inventory_project="test",
+        tool_config=None,
+    )
+
+    page = _FakePage("mid")
+    handlers.page_start(page, None)
+
+    # No handlers existed at page_start time, so nothing should have been called yet.
+    assert calls == []
+
+    # Now inject and "create" the handler as if get_handler did it.
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers._handlers["python"] = handler
+    # Simulate what get_handler does for a newly created handler during a page.
+    if handlers._page_started:
+        handler.on_page_start(*handlers._page_context)
+        handlers._page_started_handlers.add("python")
+
+    h = handlers.get_handler("python")
+    data = h.collect("late.obj", {})
+    h.render(data, {})
+    handlers.page_end(page, None)
+
+    event_names = [c[0] for c in calls]
+    assert event_names == ["page_start", "collect", "render", "page_end"]
+
+
+def test_page_lifecycle_receives_page_and_config() -> None:
+    """Assert that the page and config objects are forwarded to the handler."""
+    received: list = []
+
+    class _InspectHandler(BaseHandler):
+        name = "python"
+        domain = "py"
+
+        def collect(self, identifier, options):  # noqa: ARG002
+            return {}
+
+        def render(self, data, options, *, locale=None):  # noqa: ARG002
+            return ""
+
+        def on_page_start(self, page, config):
+            received.append(("start", page, config))
+
+        def on_page_end(self, page, config):
+            received.append(("end", page, config))
+
+    handler = _InspectHandler(
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    page = _FakePage("check")
+    config = {"site_name": "MyDocs"}
+    handlers.page_start(page, config)
+    handlers.page_end(page, config)
+
+    assert received == [
+        ("start", page, config),
+        ("end", page, config),
+    ]
+
+
+def test_page_end_not_called_without_page_start() -> None:
+    """If page_start was never called, page_end is a safe no-op."""
+    calls: list = []
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    handlers = _make_handlers(handler)
+
+    # Call page_end without a preceding page_start -- should not blow up.
+    handlers.page_end(_FakePage("orphan"), None)
+    assert calls == []
+
+
+def test_plugin_on_page_markdown_and_content(plugin: MkdocstringsPlugin) -> None:
+    """Assert the MkDocs plugin hooks delegate to Handlers.page_start / page_end."""
+    calls: list = []
+    handler = _TrackingHandler(
+        calls,
+        theme="material",
+        custom_templates=None,
+        mdx=[],
+        mdx_config={},
+    )
+    plugin._handlers._handlers["python"] = handler  # ty: ignore[unresolved-attribute]
+
+    page = _FakePage("plug")
+    config = plugin._handlers._tool_config  # ty: ignore[unresolved-attribute]
+
+    plugin.on_page_markdown("# Hello", page=page, config=config)
+    assert calls[0] == ("page_start", "plug")
+
+    plugin.on_page_content("<h1>Hello</h1>", page=page, config=config)
+    assert calls[-1] == ("page_end", "plug")

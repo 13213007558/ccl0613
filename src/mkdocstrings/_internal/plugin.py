@@ -84,6 +84,8 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
     This plugin defines the following event hooks:
 
     - `on_config`
+    - `on_page_markdown`
+    - `on_page_content`
     - `on_env`
     - `on_post_build`
 
@@ -195,6 +197,47 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
             Whether the plugin is enabled.
         """
         return self.config.enabled
+
+    def on_page_markdown(self, markdown: str, *, page: Any, config: MkDocsConfig, **kwargs: Any) -> str | None:  # noqa: ARG002
+        """Notify handlers that a page is about to be processed.
+
+        Hook for the [`on_page_markdown` event](https://www.mkdocs.org/user-guide/plugins/#on_page_markdown).
+        Fires [`Handlers.page_start`][mkdocstrings.Handlers.page_start] so that each
+        cached handler can prepare per-page resources (e.g. caches) before any
+        autodoc blocks are collected or rendered.
+
+        Arguments:
+            markdown: The page Markdown text (returned unchanged).
+            page: The MkDocs page object.
+            config: The MkDocs config object.
+            **kwargs: Additional keyword arguments from MkDocs.
+
+        Returns:
+            The unchanged Markdown string.
+        """
+        if self.plugin_enabled and self._handlers:
+            self.handlers.page_start(page, config)
+        return markdown
+
+    def on_page_content(self, html: str, *, page: Any, config: MkDocsConfig, **kwargs: Any) -> str | None:  # noqa: ARG002
+        """Notify handlers that a page has finished processing.
+
+        Hook for the [`on_page_content` event](https://www.mkdocs.org/user-guide/plugins/#on_page_content).
+        Fires [`Handlers.page_end`][mkdocstrings.Handlers.page_end] so that each
+        handler that participated in the current page can release per-page resources.
+
+        Arguments:
+            html: The page HTML content (returned unchanged).
+            page: The MkDocs page object.
+            config: The MkDocs config object.
+            **kwargs: Additional keyword arguments from MkDocs.
+
+        Returns:
+            The unchanged HTML string.
+        """
+        if self.plugin_enabled and self._handlers:
+            self.handlers.page_end(page, config)
+        return html
 
     @event_priority(50)  # Early, before autorefs' starts applying cross-refs and collecting backlinks.
     def _on_env_load_inventories(self, env: Environment, config: MkDocsConfig, *args: Any, **kwargs: Any) -> None:  # noqa: ARG002
