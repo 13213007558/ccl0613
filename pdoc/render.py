@@ -21,6 +21,7 @@ from pdoc.render_helpers import format_signature
 from pdoc.render_helpers import highlight
 from pdoc.render_helpers import link
 from pdoc.render_helpers import linkify
+from pdoc.render_helpers import markdown_extensions
 from pdoc.render_helpers import minify_css
 from pdoc.render_helpers import root_module_name
 from pdoc.render_helpers import to_html
@@ -45,6 +46,7 @@ def configure(
     search: bool = True,
     show_source: bool = True,
     template_directory: Path | None = None,
+    toc_depth: int = 2,
 ):
     """
     Configure the rendering output.
@@ -70,6 +72,9 @@ def configure(
     - `template_directory` can be used to set an additional (preferred) directory
       for templates. You can find an example in the main documentation of `pdoc`
       or in `examples/custom-template`.
+    - `toc_depth` controls the maximum heading level shown in the page navigation's
+      table of contents. The default is `2`, which shows H1 and H2 headings.
+      Set to `3` to also include H3 headings, `4` for H4, and so on up to `6`.
     """
     searchpath = _default_searchpath
     if template_directory:
@@ -87,6 +92,9 @@ def configure(
     env.globals["logo_link"] = logo_link
     env.globals["footer_text"] = footer_text
     env.globals["search"] = search
+
+    markdown_extensions["toc"]["depth"] = toc_depth
+    to_html.cache_clear()
 
 
 @defuse_unsafe_reprs()

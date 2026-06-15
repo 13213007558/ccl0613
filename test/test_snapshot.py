@@ -164,6 +164,7 @@ snapshots = [
             "include_undocumented": False,
         },
     ),
+    Snapshot("toc_depth", render_options={"toc_depth": 4}),
     Snapshot("with_pydantic"),
 ]
 

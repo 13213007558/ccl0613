@@ -128,6 +128,15 @@ renderopts.add_argument(
     help="A directory containing Jinja2 templates to customize output. "
     "Alternatively, put your templates in $XDG_CONFIG_HOME/pdoc and pdoc will automatically find them.",
 )
+renderopts.add_argument(
+    "--toc-depth",
+    type=int,
+    default=2,
+    metavar="N",
+    help="The maximum heading level to include in the table of contents "
+    "shown in the page navigation. The default is 2, which shows H1 and H2 headings. "
+    "Set to 3 to also include H3 headings, 4 for H4, and so on up to 6.",
+)
 
 miscargs = parser.add_argument_group(f"{white}Miscellaneous Options{default}")
 miscargs.add_argument(
@@ -192,6 +201,7 @@ def cli(args: list[str] | None = None) -> None:
         search=opts.search,
         show_source=opts.show_source,
         template_directory=opts.template_directory,
+        toc_depth=opts.toc_depth,
     )
 
     if opts.output_directory:

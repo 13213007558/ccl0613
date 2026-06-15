@@ -5,6 +5,7 @@ from collections.abc import Mapping
 import pytest
 
 from pdoc.render_helpers import edit_url
+from pdoc.render_helpers import markdown_extensions
 from pdoc.render_helpers import module_candidates
 from pdoc.render_helpers import possible_sources
 from pdoc.render_helpers import qualname_candidates
@@ -161,3 +162,61 @@ def test_mixed_toc():
 )
 def test_markdown_autolink(md, html):
     assert to_html(md) == html
+
+
+def test_toc_depth_default():
+    """By default, only H1 and H2 headings appear in the TOC (depth=2)."""
+    import pdoc.render
+
+    pdoc.render.configure()
+    try:
+        md = "# H1\n## H2\n### H3\n#### H4"
+        result = to_html(md)
+        toc = result.toc_html
+        assert "H1" in toc
+        assert "H2" in toc
+        assert "H3" not in toc
+        assert "H4" not in toc
+    finally:
+        pdoc.render.configure()
+
+
+def test_toc_depth_custom():
+    """Setting toc_depth=4 should include H1 through H4 in the TOC."""
+    import pdoc.render
+
+    pdoc.render.configure(toc_depth=4)
+    try:
+        md = "# H1\n## H2\n### H3\n#### H4\n##### H5"
+        result = to_html(md)
+        toc = result.toc_html
+        assert "H1" in toc
+        assert "H2" in toc
+        assert "H3" in toc
+        assert "H4" in toc
+        assert "H5" not in toc
+    finally:
+        pdoc.render.configure()
+
+
+def test_toc_depth_cache_invalidation():
+    """Changing toc_depth must invalidate the to_html cache so stale TOC is not served."""
+    import pdoc.render
+
+    md = "# H1\n## H2\n### H3"
+
+    pdoc.render.configure(toc_depth=2)
+    try:
+        result_depth2 = to_html(md)
+        assert "H3" not in result_depth2.toc_html
+
+        pdoc.render.configure(toc_depth=3)
+        result_depth3 = to_html(md)
+        assert "H3" in result_depth3.toc_html
+
+        # Switching back should also work (cache was cleared).
+        pdoc.render.configure(toc_depth=2)
+        result_depth2_again = to_html(md)
+        assert "H3" not in result_depth2_again.toc_html
+    finally:
+        pdoc.render.configure()
