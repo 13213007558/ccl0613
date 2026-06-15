@@ -38,3 +38,6 @@ jobs:
     # Runs a set of commands using the runners shell
     - name: Format check
       run: ./.github/workflows/format_check.sh
+
+    - name: Check doc examples
+      run: python scripts/check_doc.py
