@@ -1,3 +1,23 @@
+.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 0;
+  z-index: 9999;
+  padding: 0.75rem 1.5rem;
+  background: var(--cui-primary, #321fdb);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0 0 0.375rem 0;
+  transition: top 0.15s ease-in-out;
+
+  &:focus {
+    top: 0;
+    outline: 2px solid var(--cui-warning, #f9b115);
+    outline-offset: 2px;
+  }
+}
+
 :host::ng-deep {
   .ng-scrollbar {
     --scrollbar-padding: 1px;

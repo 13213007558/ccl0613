@@ -1,3 +1,6 @@
+<!--skip to main content (keyboard accessible)-->
+<a class="skip-link" href="#main-content">Skip to main content</a>
+
 <!--sidebar-->
 <c-sidebar
   #sidebar1="cSidebar"
@@ -34,7 +37,7 @@
     sidebarId="sidebar1"
   />
   <!--app-body-->
-  <div class="body flex-grow-1">
+  <div class="body flex-grow-1" id="main-content" tabindex="-1">
     <c-container breakpoint="lg" class="h-auto px-4">
       <router-outlet />
     </c-container>
