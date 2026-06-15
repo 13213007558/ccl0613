@@ -11,6 +11,7 @@ Basic usage:
 The dataset must be a CSV, JSON, or JSONL file with columns for captions and video paths.
 """
 
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import typer
@@ -18,11 +19,56 @@ from decode_latents import LatentsDecoder
 from process_captions import compute_captions_embeddings
 from process_videos import compute_latents, compute_scaled_resolution_buckets, parse_resolution_buckets
 from rich.console import Console
+from rich.table import Table
 
 from ltx_trainer import logger
 from ltx_trainer.gpu_utils import free_gpu_memory_context
 
 console = Console()
+
+
+@dataclass
+class PreprocessStats:
+    """Summary statistics for a single preprocessing stage."""
+
+    total: int = 0
+    recomputed: int = 0
+    reused: int = 0
+    skipped: int = 0
+
+
+@dataclass
+class PreprocessSummary:
+    """Aggregated preprocessing statistics across all stages."""
+
+    stages: dict[str, PreprocessStats] = field(default_factory=dict)
+
+    def add(self, name: str, stats: PreprocessStats) -> None:
+        self.stages[name] = stats
+
+    def display(self) -> None:
+        """Print a formatted summary table to the console."""
+        if not self.stages:
+            return
+
+        table = Table(title="Preprocessing Summary", show_header=True, header_style="bold")
+        table.add_column("Stage", style="cyan")
+        table.add_column("Total", justify="right")
+        table.add_column("Recomputed", justify="right", style="yellow")
+        table.add_column("Reused", justify="right", style="green")
+        table.add_column("Skipped", justify="right", style="dim")
+
+        for name, stats in self.stages.items():
+            table.add_row(
+                name,
+                str(stats.total),
+                str(stats.recomputed),
+                str(stats.reused),
+                str(stats.skipped),
+            )
+
+        console.print(table)
+
 
 app = typer.Typer(
     pretty_exceptions_enable=False,
@@ -51,7 +97,7 @@ def preprocess_dataset(  # noqa: PLR0913
     with_audio: bool = False,
     load_text_encoder_in_8bit: bool = False,
     overwrite: bool = False,
-) -> None:
+) -> PreprocessSummary:
     """Run the preprocessing pipeline with the given arguments."""
     # Validate dataset file
     _validate_dataset_file(dataset_file)
@@ -61,12 +107,14 @@ def preprocess_dataset(  # noqa: PLR0913
     conditions_dir = output_base / "conditions"
     latents_dir = output_base / "latents"
 
+    summary = PreprocessSummary()
+
     if lora_trigger:
         logger.info(f'LoRA trigger word "{lora_trigger}" will be prepended to all captions')
 
     with free_gpu_memory_context():
         # Process captions using the dedicated function
-        compute_captions_embeddings(
+        caption_stats = compute_captions_embeddings(
             dataset_file=dataset_file,
             output_dir=str(conditions_dir),
             model_path=model_path,
@@ -80,6 +128,7 @@ def preprocess_dataset(  # noqa: PLR0913
             load_in_8bit=load_text_encoder_in_8bit,
             overwrite=overwrite,
         )
+        summary.add("Caption Embeddings", caption_stats)
 
     # Process videos using the dedicated function
     audio_latents_dir = None
@@ -88,7 +137,7 @@ def preprocess_dataset(  # noqa: PLR0913
         audio_latents_dir = output_base / "audio_latents"
 
     with free_gpu_memory_context():
-        compute_latents(
+        video_stats = compute_latents(
             dataset_file=dataset_file,
             video_column=video_column,
             resolution_buckets=resolution_buckets,
@@ -101,6 +150,7 @@ def preprocess_dataset(  # noqa: PLR0913
             audio_output_dir=str(audio_latents_dir) if audio_latents_dir else None,
             overwrite=overwrite,
         )
+        summary.add("Video Latents", video_stats)
 
         # Process reference videos if reference_column is provided
         if reference_column:
@@ -126,7 +176,7 @@ def preprocess_dataset(  # noqa: PLR0913
 
             reference_latents_dir = output_base / "reference_latents"
 
-            compute_latents(
+            reference_stats = compute_latents(
                 dataset_file=dataset_file,
                 main_media_column=video_column,
                 video_column=reference_column,
@@ -138,6 +188,7 @@ def preprocess_dataset(  # noqa: PLR0913
                 vae_tiling=vae_tiling,
                 overwrite=overwrite,
             )
+            summary.add("Reference Latents", reference_stats)
 
     # Handle decoding if requested (for verification)
     if decode:
@@ -163,12 +214,11 @@ def preprocess_dataset(  # noqa: PLR0913
             logger.info("Decoding audio latents...")
             decoder.decode_audio(audio_latents_dir, output_base / "decoded_audio")
 
-    # Print summary
+    # Display preprocessing summary
+    summary.display()
     logger.info(f"Dataset preprocessing complete! Results saved to {output_base}")
-    if reference_column:
-        logger.info("Reference videos processed and saved to reference_latents/ directory for IC-LoRA training")
-    if with_audio:
-        logger.info("Audio latents saved to audio_latents/ directory for audio-video training")
+
+    return summary
 
 
 def _validate_dataset_file(dataset_path: str) -> None:

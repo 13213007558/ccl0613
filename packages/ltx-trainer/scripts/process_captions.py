@@ -11,11 +11,13 @@ Can be used as a standalone script:
         --model-source /path/to/ltx2.safetensors --text-encoder-path /path/to/gemma
 """
 
+from __future__ import annotations
+
 import json
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 import torch
@@ -37,6 +39,9 @@ from transformers.utils.logging import disable_progress_bar
 
 from ltx_trainer import logger
 from ltx_trainer.model_loader import load_embeddings_processor, load_text_encoder
+
+if TYPE_CHECKING:
+    from process_dataset import PreprocessStats
 
 # Disable tokenizers parallelism to avoid warnings
 os.environ["TOKENIZERS_PARALLELISM"] = "false"
@@ -235,7 +240,7 @@ def compute_captions_embeddings(  # noqa: PLR0913
     device: str = "cuda",
     load_in_8bit: bool = False,
     overwrite: bool = False,
-) -> None:
+) -> PreprocessStats:
     """
     Process captions and save text embeddings.
     Under ``accelerate launch``, each process handles an interleaved shard of
@@ -257,7 +262,12 @@ def compute_captions_embeddings(  # noqa: PLR0913
         overwrite: Re-encode every item even if its output exists. Use when rerunning with
             changed parameters (different text encoder, lora_trigger, etc.) so stale
             outputs are replaced.
+    Returns:
+        PreprocessStats summarising how many captions were recomputed vs reused.
     """
+    # Import here to avoid circular dependency at module level
+    from process_dataset import PreprocessStats
+
     console = Console()
 
     dataset = CaptionsDataset(
@@ -280,15 +290,20 @@ def compute_captions_embeddings(  # noqa: PLR0913
         )
         batch_size = 1
 
-    dataloader = _build_sharded_dataloader(
+    dataloader, todo_indices = _build_sharded_dataloader(
         dataset,
         batch_size=batch_size,
         num_workers=2,
         is_done=lambda idx: (output_path / dataset.output_paths[idx]).is_file(),
         overwrite=overwrite,
     )
+
+    total = len(dataset)
+    recomputed = len(todo_indices)
+    reused = total - recomputed
+
     if dataloader is None:
-        return
+        return PreprocessStats(total=total, recomputed=0, reused=reused)
 
     # Load text encoder and embeddings processor
     with console.status("[bold]Loading Gemma text encoder...", spinner="dots"):
@@ -351,6 +366,8 @@ def compute_captions_embeddings(  # noqa: PLR0913
 
     logger.info(f"Processed {len(dataloader.dataset):,} captions -> {output_path}")  # type: ignore[arg-type]
 
+    return PreprocessStats(total=total, recomputed=recomputed, reused=reused)
+
 
 def _atomic_save(data: Any, out: Path) -> None:  # noqa: ANN401
     """Save to ``out`` atomically via per-PID temp file + replace.
@@ -370,19 +387,20 @@ def _build_sharded_dataloader(
     num_workers: int,
     is_done: Callable[[int], bool],
     overwrite: bool,
-) -> DataLoader | None:
+) -> tuple[DataLoader | None, list[int]]:
     """Return a DataLoader over this rank's interleaved shard of ``dataset``.
     When ``overwrite`` is False, items whose outputs already exist (per
-    ``is_done``) are filtered out. Returns ``None`` if this rank has nothing
+    ``is_done``) are filtered out. Returns ``(None, [])`` if this rank has nothing
     to do, so the caller can early-return without loading any models.
+    The second element is the list of indices that will be processed.
     """
     state = PartialState()
     todo = [i for i in range(state.process_index, len(dataset), state.num_processes) if overwrite or not is_done(i)]
     if not todo:
         logger.info(f"Rank {state.process_index}/{state.num_processes}: nothing to do")
-        return None
+        return None, todo
     logger.info(f"Rank {state.process_index}/{state.num_processes}: processing {len(todo):,} of {len(dataset):,} items")
-    return DataLoader(Subset(dataset, todo), batch_size=batch_size, shuffle=False, num_workers=num_workers)
+    return DataLoader(Subset(dataset, todo), batch_size=batch_size, shuffle=False, num_workers=num_workers), todo
 
 
 @app.command()

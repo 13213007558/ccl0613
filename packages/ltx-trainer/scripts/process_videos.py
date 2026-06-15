@@ -12,12 +12,14 @@ Can be used as a standalone script:
         --output-dir /path/to/output --model-source /path/to/ltx2.safetensors
 """
 
+from __future__ import annotations
+
 import json
 import math
 import os
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -49,6 +51,9 @@ from ltx_trainer import logger
 from ltx_trainer.model_loader import load_audio_vae_encoder, load_video_vae_encoder
 from ltx_trainer.utils import open_image_as_srgb
 from ltx_trainer.video_utils import get_video_frame_count, read_video
+
+if TYPE_CHECKING:
+    from process_dataset import PreprocessStats
 
 disable_progress_bar()
 
@@ -448,7 +453,7 @@ def compute_latents(  # noqa: PLR0913, PLR0915
     with_audio: bool = False,
     audio_output_dir: str | None = None,
     overwrite: bool = False,
-) -> None:
+) -> PreprocessStats:
     """
     Process videos and save latent representations.
     Under ``accelerate launch``, each process handles an interleaved shard of
@@ -470,7 +475,12 @@ def compute_latents(  # noqa: PLR0913, PLR0915
         audio_output_dir: Directory to save audio latents (required if with_audio=True)
         overwrite: Re-process every item even if its output exists. Use when rerunning with
             changed parameters (different model, resolution, etc.) so stale outputs are replaced.
+    Returns:
+        PreprocessStats summarising how many items were recomputed, reused, or skipped.
     """
+    # Import here to avoid circular dependency at module level
+    from process_dataset import PreprocessStats
+
     if with_audio and audio_output_dir is None:
         raise ValueError("audio_output_dir must be provided when with_audio=True")
 
@@ -507,15 +517,20 @@ def compute_latents(  # noqa: PLR0913, PLR0915
             return False
         return audio_output_path is None or (audio_output_path / rel).is_file()
 
-    dataloader = _build_sharded_dataloader(
+    dataloader, todo_indices = _build_sharded_dataloader(
         dataset,
         batch_size=batch_size,
         num_workers=4,
         is_done=_is_done,
         overwrite=overwrite,
     )
+
+    total = len(dataset)
+    recomputed = len(todo_indices)
+    reused = total - recomputed
+
     if dataloader is None:
-        return
+        return PreprocessStats(total=total, recomputed=0, reused=reused)
 
     # Load video VAE encoder
     with console.status(f"[bold]Loading video VAE encoder from [cyan]{model_path}[/]...", spinner="dots"):
@@ -623,6 +638,8 @@ def compute_latents(  # noqa: PLR0913, PLR0915
             f"Audio processing: {audio_success_count} videos with audio, "
             f"{audio_skip_count} videos without audio (skipped)"
         )
+
+    return PreprocessStats(total=total, recomputed=recomputed, reused=reused, skipped=audio_skip_count)
 
 
 def encode_video(
@@ -973,19 +990,20 @@ def _build_sharded_dataloader(
     num_workers: int,
     is_done: Callable[[int], bool],
     overwrite: bool,
-) -> DataLoader | None:
+) -> tuple[DataLoader | None, list[int]]:
     """Return a DataLoader over this rank's interleaved shard of ``dataset``.
     When ``overwrite`` is False, items whose outputs already exist (per
-    ``is_done``) are filtered out. Returns ``None`` if this rank has nothing
+    ``is_done``) are filtered out. Returns ``(None, [])`` if this rank has nothing
     to do, so the caller can early-return without loading any models.
+    The second element is the list of indices that will be processed.
     """
     state = PartialState()
     todo = [i for i in range(state.process_index, len(dataset), state.num_processes) if overwrite or not is_done(i)]
     if not todo:
         logger.info(f"Rank {state.process_index}/{state.num_processes}: nothing to do")
-        return None
+        return None, todo
     logger.info(f"Rank {state.process_index}/{state.num_processes}: processing {len(todo):,} of {len(dataset):,} items")
-    return DataLoader(Subset(dataset, todo), batch_size=batch_size, shuffle=False, num_workers=num_workers)
+    return DataLoader(Subset(dataset, todo), batch_size=batch_size, shuffle=False, num_workers=num_workers), todo
 
 
 @app.command()
