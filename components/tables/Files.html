@@ -37,6 +37,38 @@
             </div>
         </div>
 
+        <!-- Bulk action toolbar -->
+        <div id="bulk-bar" class="hidden items-center justify-between px-4 py-3 mt-6 bg-blue-50 border border-blue-200 rounded-lg dark:bg-blue-900/30 dark:border-blue-800">
+            <div class="flex items-center gap-x-3">
+                <span class="text-sm font-medium text-blue-700 dark:text-blue-300">
+                    <span id="selected-count">0</span> file(s) selected
+                </span>
+            </div>
+
+            <div class="flex items-center gap-x-2">
+                <button id="bulk-download" class="inline-flex items-center gap-x-1.5 px-3 py-1.5 text-sm font-medium text-white bg-blue-500 rounded-md transition-colors duration-200 hover:bg-blue-600 dark:hover:bg-blue-400">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+                    </svg>
+                    Download
+                </button>
+
+                <button id="bulk-archive" class="inline-flex items-center gap-x-1.5 px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md transition-colors duration-200 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-600 dark:hover:bg-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z" />
+                    </svg>
+                    Archive
+                </button>
+
+                <button id="bulk-clear" class="inline-flex items-center gap-x-1.5 px-3 py-1.5 text-sm font-medium text-gray-500 transition-colors duration-200 rounded-md hover:text-gray-700 hover:bg-gray-100 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-700">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-4 h-4">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                    Clear
+                </button>
+            </div>
+        </div>
+
         <div class="flex flex-col mt-6">
             <div class="-mx-4 -my-2 overflow-x-auto sm:-mx-6 lg:-mx-8">
                 <div class="inline-block min-w-full py-2 align-middle md:px-6 lg:px-8">
@@ -46,7 +78,7 @@
                                 <tr>
                                     <th scope="col" class="py-3.5 px-4 text-sm font-normal text-left rtl:text-right text-gray-500 dark:text-gray-400">
                                         <div class="flex items-center gap-x-3">
-                                            <input type="checkbox" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
+                                            <input type="checkbox" id="select-all" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
                                             <span>File name</span>
                                         </div>
                                     </th>
@@ -76,7 +108,7 @@
                                 <tr>
                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                         <div class="inline-flex items-center gap-x-3">
-                                            <input type="checkbox" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
+                                            <input type="checkbox" class="row-checkbox text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
 
                                             <div class="flex items-center gap-x-2">
                                                 <div class="flex items-center justify-center w-8 h-8 text-blue-500 bg-blue-100 rounded-full dark:bg-gray-800">
@@ -110,7 +142,7 @@
                                 <tr>
                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                         <div class="inline-flex items-center gap-x-3">
-                                            <input type="checkbox" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
+                                            <input type="checkbox" class="row-checkbox text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
 
                                             <div class="flex items-center gap-x-2">
                                                 <div class="flex items-center justify-center w-8 h-8 text-blue-500 bg-blue-100 rounded-full dark:bg-gray-800">
@@ -144,7 +176,7 @@
                                 <tr>
                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                         <div class="inline-flex items-center gap-x-3">
-                                            <input type="checkbox" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
+                                            <input type="checkbox" class="row-checkbox text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
 
                                             <div class="flex items-center gap-x-2">
                                                 <div class="flex items-center justify-center w-8 h-8 text-blue-500 bg-blue-100 rounded-full dark:bg-gray-800">
@@ -178,7 +210,7 @@
                                 <tr>
                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                         <div class="inline-flex items-center gap-x-3">
-                                            <input type="checkbox" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
+                                            <input type="checkbox" class="row-checkbox text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
 
                                             <div class="flex items-center gap-x-2">
                                                 <div class="flex items-center justify-center w-8 h-8 text-blue-500 bg-blue-100 rounded-full dark:bg-gray-800">
@@ -212,7 +244,7 @@
                                 <tr>
                                     <td class="px-4 py-4 text-sm font-medium text-gray-700 whitespace-nowrap">
                                         <div class="inline-flex items-center gap-x-3">
-                                            <input type="checkbox" class="text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
+                                            <input type="checkbox" class="row-checkbox text-blue-500 border-gray-300 rounded dark:bg-gray-900 dark:ring-offset-gray-900 dark:border-gray-700">
 
                                             <div class="flex items-center gap-x-2">
                                                 <div class="flex items-center justify-center w-8 h-8 text-blue-500 bg-blue-100 rounded-full dark:bg-gray-800">
@@ -281,6 +313,83 @@
             </a>
         </div>
     </section>
+    <script>
+        (function () {
+            const selectAll = document.getElementById('select-all');
+            const checkboxes = document.querySelectorAll('.row-checkbox');
+            const bulkBar = document.getElementById('bulk-bar');
+            const countEl = document.getElementById('selected-count');
+            const clearBtn = document.getElementById('bulk-clear');
+            const downloadBtn = document.getElementById('bulk-download');
+            const archiveBtn = document.getElementById('bulk-archive');
+
+            function updateBulkBar() {
+                const checked = document.querySelectorAll('.row-checkbox:checked');
+                const count = checked.length;
+                countEl.textContent = count;
+
+                if (count > 0) {
+                    bulkBar.classList.remove('hidden');
+                    bulkBar.classList.add('flex');
+                } else {
+                    bulkBar.classList.add('hidden');
+                    bulkBar.classList.remove('flex');
+                }
+
+                // Update select-all state
+                if (count === checkboxes.length) {
+                    selectAll.checked = true;
+                    selectAll.indeterminate = false;
+                } else if (count > 0) {
+                    selectAll.checked = false;
+                    selectAll.indeterminate = true;
+                } else {
+                    selectAll.checked = false;
+                    selectAll.indeterminate = false;
+                }
+
+                // Highlight selected rows
+                checkboxes.forEach(function (cb) {
+                    const row = cb.closest('tr');
+                    if (cb.checked) {
+                        row.classList.add('bg-blue-50', 'dark:bg-blue-900/20');
+                    } else {
+                        row.classList.remove('bg-blue-50', 'dark:bg-blue-900/20');
+                    }
+                });
+            }
+
+            selectAll.addEventListener('change', function () {
+                checkboxes.forEach(function (cb) {
+                    cb.checked = selectAll.checked;
+                });
+                updateBulkBar();
+            });
+
+            checkboxes.forEach(function (cb) {
+                cb.addEventListener('change', updateBulkBar);
+            });
+
+            clearBtn.addEventListener('click', function () {
+                selectAll.checked = false;
+                selectAll.indeterminate = false;
+                checkboxes.forEach(function (cb) {
+                    cb.checked = false;
+                });
+                updateBulkBar();
+            });
+
+            downloadBtn.addEventListener('click', function () {
+                const checked = document.querySelectorAll('.row-checkbox:checked');
+                alert('Download ' + checked.length + ' file(s)');
+            });
+
+            archiveBtn.addEventListener('click', function () {
+                const checked = document.querySelectorAll('.row-checkbox:checked');
+                alert('Archive ' + checked.length + ' file(s)');
+            });
+        })();
+    </script>
 </body>
 
 </html>
