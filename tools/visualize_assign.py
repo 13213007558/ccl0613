@@ -61,6 +61,30 @@ def assign_vis_parser():
     return parser
 
 
+def _print_vis_summary(exp: Exp, args):
+    """Print a human-readable summary before visualization starts."""
+    exp_source = args.exp_file if args.exp_file else f"builtin ({args.name})"
+    vis_dir = os.path.join(exp.output_dir, args.experiment_name, "vis")
+    devices = args.devices if args.devices else "auto"
+
+    banner = (
+        "\n" + "=" * 60 + "\n"
+        "  Assignment Visualization Summary\n"
+        + "=" * 60 + "\n"
+        f"  Experiment source : {exp_source}\n"
+        f"  Experiment name   : {args.experiment_name}\n"
+        f"  Max batches       : {args.max_batch}\n"
+        f"  Batch size        : {args.batch_size}\n"
+        f"  Devices           : {devices}\n"
+        f"  Output directory  : {vis_dir}\n"
+        + "=" * 60 + "\n"
+        "The visualization images will be saved to the output directory\n"
+        "listed above. Press Ctrl+C to cancel before it starts.\n"
+        + "=" * 60 + "\n"
+    )
+    logger.info(banner)
+
+
 @logger.catch
 def main(exp: Exp, args):
     if exp.seed is not None:
@@ -76,6 +100,8 @@ def main(exp: Exp, args):
     # set environment variables for distributed training
     configure_omp()
     cudnn.benchmark = True
+
+    _print_vis_summary(exp, args)
 
     visualizer = AssignVisualizer(exp, args)
     visualizer.train()

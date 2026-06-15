@@ -1,18 +1,20 @@
 # Visualize label assignment
 
-This tutorial explains how to visualize your label asssignment result when training with YOLOX.
+This tutorial explains how to visualize your label assignment result when training with YOLOX.
 
 ## 1. Visualization command
 
-We provide a visualization tool to help you visualize your label assignment result. You can find it in [`tools/visualize_assignment.py`](../tools/visualize_assign.py).
+We provide a visualization tool to help you visualize your label assignment result. You can find it in [`tools/visualize_assign.py`](../tools/visualize_assign.py).
 
 Here is an example of command to visualize your label assignment result:
 
 ```shell
-python3 tools/visualize_assign.py -f /path/to/your/exp.py yolox-s -d 1 -b 8 --max-batch 2
+python3 tools/visualize_assign.py -f /path/to/your/exp.py -n yolox-s -d 1 -b 8 --max-batch 2
 ```
 
 `max-batch` here means the maximum number of batches to visualize. The default value is 1, which the tool means only visualize the first batch.
+
+Before processing, the tool will print a summary banner showing the experiment source, max batches, batch size, devices, and output directory, so you can confirm the settings before visualization begins.
 
 By the way, the mosaic augmentation is used in default dataloader, so you can also see the mosaic result here.
 
