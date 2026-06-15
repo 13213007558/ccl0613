@@ -11,9 +11,11 @@ import { DocsCalloutComponent } from '@docs-components/public-api';
 })
 export class ChartsComponent {
 
-  options = {
-    maintainAspectRatio: false
-  };
+  // Page-level legend visibility, toggled by the switch in the template.
+  legendVisible = true;
+
+  // Built from component state so each toggle yields a NEW options object reference.
+  options = this.buildChartOptions();
 
   months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -137,6 +139,36 @@ export class ChartsComponent {
 
   get randomData() {
     return Math.round(Math.random() * 100);
+  }
+
+  /** Toggle handler for the page-level "Show chart legends" switch. */
+  setLegendVisible(visible: boolean): void {
+    this.legendVisible = visible;
+    // New options reference so the change is detected instead of mutating the shared static options.
+    this.options = this.buildChartOptions();
+    // @coreui/angular-chartjs only re-renders when the `data` input reference changes,
+    // so hand every chart a fresh reference with identical content to apply the new options.
+    this.refreshChartData();
+  }
+
+  private buildChartOptions() {
+    return {
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          display: this.legendVisible
+        }
+      }
+    };
+  }
+
+  private refreshChartData(): void {
+    this.chartBarData = { ...this.chartBarData };
+    this.chartLineData = { ...this.chartLineData };
+    this.chartDoughnutData = { ...this.chartDoughnutData };
+    this.chartPieData = { ...this.chartPieData };
+    this.chartPolarAreaData = { ...this.chartPolarAreaData };
+    this.chartRadarData = { ...this.chartRadarData };
   }
 
 }

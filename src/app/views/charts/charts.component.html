@@ -5,6 +5,22 @@
       <br>
     </app-docs-callout>
   </c-col>
+  <c-col xs="12">
+    <div class="d-flex align-items-center mb-4">
+      <div class="form-check form-switch mb-0">
+        <input
+          #legendToggle
+          class="form-check-input"
+          type="checkbox"
+          role="switch"
+          id="legendToggle"
+          [checked]="legendVisible"
+          (change)="setLegendVisible(legendToggle.checked)"
+        />
+        <label class="form-check-label" for="legendToggle">Show chart legends</label>
+      </div>
+    </div>
+  </c-col>
   <c-col xs="12" lg="6">
     <c-card class="mb-4">
       <c-card-header>

@@ -32,3 +32,48 @@ describe('ChartsComponent', () => {
     }).not.toThrow();
   });
 });
+
+describe('ChartsComponent legend toggle', () => {
+  it('defaults to showing legends', () => {
+    const component = new ChartsComponent();
+    expect(component.legendVisible).toBe(true);
+    expect((component.options as any).plugins.legend.display).toBe(true);
+  });
+
+  it('regenerates a new options reference reflecting the legend state', () => {
+    const component = new ChartsComponent();
+    const initialOptions = component.options;
+
+    component.setLegendVisible(false);
+
+    expect(component.legendVisible).toBe(false);
+    expect(component.options).not.toBe(initialOptions);
+    expect((component.options as any).plugins.legend.display).toBe(false);
+  });
+
+  it('refreshes each chart data reference without changing its content', () => {
+    const component = new ChartsComponent();
+    const before = {
+      bar: component.chartBarData,
+      line: component.chartLineData,
+      doughnut: component.chartDoughnutData,
+      pie: component.chartPieData,
+      polarArea: component.chartPolarAreaData,
+      radar: component.chartRadarData
+    };
+
+    component.setLegendVisible(false);
+
+    // New container references trigger the chartjs wrapper's data-driven re-render...
+    expect(component.chartBarData).not.toBe(before.bar);
+    expect(component.chartLineData).not.toBe(before.line);
+    expect(component.chartDoughnutData).not.toBe(before.doughnut);
+    expect(component.chartPieData).not.toBe(before.pie);
+    expect(component.chartPolarAreaData).not.toBe(before.polarArea);
+    expect(component.chartRadarData).not.toBe(before.radar);
+
+    // ...while the underlying data (datasets) stays identical.
+    expect(component.chartBarData.datasets).toBe(before.bar.datasets);
+    expect(component.chartRadarData.datasets).toBe(before.radar.datasets);
+  });
+});
