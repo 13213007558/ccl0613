@@ -19,12 +19,23 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import numpy as np
-from resampy import resample
+from resampy import resample as _resampy_resample
 
 from .log import Code, warning, info, debug, ModuleError
 from . import Config
 from .dsp import size, is_mono, is_stereo, mono_to_stereo, count_max_peaks
 from .utils import time_str
+
+
+def _get_resample_func(config: "Config"):
+    """Return the resampler callable to use.
+
+    Defaults to :func:`resampy.resample` when ``config.resampler`` is
+    ``None``; otherwise returns the user-supplied callable.  Either way
+    the callable must honour the signature
+    ``(array, orig_sr, target_sr, axis=0) -> ndarray``.
+    """
+    return config.resampler if config.resampler is not None else _resampy_resample
 
 
 def __check_sample_rate(
@@ -34,11 +45,13 @@ def __check_sample_rate(
     name: str,
     log_handler,
     log_code: Code,
+    config: "Config",
 ) -> (np.ndarray, int):
     if sample_rate != required_sample_rate:
         debug(
             f"Resampling {name} audio from {sample_rate} Hz to {required_sample_rate} Hz..."
         )
+        resample = _get_resample_func(config)
         array = resample(array, sample_rate, required_sample_rate, axis=0)
         log_handler(log_code)
     return array, required_sample_rate
@@ -123,6 +136,7 @@ def check(
         Code.WARNING_TARGET_IS_RESAMPLED
         if name == "TARGET"
         else Code.INFO_REFERENCE_IS_RESAMPLED,
+        config,
     )
 
     if name == "TARGET":

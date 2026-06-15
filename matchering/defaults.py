@@ -19,7 +19,15 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
 import math
+from typing import Callable, Optional
 from .log import debug
+
+
+# Type alias for a resampler callable.
+# Signature: (array, orig_sr, target_sr, *, axis) -> np.ndarray
+# Compatible with ``resampy.resample`` and ``scipy.signal.resample_poly``
+# (via a thin wrapper).
+ResamplerFunc = Callable
 
 
 class LimiterConfig:
@@ -81,6 +89,7 @@ class Config:
         preview_fade_coefficient: float = 8,
         temp_folder: str = None,
         limiter: LimiterConfig = LimiterConfig(),
+        resampler: Optional[ResamplerFunc] = None,
     ):
         assert internal_sample_rate > 0
         assert isinstance(internal_sample_rate, int)
@@ -153,3 +162,10 @@ class Config:
 
         assert isinstance(limiter, LimiterConfig)
         self.limiter = limiter
+
+        # resampler: pluggable backend. ``None`` means use the built-in
+        # ``resampy.resample``. When provided, the callable must accept
+        # ``(array, orig_sr, target_sr, axis)`` and return an ndarray —
+        # the same signature as ``resampy.resample``.
+        assert resampler is None or callable(resampler)
+        self.resampler = resampler
