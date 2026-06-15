@@ -53,15 +53,26 @@ async def insert_page(fs):
 async def insert_chunk(fs):
     _idx = [0]
 
-    async def _insert(doc_id: str, kb_id: str, content: str, page: int = 1, breadcrumb: str = ""):
+    async def _insert(
+        doc_id: str, kb_id: str, content: str, page: int = 1, breadcrumb: str = "",
+        source_content: str | None = None, annotations_text: str | None = None,
+        has_highlight: bool = False,
+    ):
         from vaultfs.sqlite import SqliteVaultFS
         db = SqliteVaultFS._db_or_raise()
         chunk_id = str(uuid.uuid4())
+        # When source_content / annotations_text aren't given, derive them
+        # from `content` so existing callers keep working unchanged.
+        src = source_content if source_content is not None else content
+        ann = annotations_text
+        mat = content  # FTS-indexed materialized column
         await db.execute(
             "INSERT INTO document_chunks (id, document_id, "
-            "chunk_index, content, page, header_breadcrumb, token_count) "
-            "VALUES (?, ?, ?, ?, ?, ?, 10)",
-            (chunk_id, doc_id, _idx[0], content, page, breadcrumb),
+            "chunk_index, content, source_content, annotations_text, "
+            "has_highlight, page, header_breadcrumb, token_count) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 10)",
+            (chunk_id, doc_id, _idx[0], mat, src, ann,
+             1 if has_highlight else 0, page, breadcrumb),
         )
         _idx[0] += 1
         await db.commit()

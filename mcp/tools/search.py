@@ -111,7 +111,22 @@ class SearchHandler:
                 scope_msg = f" (annotated only{scope_msg})"
             return f"No matches for `{query}` in {self.slug}{scope_msg}."
 
-        lines = [f"**{len(matches)} result(s)** for `{query}`:\n"]
+        # Count hits by source: source-only, note-only, both
+        source_only = sum(1 for m in matches if m.get("source_hit") and not m.get("annotation_hit"))
+        note_only = sum(1 for m in matches if m.get("annotation_hit") and not m.get("source_hit"))
+        both = sum(1 for m in matches if m.get("source_hit") and m.get("annotation_hit"))
+
+        # Build summary: "2 source, 1 note, 1 both"
+        parts = []
+        if source_only:
+            parts.append(f"{source_only} source")
+        if note_only:
+            parts.append(f"{note_only} note")
+        if both:
+            parts.append(f"{both} both")
+        breakdown = ", ".join(parts) if parts else "source"
+
+        lines = [f"**{len(matches)} result(s)** for `{query}` ({breakdown}):\n"]
         for m in matches:
             lines.append(self._format_search_result(m, query))
 

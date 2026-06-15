@@ -758,3 +758,260 @@ class TestSearchDeleteLifecycle:
         assert "Deleted" in delete_result
 
         assert await instance.get_document(kb_id, "lifecycle.md", "/") is None
+
+
+class TestSearchHitCountSummary:
+    """Tests for the hit-count breakdown header in search results."""
+
+    async def test_source_only_chunk_counted(self, fs, insert_chunk):
+        """A chunk whose source_content matches but has no annotations → counted as 'source'."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        doc = await instance.create_document(
+            kb_id, "paper.pdf", "Paper", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc["id"]), kb_id,
+            content="quantum entanglement is fascinating",
+            source_content="quantum entanglement is fascinating",
+            annotations_text=None,
+            has_highlight=False,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10)
+
+        assert "1 result(s)" in result
+        assert "1 source" in result
+        # No note / both counts
+        assert "note" not in result.split("\n")[0]
+
+    async def test_note_only_chunk_counted(self, fs, insert_chunk):
+        """A chunk where annotations_text matches but source_content doesn't → counted as 'note'."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        doc = await instance.create_document(
+            kb_id, "thesis.pdf", "Thesis", "/", "pdf", "", ["tag"],
+        )
+        # content must contain the query for FTS5 to find it
+        await insert_chunk(
+            str(doc["id"]), kb_id,
+            content="some filler text\n\n[^user-1]: User highlighted quantum — user note: key concept",
+            source_content="some filler text about unrelated things",
+            annotations_text="[^user-1]: User highlighted quantum — user note: key concept",
+            has_highlight=True,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10)
+
+        assert "1 result(s)" in result
+        assert "1 note" in result
+        assert "[matched: note]" in result
+
+    async def test_source_and_note_chunk_counted(self, fs, insert_chunk):
+        """A chunk where both source and annotations match → counted as 'both'."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        doc = await instance.create_document(
+            kb_id, "article.pdf", "Article", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc["id"]), kb_id,
+            content="quantum mechanics explained\n\n[^user-1]: User highlighted quantum — note: important",
+            source_content="quantum mechanics explained",
+            annotations_text="[^user-1]: User highlighted quantum — note: important",
+            has_highlight=True,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10)
+
+        assert "1 result(s)" in result
+        assert "1 both" in result
+        assert "[matched: source+note]" in result
+
+    async def test_mixed_hits_summary_breakdown(self, fs, insert_chunk):
+        """Multiple chunks with different hit types produce a correct combined breakdown."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        # Source-only chunk
+        doc1 = await instance.create_document(
+            kb_id, "src-only.pdf", "SrcOnly", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc1["id"]), kb_id,
+            content="quantum physics is great",
+            source_content="quantum physics is great",
+            annotations_text=None,
+            has_highlight=False,
+        )
+
+        # Note-only chunk
+        doc2 = await instance.create_document(
+            kb_id, "note-only.pdf", "NoteOnly", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc2["id"]), kb_id,
+            content="unrelated body\n\n[^user-1]: quantum is cool note",
+            source_content="unrelated body text here",
+            annotations_text="[^user-1]: quantum is cool note",
+            has_highlight=True,
+        )
+
+        # Both-sides chunk
+        doc3 = await instance.create_document(
+            kb_id, "both.pdf", "Both", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc3["id"]), kb_id,
+            content="quantum theory rocks\n\n[^user-2]: quantum rocks note",
+            source_content="quantum theory rocks",
+            annotations_text="[^user-2]: quantum rocks note",
+            has_highlight=True,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10)
+
+        assert "3 result(s)" in result
+        # All three categories present in the header
+        header_line = result.split("\n")[0]
+        assert "1 source" in header_line
+        assert "1 note" in header_line
+        assert "1 both" in header_line
+
+    async def test_scope_source_preserved(self, fs, insert_chunk):
+        """scope='source' only returns chunks where source_content matches."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        # Source-only chunk (should appear)
+        doc1 = await instance.create_document(
+            kb_id, "src.pdf", "Src", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc1["id"]), kb_id,
+            content="quantum in source text",
+            source_content="quantum in source text",
+            annotations_text=None,
+            has_highlight=False,
+        )
+
+        # Note-only chunk (should be filtered out)
+        doc2 = await instance.create_document(
+            kb_id, "note.pdf", "Note", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc2["id"]), kb_id,
+            content="filler body\n\n[^u]: quantum annotation",
+            source_content="filler body no match",
+            annotations_text="[^u]: quantum annotation",
+            has_highlight=True,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10, scope="source")
+
+        assert "1 result(s)" in result
+        assert "src.pdf" in result
+        assert "note.pdf" not in result
+
+    async def test_scope_annotations_preserved(self, fs, insert_chunk):
+        """scope='annotations' only returns chunks where annotations_text matches."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        # Source-only chunk (should be filtered out)
+        doc1 = await instance.create_document(
+            kb_id, "src.pdf", "Src", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc1["id"]), kb_id,
+            content="quantum in source only",
+            source_content="quantum in source only",
+            annotations_text=None,
+            has_highlight=False,
+        )
+
+        # Note-only chunk (should appear)
+        doc2 = await instance.create_document(
+            kb_id, "note.pdf", "Note", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc2["id"]), kb_id,
+            content="body text\n\n[^u]: quantum in note",
+            source_content="body text nothing here",
+            annotations_text="[^u]: quantum in note",
+            has_highlight=True,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10, scope="annotations")
+
+        assert "1 result(s)" in result
+        assert "note.pdf" in result
+        assert "src.pdf" not in result
+
+    async def test_annotated_only_preserved(self, fs, insert_chunk):
+        """annotated_only=True restricts to chunks with has_highlight=1."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        # Annotated chunk
+        doc1 = await instance.create_document(
+            kb_id, "ann.pdf", "Ann", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc1["id"]), kb_id,
+            content="quantum discovery here",
+            source_content="quantum discovery here",
+            annotations_text="[^u]: quantum note",
+            has_highlight=True,
+        )
+
+        # Non-annotated chunk
+        doc2 = await instance.create_document(
+            kb_id, "plain.pdf", "Plain", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc2["id"]), kb_id,
+            content="quantum something else",
+            source_content="quantum something else",
+            annotations_text=None,
+            has_highlight=False,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10, annotated_only=True)
+
+        assert "1 result(s)" in result
+        assert "ann.pdf" in result
+        assert "plain.pdf" not in result
+
+    async def test_annotated_source_only_marker(self, fs, insert_chunk):
+        """A chunk with highlights but match only in source gets [annotated] marker."""
+        instance, kb_id = fs
+        from tools.search import SearchHandler
+
+        doc = await instance.create_document(
+            kb_id, "mixed.pdf", "Mixed", "/", "pdf", "", ["tag"],
+        )
+        await insert_chunk(
+            str(doc["id"]), kb_id,
+            content="quantum source text\n\n[^u]: unrelated annotation",
+            source_content="quantum source text",
+            annotations_text="[^u]: unrelated annotation",
+            has_highlight=True,
+        )
+
+        searcher = SearchHandler(instance, _make_kb(kb_id))
+        result = await searcher.search_chunks("quantum", "*", None, 10)
+
+        assert "1 result(s)" in result
+        assert "1 source" in result
+        assert "[annotated]" in result
