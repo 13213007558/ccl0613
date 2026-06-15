@@ -4,6 +4,8 @@
 
 ## Unreleased: pdoc next
 
+- Search results now link directly to the matching docstring section
+  (e.g. *Parameters*, *Returns*, or *Examples*) instead of the top of the object.
 - Fix incorrect ordering of `start-after`/`end-before` in RST include directives.
   ([#876](https://github.com/mitmproxy/pdoc/pull/876), @JohanKarlbergg)
 - Support Pydantic [`computed_field`](https://docs.pydantic.dev/2.0/usage/computed_fields/) descriptions ([#855](https://github.com/mitmproxy/pdoc/pull/855), @avhz)

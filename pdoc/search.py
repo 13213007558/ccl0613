@@ -14,6 +14,8 @@ The browser's built-in search functionality will provide a better user experienc
 
 The search functionality covers all documented elements and their docstrings.
 You may find documentation objects using their name, arguments, or type annotations; the source code is not considered.
+Long docstrings are additionally split into their individual sections (for example *Parameters*, *Returns*, or
+*Examples*), so that a query matching a section links straight to that heading rather than the top of the object.
 
 ##### Search Performance
 
@@ -56,6 +58,7 @@ import textwrap
 
 import pdoc.doc
 from pdoc.render_helpers import format_signature
+from pdoc.render_helpers import split_sections
 from pdoc.render_helpers import to_html
 from pdoc.render_helpers import to_markdown
 
@@ -73,17 +76,35 @@ def make_index(
     documents = []
     for modname, module in all_modules.items():
 
-        def make_item(doc: pdoc.doc.Doc, **kwargs) -> dict[str, str]:
-            # TODO: We could be extra fancy here and split `doc.docstring` by toc sections.
-            ret = {
+        def make_item(doc: pdoc.doc.Doc, **kwargs) -> list[dict[str, str]]:
+            full_doc = to_html(to_markdown(doc.docstring, module, default_docformat))
+            # Split long docstrings into their sections (Parameters, Returns, Examples, ...)
+            # so that a query matching a section can link straight to it. The object's own
+            # entry keeps the intro text before the first section.
+            intro, sections = split_sections(full_doc, doc.qualname)
+            primary = {
                 "fullname": doc.fullname,
                 "modulename": doc.modulename,
                 "qualname": doc.qualname,
                 "kind": doc.kind,
-                "doc": to_html(to_markdown(doc.docstring, module, default_docformat)),
+                "doc": intro,
                 **kwargs,
             }
-            return {k: v for k, v in ret.items() if v}
+            items = [{k: v for k, v in primary.items() if v}]
+            for anchor, heading, section_doc in sections:
+                section = {
+                    # `fullname` is the elasticlunr ref and only needs to be unique; the "/"
+                    # ensures it never collides with an object's dotted fullname.
+                    "fullname": f"{doc.modulename}/{anchor}",
+                    "modulename": doc.modulename,
+                    "qualname": doc.qualname,
+                    "kind": "section",
+                    "doc": section_doc,
+                    "anchor": anchor,
+                    "heading": heading,
+                }
+                items.append({k: v for k, v in section.items() if v})
+            return items
 
         # TODO: Instead of building our own JSON objects here we could also use module.html.jinja2's member()
         #  implementation to render HTML for each documentation object and then implement a elasticlunr tokenizer that
@@ -92,22 +113,22 @@ def make_index(
         def make_index(mod: pdoc.doc.Namespace, **extra):
             if not is_public(mod):
                 return
-            yield make_item(mod, **extra)
+            yield from make_item(mod, **extra)
             for m in mod.own_members:
                 if isinstance(m, pdoc.doc.Variable) and is_public(m):
-                    yield make_item(
+                    yield from make_item(
                         m,
                         annotation=html.escape(m.annotation_str),
                         default_value=html.escape(m.default_value_str),
                     )
                 elif isinstance(m, pdoc.doc.Function) and is_public(m):
                     if m.name == "__init__":
-                        yield make_item(
+                        yield from make_item(
                             m,
                             signature=format_signature(m.signature_without_self, False),
                         )
                     else:
-                        yield make_item(
+                        yield from make_item(
                             m,
                             signature=format_signature(m.signature, True),
                             funcdef=m.funcdef,

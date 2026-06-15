@@ -100,7 +100,9 @@
             for (let result of results.slice(0, 10)) {
                 let doc = result.doc;
                 let url = `{{ rootprefix }}${doc.modulename.replaceAll(".", "/")}.html`;
-                if (doc.qualname) {
+                if (doc.anchor) {
+                    url += `#${doc.anchor}`;
+                } else if (doc.qualname) {
                     url += `#${doc.qualname}`;
                 }
 
@@ -125,6 +127,9 @@
                             heading += `<span class="annotation">${doc.annotation}</span>`;
                         if (doc.default_value)
                             heading += `<span class="default_value"> = ${doc.default_value}</span>`;
+                        break;
+                    case "section":
+                        heading = `<span class="name">${doc.qualname || doc.modulename}</span><span class="search-section">${escapeHTML(doc.heading)}</span>`;
                         break;
                     default:
                         heading = `<span class="name">${doc.fullname}</span>`;

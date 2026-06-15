@@ -425,6 +425,16 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     max-height: 25vh;
 }
 
+.pdoc .search-result .search-section {
+    font-weight: bold;
+    opacity: 0.6;
+}
+.pdoc .search-result .search-section::before {
+    content: "›";
+    margin: 0 0.4em;
+    font-weight: normal;
+}
+
 .pdoc .search-result.focused > .attr {
     background-color: var(--active);
 }

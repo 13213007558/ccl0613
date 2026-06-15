@@ -2,7 +2,9 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import types
 
+import pdoc.doc
 from pdoc import search
 
 here = Path(__file__).parent
@@ -58,3 +60,51 @@ def test_precompile_index(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "pdoc failed to precompile the search index" in out
     assert "Node.js Output" in out
+
+
+def test_make_index_sections():
+    """make_index should split a sectioned docstring into the object's intro plus
+    one searchable entry per section, each linking to its own heading anchor."""
+    mod = types.ModuleType("sectionmod")
+
+    def foo():
+        pass
+
+    foo.__doc__ = (
+        "Intro paragraph.\n\n"
+        "###### Parameters\n\n"
+        "- x: the value.\n\n"
+        "###### Returns\n\n"
+        "the answer.\n"
+    )
+    foo.__module__ = "sectionmod"
+    foo.__qualname__ = "foo"
+    mod.__dict__["foo"] = foo
+    mod.__dict__["__all__"] = ["foo"]
+
+    module = pdoc.doc.Module(mod)
+    docs = search.make_index({"sectionmod": module}, lambda _: True, "markdown")
+
+    # all elasticlunr refs must be unique
+    refs = [d["fullname"] for d in docs]
+    assert len(refs) == len(set(refs))
+    by_ref = {d["fullname"]: d for d in docs}
+
+    # the object entry keeps only the intro text before the first section
+    obj = by_ref["sectionmod.foo"]
+    assert obj["kind"] == "function"
+    assert "Intro paragraph" in obj["doc"]
+    assert "the answer" not in obj["doc"]
+    assert "Parameters" not in obj["doc"]
+
+    # each section becomes its own entry linking to its heading anchor
+    sections = [d for d in docs if d["kind"] == "section"]
+    assert [(s["anchor"], s["heading"]) for s in sections] == [
+        ("foo/parameters", "Parameters"),
+        ("foo/returns", "Returns"),
+    ]
+    returns = by_ref["sectionmod/foo/returns"]
+    assert "the answer" in returns["doc"]
+    assert returns["qualname"] == "foo"
+    # the "/" in the ref guarantees it never collides with the object's dotted fullname
+    assert "/" in returns["fullname"]

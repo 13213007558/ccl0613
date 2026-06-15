@@ -198,6 +198,83 @@ def to_markdown(docstring: str, module: pdoc.doc.Module, default_docformat: str)
     return docstrings.convert(docstring, docformat, module.source_file)
 
 
+_HEADING_RE = re.compile(
+    r'<h(?P<level>[1-6]) id="(?P<id>[^"]*)">(?P<text>.*?)</h(?P=level)>',
+    re.DOTALL,
+)
+"""Matches a heading emitted by markdown2's `header-ids` extra, e.g. `<h6 id="parameters">Parameters:</h6>`."""
+
+
+def section_anchor(qualname: str, slug: str) -> str:
+    """
+    Return the unique in-page id (and URL fragment) for a docstring section heading.
+
+    markdown2 derives heading ids from the heading text alone, so the same section name
+    (e.g. "Parameters") collides across objects on a page. We prefix the markdown2 slug with the
+    object's `qualname` to make it unique. The module-level docstring has an empty qualname and
+    keeps the bare slug (there is only one module docstring per page). A `/` cannot appear in a
+    Python qualname, so the result never collides with an object's own `#qualname` anchor.
+    """
+    if qualname:
+        return f"{qualname}/{slug}"
+    return slug
+
+
+def qualify_headings(html: str, qualname: str) -> Markup:
+    """
+    Rewrite docstring heading ids (and matching intra-doc links) so that they are unique on the
+    rendered page, see `section_anchor`. This makes it possible to link search results directly
+    to a section such as `Parameters` or `Returns`.
+
+    For the module-level docstring (`qualname == ""`) this is a no-op.
+    """
+    if not qualname:
+        return Markup(html)
+
+    slugs = {m["id"] for m in _HEADING_RE.finditer(html) if m["id"]}
+    if not slugs:
+        return Markup(html)
+
+    def repl_heading(m: re.Match) -> str:
+        slug = m["id"]
+        anchor = section_anchor(qualname, slug) if slug else slug
+        return f'<h{m["level"]} id="{anchor}">{m["text"]}</h{m["level"]}>'
+
+    html = _HEADING_RE.sub(repl_heading, html)
+
+    def repl_href(m: re.Match) -> str:
+        slug = m["slug"]
+        if slug in slugs:
+            return f'href="#{section_anchor(qualname, slug)}"'
+        return m[0]
+
+    html = re.sub(r'href="#(?P<slug>[^"]*)"', repl_href, html)
+    return Markup(html)
+
+
+def split_sections(html: str, qualname: str) -> tuple[str, list[tuple[str, str, str]]]:
+    """
+    Split rendered docstring HTML into its leading intro and a list of sections.
+
+    Returns `(intro_html, sections)`, where `sections` is a list of
+    `(anchor, heading_text, section_html)` tuples. A section spans one heading up to the next
+    heading. The `anchor` matches the id that `qualify_headings` assigns on the rendered page,
+    so a search result can link straight to it. Docstrings without headings yield `(html, [])`.
+    """
+    matches = [m for m in _HEADING_RE.finditer(html) if m["id"]]
+    if not matches:
+        return html, []
+
+    intro = html[: matches[0].start()]
+    sections = []
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(html)
+        anchor = section_anchor(qualname, m["id"])
+        heading_text = re.sub(r"<[^>]+>", "", m["text"]).strip().rstrip(":").strip()
+        sections.append((anchor, heading_text, html[m.start() : end]))
+    return intro, sections
+
+
 def possible_sources(
     all_modules: Collection[str], identifier: str
 ) -> Iterable[tuple[str, str]]:

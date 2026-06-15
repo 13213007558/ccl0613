@@ -22,6 +22,7 @@ from pdoc.render_helpers import highlight
 from pdoc.render_helpers import link
 from pdoc.render_helpers import linkify
 from pdoc.render_helpers import minify_css
+from pdoc.render_helpers import qualify_headings
 from pdoc.render_helpers import root_module_name
 from pdoc.render_helpers import to_html
 from pdoc.render_helpers import to_markdown_with_context
@@ -193,6 +194,7 @@ env.filters["format_signature"] = format_signature
 env.filters["linkify"] = linkify
 env.filters["link"] = link
 env.filters["minify_css"] = minify_css
+env.filters["qualify_headings"] = qualify_headings
 env.globals["__version__"] = pdoc.__version__
 env.globals["env"] = os.environ
 env.globals["warn"] = warnings.warn
