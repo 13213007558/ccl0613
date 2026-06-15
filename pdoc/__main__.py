@@ -43,6 +43,15 @@ mainargs.add_argument(
     type=Path,
     help="Write rendered documentation to the specified directory, don't start a webserver.",
 )
+mainargs.add_argument(
+    "--summary-file",
+    metavar="FILE",
+    type=Path,
+    default=None,
+    help="When used with --output-directory, additionally write a machine-readable JSON summary of the "
+    "generated site (root module, whether search is enabled, and the name and relative path of every "
+    "generated module page) to the given file.",
+)
 
 renderopts = parser.add_argument_group(f"{white}Customize Rendering{default}")
 renderopts.add_argument(
@@ -177,6 +186,9 @@ def cli(args: list[str] | None = None) -> None:
         )
         sys.exit(1)
 
+    if opts.summary_file and not opts.output_directory:
+        parser.error("--summary-file requires --output-directory.")
+
     warnings.showwarning = _nicer_showwarning
 
     pdoc.render.configure(
@@ -198,6 +210,7 @@ def cli(args: list[str] | None = None) -> None:
         pdoc.pdoc(
             *opts.modules,
             output_directory=opts.output_directory,
+            summary_file=opts.summary_file,
         )
         return
     else:

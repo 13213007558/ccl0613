@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import call
 from unittest.mock import patch
@@ -20,6 +21,74 @@ def test_cli(capsys, tmp_path):
     with pytest.raises(SystemExit, match="1"):
         cli([])
     assert capsys.readouterr().out.startswith("usage:")
+
+
+def test_cli_summary_file(tmp_path):
+    out = tmp_path / "site"
+    summary_path = tmp_path / "build" / "summary.json"  # parent must be created
+    cli(
+        [
+            str(here / "testdata" / "demopackage"),
+            "!demopackage.child_excluded",
+            "-o",
+            str(out),
+            "--summary-file",
+            str(summary_path),
+        ]
+    )
+
+    summary = json.loads(summary_path.read_text())
+    assert summary["root_module"] == "demopackage"
+    assert summary["search"] == (out / "search.js").exists()
+
+    # The recorded pages match exactly the module pages written to disk.
+    listed = {m["path"] for m in summary["modules"]}
+    written = {
+        p.relative_to(out).as_posix()
+        for p in out.rglob("*.html")
+        if p.name != "index.html"
+    }
+    assert listed == written
+    for module in summary["modules"]:
+        assert (out / module["path"]).is_file()
+
+    # Excluded module is neither generated nor listed.
+    names = {m["name"] for m in summary["modules"]}
+    assert "demopackage.child_excluded" not in names
+    assert not (out / "demopackage" / "child_excluded.html").exists()
+
+
+def test_cli_summary_no_search(tmp_path):
+    out = tmp_path / "site"
+    summary_path = tmp_path / "summary.json"
+    cli(
+        [
+            str(here / "testdata" / "demopackage"),
+            "!demopackage.child_excluded",
+            "-o",
+            str(out),
+            "--summary-file",
+            str(summary_path),
+            "--no-search",
+        ]
+    )
+
+    summary = json.loads(summary_path.read_text())
+    assert summary["search"] is False
+    assert not (out / "search.js").exists()
+    assert summary["modules"]
+
+
+def test_cli_summary_requires_output(capsys, tmp_path):
+    with pytest.raises(SystemExit):
+        cli(
+            [
+                str(here / "testdata" / "demo_long.py"),
+                "--summary-file",
+                str(tmp_path / "summary.json"),
+            ]
+        )
+    assert "--summary-file" in capsys.readouterr().err
 
 
 def test_cli_version(capsys):

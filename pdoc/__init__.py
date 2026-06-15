@@ -507,6 +507,7 @@ from __future__ import annotations
 __docformat__ = "markdown"  # explicitly disable rST processing in the examples above.
 __version__ = "16.0.0"  # this is read from setup.py
 
+import json
 from pathlib import Path
 from typing import overload
 
@@ -519,6 +520,7 @@ from pdoc import render
 def pdoc(
     *modules: Path | str,
     output_directory: None = None,
+    summary_file: Path | None = None,
 ) -> str:
     pass
 
@@ -527,6 +529,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path,
+    summary_file: Path | None = None,
 ) -> None:
     pass
 
@@ -534,6 +537,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path | None = None,
+    summary_file: Path | None = None,
 ) -> str | None:
     """
     Render the documentation for a list of modules.
@@ -542,6 +546,12 @@ def pdoc(
        for the first module in the list.
      - If `output_directory` is set, recursively writes the rendered output
        for all specified modules and their submodules to the target destination.
+
+    If `output_directory` and `summary_file` are both set, a machine-readable
+    JSON summary of the generated site is additionally written to `summary_file`.
+    It records the root module, whether search is enabled, and the name and
+    relative path of every generated module page. `summary_file` is ignored when
+    `output_directory` is `None`.
 
     Rendering options can be configured by calling `pdoc.render.configure` in advance.
     """
@@ -567,5 +577,20 @@ def pdoc(
     search = render.search_index(all_modules)
     if search:
         (output_directory / "search.js").write_bytes(search.encode())
+
+    if summary_file is not None:
+        summary = {
+            "root_module": render.root_module_name(all_modules),
+            "search": bool(search),
+            "modules": [
+                {
+                    "name": module.fullname,
+                    "path": f"{module.fullname.replace('.', '/')}.html",
+                }
+                for module in all_modules.values()
+            ],
+        }
+        summary_file.parent.mkdir(parents=True, exist_ok=True)
+        summary_file.write_text(json.dumps(summary, indent=2) + "\n")
 
     return None
