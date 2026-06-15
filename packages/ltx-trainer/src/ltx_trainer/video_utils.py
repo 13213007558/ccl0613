@@ -3,6 +3,7 @@ This module provides functions for reading and writing video files using PyAV,
 with optional audio support.
 """
 
+import warnings
 from fractions import Fraction
 from pathlib import Path
 from typing import Literal
@@ -72,6 +73,7 @@ def save_video(
     audio: torch.Tensor | None = None,
     audio_sample_rate: int | None = None,
     video_format: VideoFormat | None = None,
+    strict: bool = False,
 ) -> None:
     """Save a video tensor to a file using PyAV, optionally with audio.
     Args:
@@ -84,12 +86,14 @@ def save_video(
             When ``None`` (default), the layout is auto-detected using a heuristic that only
             works when ``shape[1] > 3`` — the ambiguous ``[C=3, F=3, H, W]`` / ``[F=3, C=3, H, W]``
             case requires passing this argument explicitly.
+        strict: If ``True``, raise ``ValueError`` on ambiguous input (``[3, 3, H, W]`` without
+            explicit ``video_format``). If ``False`` (default), emit a warning and assume FCHW.
     """
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Normalize to [F, H, W, C] uint8 numpy array
-    video_np = _prepare_video_array(video_tensor, video_format=video_format)
+    video_np = _prepare_video_array(video_tensor, video_format=video_format, strict=strict)
     _, height, width, _ = video_np.shape
 
     with av.open(str(output_path), mode="w") as container:
@@ -124,17 +128,41 @@ def save_video(
 def _prepare_video_array(
     video_tensor: torch.Tensor,
     video_format: VideoFormat | None = None,
+    strict: bool = False,
 ) -> np.ndarray:
     """Convert video tensor to [F, H, W, C] uint8 numpy array.
     If ``video_format`` is provided, it is trusted. Otherwise, the layout is auto-detected
     using a heuristic that only fires when ``shape[0] == 3 and shape[1] > 3`` (CFHW). The
     ambiguous ``[C=3, F=3, H, W]`` / ``[F=3, C=3, H, W]`` case cannot be disambiguated and
-    defaults to the FCHW interpretation — callers must pass ``video_format`` explicitly for
-    3-frame CFHW tensors.
+    requires explicit ``video_format``.
+
+    Args:
+        video_tensor: Input tensor with shape [C, F, H, W] or [F, C, H, W]
+        video_format: Explicit format specification ("CFHW" or "FCHW")
+        strict: If True, raise ValueError on ambiguous input; if False, emit warning
+
+    Raises:
+        ValueError: If ``strict=True`` and input is ambiguous (shape [3, 3, H, W] without
+            explicit ``video_format``)
     """
+    # Check for ambiguous case: [3, 3, H, W] without explicit format
+    if video_format is None and video_tensor.ndim == 4:
+        if video_tensor.shape[0] == 3 and video_tensor.shape[1] == 3:
+            msg = (
+                "Ambiguous video tensor shape [3, 3, H, W]. Cannot determine if this is "
+                "[C=3, F=3, H, W] (CFHW) or [F=3, C=3, H, W] (FCHW). "
+                "Please pass video_format='CFHW' or video_format='FCHW' explicitly."
+            )
+            if strict:
+                raise ValueError(msg)
+            else:
+                warnings.warn(msg + " Defaulting to FCHW interpretation.", UserWarning, stacklevel=3)
+
+    # Apply format transformation
     if video_format == "CFHW":
         video_tensor = video_tensor.permute(1, 0, 2, 3)  # [C, F, H, W] -> [F, C, H, W]
     elif video_format is None and video_tensor.shape[0] == 3 and video_tensor.shape[1] > 3:
+        # Auto-detect CFHW when first dim is 3 (channels) and second dim > 3 (frames)
         video_tensor = video_tensor.permute(1, 0, 2, 3)
 
     # Normalize to [0, 255] uint8
