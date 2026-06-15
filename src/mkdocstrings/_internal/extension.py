@@ -48,6 +48,21 @@ if TYPE_CHECKING:
 _logger = get_logger("mkdocstrings")
 
 
+def _format_yaml_snippet(yaml_block: str) -> str:
+    """Format a YAML configuration block for display in error messages.
+
+    Arguments:
+        yaml_block: The raw YAML text from the autodoc instruction.
+
+    Returns:
+        An indented, human-readable snippet, or "(empty)" if the block is blank.
+    """
+    stripped = yaml_block.strip()
+    if not stripped:
+        return "    (empty)"
+    return "\n".join(f"    {line}" for line in stripped.splitlines())
+
+
 class AutoDocProcessor(BlockProcessor):
     """Our "autodoc" Markdown block processor.
 
@@ -160,26 +175,44 @@ class AutoDocProcessor(BlockProcessor):
         Returns:
             Rendered HTML, the handler that was used, and the collected item.
         """
-        local_config = yaml.safe_load(yaml_block) or {}
-        handler_name = self._handlers.get_handler_name(local_config)
+        handler_name = "<unknown>"
+        yaml_snippet = _format_yaml_snippet(yaml_block)
 
-        _logger.debug("Using handler '%s'", handler_name)
-        handler = self._handlers.get_handler(handler_name)
+        # -- Zone A: parse configuration, resolve handler, merge options --
+        try:
+            local_config = yaml.safe_load(yaml_block) or {}
+            handler_name = self._handlers.get_handler_name(local_config)
 
-        local_options = local_config.get("options", {})
-        if heading_level:
-            # Heading level obtained from Markdown (`##`) takes precedence.
-            local_options["heading_level"] = heading_level
+            _logger.debug("Using handler '%s'", handler_name)
+            handler = self._handlers.get_handler(handler_name)
 
-        options = handler.get_options(local_options)
+            local_options = local_config.get("options", {})
+            if heading_level:
+                # Heading level obtained from Markdown (`##`) takes precedence.
+                local_options["heading_level"] = heading_level
 
+            options = handler.get_options(local_options)
+        except (PluginError, TemplateNotFound):
+            raise
+        except Exception as exc:
+            raise PluginError(
+                f"Could not parse configuration for '{identifier}' with handler '{handler_name}'.\n"
+                f"  YAML configuration:\n{yaml_snippet}\n"
+                f"  Underlying error: {exc}",
+            ) from exc
+
+        # -- Zone B: collect data --
         _logger.debug("Collecting data")
         try:
             data: CollectorItem = handler.collect(identifier, options)
         except CollectionError as exception:
             _logger.error("%s", exception)  # noqa: TRY400
-            raise PluginError(f"Could not collect '{identifier}'") from exception
+            raise PluginError(
+                f"Could not collect '{identifier}' with handler '{handler_name}'.\n"
+                f"  YAML configuration:\n{yaml_snippet}",
+            ) from exception
 
+        # -- Zone C: render (unchanged) --
         if handler_name not in self._updated_envs:  # We haven't seen this handler before on this document.
             _logger.debug("Updating handler's rendering env")
             handler._update_env(self.md, config=self._handlers._tool_config)

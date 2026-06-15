@@ -7,6 +7,8 @@ from textwrap import dedent
 from typing import TYPE_CHECKING
 
 import pytest
+import yaml
+from mkdocs.exceptions import PluginError
 
 if TYPE_CHECKING:
     from markdown import Markdown
@@ -148,7 +150,7 @@ def test_no_double_toc(ext_markdown: Markdown, expect_permalink: str) -> None:
 
 def test_use_custom_handler(ext_markdown: Markdown) -> None:
     """Assert that we use the custom handler declared in an individual autodoc instruction."""
-    with pytest.raises(ModuleNotFoundError):
+    with pytest.raises(PluginError, match="Could not parse configuration"):
         ext_markdown.convert("::: tests.fixtures.headings\n    handler: not_here")
 
 
@@ -245,3 +247,49 @@ def test_backup_of_anchors(ext_markdown: Markdown) -> None:
     )
     assert 'href="#has-href1"' not in output
     assert 'href="#has-href2"' not in output
+
+
+def test_yaml_parse_error_includes_context(ext_markdown: Markdown) -> None:
+    """Assert that a YAML parse error includes the identifier, handler, and YAML snippet."""
+    bad_yaml = "::: some.identifier\n    options: [invalid: yaml: {{"
+    with pytest.raises(PluginError) as exc_info:
+        ext_markdown.convert(bad_yaml)
+    message = str(exc_info.value)
+    assert "some.identifier" in message
+    assert "options: [invalid: yaml: {{" in message
+    assert isinstance(exc_info.value.__cause__, yaml.YAMLError)
+
+
+def test_handler_not_found_includes_context(ext_markdown: Markdown) -> None:
+    """Assert that a missing handler error includes the handler name and YAML snippet."""
+    with pytest.raises(PluginError) as exc_info:
+        ext_markdown.convert("::: tests.fixtures.headings\n    handler: nonexistent_handler_xyz")
+    message = str(exc_info.value)
+    assert "tests.fixtures.headings" in message
+    assert "nonexistent_handler_xyz" in message
+    assert "handler: nonexistent_handler_xyz" in message
+    assert isinstance(exc_info.value.__cause__, ModuleNotFoundError)
+
+
+def test_collection_error_includes_context(ext_markdown: Markdown) -> None:
+    """Assert that a collection error includes the identifier, handler, and YAML snippet."""
+    with pytest.raises(PluginError) as exc_info:
+        ext_markdown.convert(
+            "::: this.module.does.not.exist\n"
+            "    handler: python\n"
+            "    options:\n"
+            "      heading_level: 3",
+        )
+    message = str(exc_info.value)
+    assert "this.module.does.not.exist" in message
+    assert "python" in message
+    assert "handler: python" in message
+    assert "heading_level: 3" in message
+
+
+def test_empty_yaml_shows_empty_label(ext_markdown: Markdown) -> None:
+    """Assert that an empty YAML block shows '(empty)' in the error message."""
+    with pytest.raises(PluginError) as exc_info:
+        ext_markdown.convert("::: this.module.does.not.exist")
+    message = str(exc_info.value)
+    assert "(empty)" in message
