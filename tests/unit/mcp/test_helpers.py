@@ -55,27 +55,91 @@ class TestParsePageRange:
 
     def test_single_page(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("3", 10) == [3]
+        pages, w = parse_page_range("3", 10)
+        assert pages == [3]
+        assert w == []
 
     def test_range(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("2-5", 10) == [2, 3, 4, 5]
+        pages, w = parse_page_range("2-5", 10)
+        assert pages == [2, 3, 4, 5]
+        assert w == []
 
     def test_clamps_to_max(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("1-100", 5) == [1, 2, 3, 4, 5]
+        pages, w = parse_page_range("1-100", 5)
+        assert pages == [1, 2, 3, 4, 5]
+        assert w == []
 
     def test_deduplicates_and_sorts(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("3,1,3,2", 10) == [1, 2, 3]
+        pages, w = parse_page_range("3,1,3,2", 10)
+        assert pages == [1, 2, 3]
+        assert w == []
 
-    def test_ignores_invalid(self):
+    def test_invalid_single_produces_warning(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("abc,2,xyz", 10) == [2]
+        pages, w = parse_page_range("abc,2,xyz", 10)
+        assert pages == [2]
+        assert len(w) == 2
+        assert any("abc" in msg for msg in w)
+        assert any("xyz" in msg for msg in w)
 
     def test_mixed(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("1-3,7,5-6", 10) == [1, 2, 3, 5, 6, 7]
+        pages, w = parse_page_range("1-3,7,5-6", 10)
+        assert pages == [1, 2, 3, 5, 6, 7]
+        assert w == []
+
+    # ── robustness edge cases ────────────────────────────────────────────
+
+    def test_non_numeric_range_does_not_crash(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("abc-def", 10)
+        assert pages == []
+        assert w
+
+    def test_incomplete_range_trailing_dash(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("3-", 10)
+        assert pages == []
+        assert w
+
+    def test_incomplete_range_leading_dash(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("-5", 10)
+        assert pages == []
+        assert w
+
+    def test_reversed_range_warns(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("5-3", 10)
+        assert pages == []
+        assert any("start > end" in msg for msg in w)
+
+    def test_valid_pages_returned_with_invalid_segments(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("1, abc, 3-5, 8", 10)
+        assert pages == [1, 3, 4, 5, 8]
+        assert len(w) == 1
+
+    def test_whitespace_heavy_input(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("  1 ,  3 - 5 , 8  ", 10)
+        assert pages == [1, 3, 4, 5, 8]
+        assert w == []
+
+    def test_out_of_range_single_warns(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("0", 10)
+        assert pages == []
+        assert w
+
+    def test_empty_string(self):
+        from tools.helpers import parse_page_range
+        pages, w = parse_page_range("", 10)
+        assert pages == []
+        assert w == []
 
 
 class TestCitationParsing:

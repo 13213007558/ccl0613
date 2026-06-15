@@ -22,20 +22,46 @@ def glob_match(filepath: str, pattern: str) -> bool:
     return fnmatch(filepath, pattern)
 
 
-def parse_page_range(pages_str: str, max_page: int) -> list[int]:
-    result = set()
+def parse_page_range(pages_str: str, max_page: int) -> tuple[list[int], list[str]]:
+    result: set[int] = set()
+    warnings: list[str] = []
+
     for part in pages_str.split(","):
         part = part.strip()
+        if not part:
+            continue
+
         if "-" in part:
-            start, end = part.split("-", 1)
-            s, e = int(start.strip()), int(end.strip())
+            segments = part.split("-", 1)
+            start_str, end_str = segments[0].strip(), segments[1].strip()
+
+            if not start_str or not end_str:
+                warnings.append(f"Incomplete range: '{part}'")
+                continue
+
+            try:
+                s, e = int(start_str), int(end_str)
+            except ValueError:
+                warnings.append(f"Invalid range: '{part}'")
+                continue
+
+            if s > e:
+                warnings.append(f"Invalid range: '{part}' (start > end)")
+                continue
+
             for p in range(max(1, s), min(max_page, e) + 1):
                 result.add(p)
-        elif part.isdigit():
+        else:
+            if not part.lstrip("-").isdigit():
+                warnings.append(f"Invalid page: '{part}'")
+                continue
             p = int(part)
             if 1 <= p <= max_page:
                 result.add(p)
-    return sorted(result)
+            else:
+                warnings.append(f"Page {p} out of range 1–{max_page}")
+
+    return sorted(result), warnings
 
 
 def deep_link(base_url: str, kb_slug: str, path: str, filename: str) -> str:
@@ -80,28 +106,104 @@ class TestGlobMatch:
 class TestParsePageRange:
 
     def test_single_page(self):
-        assert parse_page_range("3", 10) == [3]
+        pages, w = parse_page_range("3", 10)
+        assert pages == [3]
+        assert w == []
 
     def test_range(self):
-        assert parse_page_range("2-5", 10) == [2, 3, 4, 5]
+        pages, w = parse_page_range("2-5", 10)
+        assert pages == [2, 3, 4, 5]
+        assert w == []
 
     def test_mixed(self):
-        assert parse_page_range("1, 3-5, 8", 10) == [1, 3, 4, 5, 8]
+        pages, w = parse_page_range("1, 3-5, 8", 10)
+        assert pages == [1, 3, 4, 5, 8]
+        assert w == []
 
     def test_clamped_to_max(self):
-        assert parse_page_range("8-15", 10) == [8, 9, 10]
+        pages, w = parse_page_range("8-15", 10)
+        assert pages == [8, 9, 10]
+        assert w == []
 
     def test_clamped_to_min(self):
-        assert parse_page_range("0-3", 10) == [1, 2, 3]
+        pages, w = parse_page_range("0-3", 10)
+        assert pages == [1, 2, 3]
+        assert w == []
 
-    def test_out_of_range_ignored(self):
-        assert parse_page_range("99", 10) == []
+    def test_out_of_range_warns(self):
+        pages, w = parse_page_range("99", 10)
+        assert pages == []
+        assert len(w) == 1
+        assert "99" in w[0]
 
     def test_deduplication(self):
-        assert parse_page_range("1-3, 2-4", 10) == [1, 2, 3, 4]
+        pages, w = parse_page_range("1-3, 2-4", 10)
+        assert pages == [1, 2, 3, 4]
+        assert w == []
 
     def test_empty_string(self):
-        assert parse_page_range("", 10) == []
+        pages, w = parse_page_range("", 10)
+        assert pages == []
+        assert w == []
+
+    # ── robustness edge cases ────────────────────────────────────────────
+
+    def test_non_numeric_range_parts(self):
+        """'abc-def' must not crash; should produce a warning."""
+        pages, w = parse_page_range("abc-def", 10)
+        assert pages == []
+        assert any("abc-def" in msg for msg in w)
+
+    def test_incomplete_range_start(self):
+        """'-5' is incomplete; should warn, not crash."""
+        pages, w = parse_page_range("-5", 10)
+        assert pages == []
+        assert any("Incomplete" in msg or "Invalid" in msg for msg in w)
+
+    def test_incomplete_range_end(self):
+        """'3-' is incomplete; should warn, not crash."""
+        pages, w = parse_page_range("3-", 10)
+        assert pages == []
+        assert any("Incomplete" in msg or "Invalid" in msg for msg in w)
+
+    def test_non_digit_single(self):
+        """'abc' produces a warning, not a silent skip."""
+        pages, w = parse_page_range("abc", 10)
+        assert pages == []
+        assert any("abc" in msg for msg in w)
+
+    def test_mixed_valid_and_invalid(self):
+        """Valid pages still returned alongside invalid-segment warnings."""
+        pages, w = parse_page_range("1, abc, 3-5, xyz-9, 8", 10)
+        assert pages == [1, 3, 4, 5, 8]
+        assert len(w) == 2  # 'abc' and 'xyz-9'
+
+    def test_reversed_range(self):
+        """'5-3' (start > end) should warn."""
+        pages, w = parse_page_range("5-3", 10)
+        assert pages == []
+        assert any("start > end" in msg for msg in w)
+
+    def test_extra_whitespace(self):
+        pages, w = parse_page_range("  1 ,  3 - 5 , 8  ", 10)
+        assert pages == [1, 3, 4, 5, 8]
+        assert w == []
+
+    def test_trailing_comma(self):
+        pages, w = parse_page_range("1,3,", 10)
+        assert pages == [1, 3]
+        assert w == []
+
+    def test_only_whitespace(self):
+        pages, w = parse_page_range("   ", 10)
+        assert pages == []
+        assert w == []
+
+    def test_negative_single_page(self):
+        pages, w = parse_page_range("-1", 10)
+        # "-1" contains "-", so it's treated as a range with empty start
+        assert pages == []
+        assert w  # should have a warning
 
 
 class TestDeepLink:

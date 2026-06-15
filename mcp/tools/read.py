@@ -277,9 +277,12 @@ class ReadHandler:
     async def _read_pages(self, doc: dict, header: str, pages_str: str, include_images: bool) -> str | list:
         """Read specific pages from a multi-page document."""
         max_page = doc.get("page_count") or 1
-        page_nums = parse_page_range(pages_str, max_page)
+        page_nums, page_warnings = parse_page_range(pages_str, max_page)
         if not page_nums:
-            return header + f"Invalid page range: {pages_str} (document has {max_page} pages)"
+            msg = header + f"Invalid page range: {pages_str} (document has {max_page} pages)"
+            if page_warnings:
+                msg += "\n" + "\n".join(f"  • {w}" for w in page_warnings)
+            return msg
 
         doc_id = str(doc["id"])
         page_rows = await self.fs.get_pages(doc_id, page_nums)
@@ -311,6 +314,10 @@ class ReadHandler:
                     fmt = "jpeg" if img_id.endswith((".jpg", ".jpeg")) else "png"
                     content_blocks.append(_image(img_bytes, fmt))
                     has_images = True
+
+        if page_warnings:
+            warn_text = "⚠ Skipped invalid segments:\n" + "\n".join(f"  • {w}" for w in page_warnings)
+            content_blocks.append(_text(warn_text))
 
         if has_images:
             return content_blocks
