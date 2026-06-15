@@ -73,9 +73,13 @@ class MPVRenderer(Renderer):
         # in the starting parameters of MPV, and there is no need to wait for
         # one second to restart MPV.
         self.command_lock = threading.Lock()
+        self.sub_url = None
+        self.sub_title = None
         self.renderer_setting = MPVRendererSetting()
 
     def set_media_stop(self):
+        self.sub_url = None
+        self.sub_title = None
         self.send_command(['stop'])
 
     def set_media_pause(self):
@@ -106,6 +110,9 @@ class MPVRenderer(Renderer):
                                   default=SettingProperty.PlayerSize_Normal.value)
         if player_size == SettingProperty.PlayerSize_FullScreen.value:
             options['fullscreen'] = 'yes'
+        # Attach subtitle if previously set (e.g. from DLNA metadata)
+        if self.sub_url:
+            options['sub-file'] = self.sub_url
         self.send_command(['loadfile', url, 'replace',
                            ','.join([f'{i}={options[i]}' for i in options])])
 
@@ -121,7 +128,9 @@ class MPVRenderer(Renderer):
         self.send_command(['seek', data, 'absolute'])
 
     def set_media_sub_file(self, data):
-        self.send_command(['sub-add', data['url'], 'select', data['title']])
+        self.sub_url = data['url']
+        self.sub_title = data.get('title', 'External')
+        self.send_command(['sub-add', data['url'], 'select', self.sub_title])
 
     def set_media_sub_show(self, data: bool):
         self.send_command(['set_property', 'sub-visibility', "yes" if data else "no"])
@@ -463,9 +472,20 @@ class MPVRenderer(Renderer):
             if len(protocols) > 0:
                 protocol = protocols.pop()
                 position = protocol.get_state_position()
-                self.send_command(['loadfile', uri, 'replace', f'start={position}'])
+                options = {'start': position}
+                if self.sub_url:
+                    options['sub-file'] = self.sub_url
+                self.send_command(['loadfile', uri, 'replace',
+                                   ','.join([f'{k}={options[k]}' for k in options])])
             else:
-                self.send_command(['loadfile', uri, 'replace'])
+                options = {}
+                if self.sub_url:
+                    options['sub-file'] = self.sub_url
+                if options:
+                    self.send_command(['loadfile', uri, 'replace',
+                                       ','.join([f'{k}={options[k]}' for k in options])])
+                else:
+                    self.send_command(['loadfile', uri, 'replace'])
             self.send_command(['set_property', 'title', self.title])
             cherrypy.engine.unsubscribe('mpvipc_start', loadfile)
 

@@ -679,17 +679,84 @@ class DLNAProtocol(Protocol):
         self.renderer.set_media_mute(mute)
         return {}
 
+    @staticmethod
+    def _extract_sub_url(meta):
+        """Extract external subtitle URL from DIDL-Lite metadata.
+
+        DLNA controllers may embed subtitle information in the metadata XML
+        using one of several conventions:
+
+        * Samsung ``sec:CaptionInfoEx`` (most common – used by BubbleUPnP,
+          Samsung SmartThings, etc.)
+        * UPnP ``upnp:captionInfo`` (ContentDirectory:3+)
+        * A ``<res>`` element whose MIME type indicates a subtitle format
+
+        Returns ``(url, title)`` when a subtitle is found, otherwise ``None``.
+        """
+        SUB_MIME_TYPES = {
+            'text/srt', 'text/ssa', 'text/ass', 'text/sub',
+            'application/x-subtitle-srt', 'application/x-subtitle-ass',
+            'application/x-subtitle-ssa', 'application/smil',
+            'smi/caption',
+        }
+
+        def _text(el):
+            """Return stripped text content of an lxml element (or None)."""
+            if el is None:
+                return None
+            return el.text.strip() if el.text else None
+
+        # sec:CaptionInfoEx  –  Samsung extension (widely used)
+        for ns_uri in set(meta.nsmap.values()):
+            for tag in ('CaptionInfoEx', 'CaptionInfo'):
+                for el in meta.findall('.//{%s}%s' % (ns_uri, tag)):
+                    sec_type = (el.get('{%s}type' % ns_uri, '')
+                                if ns_uri in meta.nsmap.values() else '')
+                    if sec_type and sec_type.lower() != 'srt' and \
+                            'subtitle' not in sec_type.lower():
+                        continue
+                    url = _text(el)
+                    if url:
+                        title = (el.get('{%s}type' % ns_uri)
+                                 or el.get('type')
+                                 or 'External')
+                        return url, title
+
+        # upnp:captionInfo  –  UPnP ContentDirectory:3+
+        for ns_uri in set(meta.nsmap.values()):
+            for el in meta.findall('.//{%s}captionInfo' % ns_uri):
+                url = _text(el)
+                if url:
+                    title = el.get('type', el.get('lang', 'External'))
+                    return url, title
+
+        # <res> elements whose MIME type looks like a subtitle format
+        for res in meta.findall('.//{urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/}res'):
+            mime = (res.get('protocolInfo', '') or '').split(':')
+            if len(mime) >= 3 and mime[2].lower() in SUB_MIME_TYPES:
+                url = _text(res)
+                if url:
+                    title = res.get('captionInfoType',
+                                    res.get('{http://www.w3.org/XML/1998/namespace}lang',
+                                            'External'))
+                    return url, title
+
+        return None
+
     def AVTransport_SetAVTransportURI(self, data):
         uri = data['CurrentURI'].value
         logger.info(uri)
         self.set_state_url(uri)
         self.renderer.set_media_url(uri)
         title = Setting.get_friendly_name()
+        sub_info = None
         try:
             meta = etree.fromstring(data['CurrentURIMetaData'].value.encode())
             title_xml = meta.find('.//{{{}}}title'.format(meta.nsmap['dc']))
             if title_xml is not None and title_xml.text is not None:
                 title = title_xml.text
+            # Try to extract subtitle URL from DIDL-Lite metadata
+            sub_info = self._extract_sub_url(meta)
             metadata = etree.tostring(meta, encoding="UTF-8", xml_declaration=False)
         except Exception as e:
             logger.error(str(e))
@@ -697,6 +764,18 @@ class DLNAProtocol(Protocol):
             self.set_state('CurrentTrackMetaData', data['CurrentURIMetaData'].value)
         else:
             self.set_state('CurrentTrackMetaData', metadata.decode())
+        # Pass subtitle to renderer if found
+        if sub_info is not None:
+            sub_url, sub_title = sub_info
+            try:
+                self.renderer.set_media_sub_file({
+                    'url': sub_url,
+                    'title': sub_title
+                })
+                logger.info("Loaded external subtitle: %s (%s)",
+                            sub_url, sub_title)
+            except Exception as e:
+                logger.error("Failed to load subtitle: %s", e)
         self.renderer.set_media_title(title)
         self.renderer.set_media_resume()
         self.set_state('CurrentTrackTitle', title)
