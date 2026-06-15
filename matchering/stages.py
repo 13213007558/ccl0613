@@ -112,16 +112,35 @@ def __match_frequencies(
     target_side_loudest_pieces: np.ndarray,
     reference_side_loudest_pieces: np.ndarray,
     config: Config,
+    freq_debug: bool = False,
 ) -> (np.ndarray, np.ndarray):
     debug_line()
     info(Code.INFO_MATCHING_FREQS)
 
-    mid_fir = get_fir(
-        target_mid_loudest_pieces, reference_mid_loudest_pieces, "mid", config
-    )
-    side_fir = get_fir(
-        target_side_loudest_pieces, reference_side_loudest_pieces, "side", config
-    )
+    if freq_debug:
+        mid_fir, mid_debug = get_fir(
+            target_mid_loudest_pieces,
+            reference_mid_loudest_pieces,
+            "mid",
+            config,
+            return_debug=True,
+        )
+        side_fir, side_debug = get_fir(
+            target_side_loudest_pieces,
+            reference_side_loudest_pieces,
+            "side",
+            config,
+            return_debug=True,
+        )
+        freq_debug_data = {"mid": mid_debug, "side": side_debug}
+    else:
+        mid_fir = get_fir(
+            target_mid_loudest_pieces, reference_mid_loudest_pieces, "mid", config
+        )
+        side_fir = get_fir(
+            target_side_loudest_pieces, reference_side_loudest_pieces, "side", config
+        )
+        freq_debug_data = None
 
     del (
         target_mid_loudest_pieces,
@@ -132,7 +151,7 @@ def __match_frequencies(
 
     result, result_mid = convolve(target_mid, mid_fir, target_side, side_fir)
 
-    return result, result_mid
+    return result, result_mid, freq_debug_data
 
 
 def __correct_levels(
@@ -214,6 +233,7 @@ def main(
     need_default: bool = True,
     need_no_limiter: bool = False,
     need_no_limiter_normalized: bool = False,
+    freq_debug: bool = False,
 ) -> (np.ndarray, np.ndarray, np.ndarray):
     (
         target_mid,
@@ -230,7 +250,7 @@ def main(
 
     del target, reference
 
-    result_no_limiter, result_no_limiter_mid = __match_frequencies(
+    result_no_limiter, result_no_limiter_mid, freq_debug_data = __match_frequencies(
         target_mid,
         target_side,
         target_mid_loudest_pieces,
@@ -238,6 +258,7 @@ def main(
         target_side_loudest_pieces,
         reference_side_loudest_pieces,
         config,
+        freq_debug=freq_debug,
     )
 
     del (
@@ -269,4 +290,4 @@ def main(
         config,
     )
 
-    return result, result_no_limiter, result_no_limiter_normalized
+    return result, result_no_limiter, result_no_limiter_normalized, freq_debug_data

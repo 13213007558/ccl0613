@@ -18,6 +18,8 @@ You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
+import numpy as np
+
 from .log import Code, info, debug, debug_line, ModuleError
 from . import Config, Result
 from .loader import load
@@ -36,6 +38,7 @@ def process(
     config: Config = Config(),
     preview_target: Result = None,
     preview_result: Result = None,
+    debug_freq_export: str = None,
 ):
     debug(
         "Please give us a star to help the project: https://github.com/sergree/matchering"
@@ -74,7 +77,7 @@ def process(
         raise ModuleError(Code.ERROR_VALIDATION)
 
     # Process
-    result, result_no_limiter, result_no_limiter_normalized = main(
+    result, result_no_limiter, result_no_limiter_normalized, freq_debug_data = main(
         target,
         reference,
         config,
@@ -83,6 +86,7 @@ def process(
         need_no_limiter_normalized=any(
             not rr.use_limiter and rr.normalize for rr in results
         ),
+        freq_debug=debug_freq_export is not None,
     )
 
     del reference
@@ -107,6 +111,16 @@ def process(
             config.internal_sample_rate,
             required_result.subtype,
         )
+
+    # Save frequency response debug data (if requested)
+    if debug_freq_export is not None and freq_debug_data is not None:
+        debug(f"Saving frequency response debug data to {debug_freq_export}...")
+        flat = {}
+        for channel_name, ch_data in freq_debug_data.items():
+            for key, arr in ch_data.items():
+                flat[f"{channel_name}_{key}"] = arr
+        np.savez_compressed(debug_freq_export, **flat)
+        debug("Frequency response debug data saved")
 
     # Creating a preview (if needed)
     if preview_target or preview_result:

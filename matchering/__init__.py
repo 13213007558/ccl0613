@@ -34,3 +34,4 @@ from .defaults import Config
 from .core import process
 from .loader import load
 from .checker import check
+from .freq_debug import load_freq_debug, plot_freq_debug

@@ -80,7 +80,15 @@ def get_fir(
     reference_loudest_pieces: np.ndarray,
     name: str,
     config: Config,
-) -> np.ndarray:
+    return_debug: bool = False,
+):
+    """Calculate a matching FIR filter for a single channel (mid or side).
+
+    When *return_debug* is ``True`` the function returns a tuple
+    ``(fir, debug_info)`` where *debug_info* is a dict containing the
+    averaged magnitude spectra and the smoothed matching curve — useful
+    for visualisation without storing any audio data.
+    """
     debug(f"Calculating the {name} FIR for the matching EQ...")
 
     target_average_fft = __average_fft(
@@ -97,6 +105,19 @@ def get_fir(
 
     fir = np.fft.irfft(matching_fft_filtered)
     fir = np.fft.ifftshift(fir) * signal.windows.hann(len(fir))
+
+    if return_debug:
+        n_bins = config.fft_size // 2 + 1
+        freq_axis = np.linspace(
+            0, config.internal_sample_rate * 0.5, n_bins
+        )
+        debug_info = {
+            "freq_axis": freq_axis,
+            "target_avg_fft": target_average_fft.copy(),
+            "reference_avg_fft": reference_average_fft.copy(),
+            "matching_curve": matching_fft_filtered.copy(),
+        }
+        return fir, debug_info
 
     return fir
 
