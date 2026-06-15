@@ -1,6 +1,17 @@
 <c-row ngPreserveWhitespaces>
   <c-col xs="12">
     <app-docs-components href="components/table" title="Table" />
+    <div class="d-flex justify-content-end align-items-center mb-3">
+      <span class="me-2 text-body-secondary small">Density:</span>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Table density toggle">
+        <button cButton color="secondary" [variant]="compact() ? 'outline' : null" (click)="compact.set(false)">
+          Normal
+        </button>
+        <button cButton color="secondary" [variant]="compact() ? null : 'outline'" (click)="compact.set(true)">
+          Compact
+        </button>
+      </div>
+    </div>
     <c-card class="mb-4">
       <c-card-header>
         <strong>Angular Table</strong> <small>Basic example</small>
@@ -11,7 +22,7 @@
           tables look in CoreUI.
         </p>
         <app-docs-example href="components/table">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -54,7 +65,7 @@
           Use contextual classes to color tables, table rows or individual cells.
         </p>
         <app-docs-example href="components/table#variants">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">Class</th>
@@ -124,7 +135,7 @@
           Use <code>striped</code> property to add zebra-striping to any table row within the <code>&lt;tbody&gt;</code>.
         </p>
         <app-docs-example href="components/table#striped-rows">
-          <table [striped]="true" cTable>
+          <table [small]="compact()" [striped]="true" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -158,7 +169,7 @@
           These classes can also be added to table variants:
         </p>
         <app-docs-example href="components/table#striped-rows">
-          <table [striped]="true" cTable color="dark">
+          <table [small]="compact()" [striped]="true" cTable color="dark">
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -189,7 +200,7 @@
           </table>
         </app-docs-example>
         <app-docs-example href="components/table#striped-rows">
-          <table [striped]="true" cTable color="success">
+          <table [small]="compact()" [striped]="true" cTable color="success">
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -232,7 +243,7 @@
           Use <code>stripedColumn</code> property to add zebra-striping to any table column.
         </p>
         <app-docs-example href="components/table#striped-columns">
-          <table stripedColumns cTable>
+          <table [small]="compact()" stripedColumns cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -276,7 +287,7 @@
           <code>&lt;tbody&gt;</code>.
         </p>
         <app-docs-example href="components/table#hoverable-rows">
-          <table [hover]="true" cTable>
+          <table [hover]="true" [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -307,7 +318,7 @@
           </table>
         </app-docs-example>
         <app-docs-example href="components/table#hoverable-rows">
-          <table [hover]="true" cTable color="dark">
+          <table [hover]="true" [small]="compact()" cTable color="dark">
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -338,7 +349,7 @@
           </table>
         </app-docs-example>
         <app-docs-example href="components/table#hoverable-rows">
-          <table [hover]="true" [striped]="true" cTable>
+          <table [hover]="true" [small]="compact()" [striped]="true" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -378,7 +389,7 @@
       </c-card-header>
       <c-card-body>
         <app-docs-example href="components/table#active-tables">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -411,7 +422,7 @@
           </table>
         </app-docs-example>
         <app-docs-example href="components/table#active-tables">
-          <table cTable color="dark">
+          <table [small]="compact()" cTable color="dark">
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -456,7 +467,7 @@
           Add <code>bordered</code> property for borders on all sides of the table and cells.
         </p>
         <app-docs-example href="components/table#bordered-tables">
-          <table [bordered]="true" cTable>
+          <table [bordered]="true" [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -492,7 +503,7 @@
           </a> can be added to change colors:
         </p>
         <app-docs-example href="components/table#bordered-tables">
-          <table [bordered]="true" [cBorder]="1" borderColor="primary" cTable>
+          <table [bordered]="true" [cBorder]="1" [small]="compact()" borderColor="primary" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -535,7 +546,7 @@
           Add <code>borderless</code> property for a table without borders.
         </p>
         <app-docs-example href="components/table#tables-without-borders">
-          <table [borderless]="true" cTable>
+          <table [borderless]="true" [small]="compact()" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -566,7 +577,7 @@
           </table>
         </app-docs-example>
         <app-docs-example href="components/table#tables-without-borders">
-          <table borderless cTable color="dark">
+          <table borderless [small]="compact()" cTable color="dark">
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -656,7 +667,7 @@
           property to re-align where needed.
         </p>
         <app-docs-example href="components/table#vertical-alignment">
-          <table [responsive]="true" cAlign="middle" cTable>
+          <table [responsive]="true" [small]="compact()" cAlign="middle" cTable>
             <thead>
             <tr>
               <th class="w-25" scope="col">
@@ -736,7 +747,7 @@
           Border styles, active styles, and table variants are not inherited by nested tables.
         </p>
         <app-docs-example href="components/table#nesting">
-          <table [striped]="true" cTable>
+          <table [small]="compact()" [striped]="true" cTable>
             <thead>
             <tr>
               <th scope="col">#</th>
@@ -754,7 +765,7 @@
             </tr>
             <tr>
               <th colSpan="4">
-                <table cTable>
+                <table [small]="compact()" cTable>
                   <thead>
                   <tr>
                     <th scope="col">Header</th>
@@ -805,7 +816,7 @@
           <code>&lt;thead&gt;</code>s appear light or dark gray.
         </p>
         <app-docs-example href="components/table#table-head">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead cTableColor="light">
             <tr>
               <th scope="col">#</th>
@@ -837,7 +848,7 @@
           </table>
         </app-docs-example>
         <app-docs-example href="components/table#table-head">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead cTableColor="dark">
             <tr>
               <th scope="col">#</th>
@@ -877,7 +888,7 @@
       </c-card-header>
       <c-card-body>
         <app-docs-example href="components/table#table-foot">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <thead cTableColor="light">
             <tr>
               <th scope="col">#</th>
@@ -930,7 +941,7 @@
           decide if they want to read it.
         </p>
         <app-docs-example href="components/table#captions">
-          <table cTable>
+          <table [small]="compact()" cTable>
             <caption>List of users</caption>
             <thead>
             <tr>
@@ -967,7 +978,7 @@
           <code>caption=&#34;top&#34;</code>.
         </p>
         <app-docs-example href="components/table#captions">
-          <table cTable caption="top">
+          <table [small]="compact()" cTable caption="top">
             <caption>List of users</caption>
             <thead>
             <tr>
