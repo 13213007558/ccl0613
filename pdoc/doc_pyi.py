@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from functools import cache
 import importlib.util
+import inspect
 from pathlib import Path
 import sys
 import traceback
@@ -81,6 +82,34 @@ def _prepare_module(ns: doc.Namespace) -> None:
             _prepare_module(member)
 
 
+def _overload_signatures(stub_doc: doc.Function) -> list[inspect.Signature]:
+    """
+    Return the resolved signatures of all `@overload` definitions for `stub_doc`,
+    or an empty list if the stub function is not overloaded.
+
+    In a `.pyi` file every `@overload` definition is replaced by a single dummy
+    function (`typing.overload` returns the same placeholder for each variant), so
+    the individual signatures are not available on the function object itself.
+    Instead, `typing.get_overloads` (Python 3.11+) exposes them through a registry
+    keyed by the function's `__module__`/`__qualname__`, which we query with a
+    stand-in object. On Python 3.10 no such registry exists and we fall back to an
+    empty list (the single dummy signature is used, as before).
+    """
+    get_overloads = getattr(typing, "get_overloads", None)
+    if get_overloads is None:  # pragma: no cover  # Python 3.10
+        return []
+    probe = types.SimpleNamespace(
+        __module__=stub_doc.modulename,
+        __qualname__=stub_doc.qualname,
+    )
+    return [
+        doc.Function(
+            stub_doc.modulename, stub_doc.qualname, fn, stub_doc.taken_from
+        ).signature
+        for fn in get_overloads(probe)
+    ]
+
+
 def _patch_doc(target_doc: doc.Doc, stub_mod: doc.Module) -> None:
     """
     Patch the target doc (a "real" Python module, e.g. a ".py" file)
@@ -99,7 +128,13 @@ def _patch_doc(target_doc: doc.Doc, stub_mod: doc.Module) -> None:
         if stub_doc.docstring == overload_docstr:
             stub_doc.docstring = ""
 
-        target_doc.signature = stub_doc.signature
+        if overloads := _overload_signatures(stub_doc):
+            # The stub declares multiple @overload variants. Surface all of them,
+            # keeping the first as the canonical signature (used by search/repr).
+            target_doc.signature = overloads[0]
+            target_doc.overloads = overloads
+        else:
+            target_doc.signature = stub_doc.signature
         target_doc.funcdef = stub_doc.funcdef
         target_doc.docstring = stub_doc.docstring or target_doc.docstring
     elif isinstance(target_doc, doc.Variable) and isinstance(stub_doc, doc.Variable):

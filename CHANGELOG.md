@@ -4,6 +4,8 @@
 
 ## Unreleased: pdoc next
 
+- Render all `@typing.overload` signatures for functions documented via `.pyi`
+  type stubs, instead of collapsing them to a single placeholder signature.
 - Fix incorrect ordering of `start-after`/`end-before` in RST include directives.
   ([#876](https://github.com/mitmproxy/pdoc/pull/876), @JohanKarlbergg)
 - Support Pydantic [`computed_field`](https://docs.pydantic.dev/2.0/usage/computed_fields/) descriptions ([#855](https://github.com/mitmproxy/pdoc/pull/855), @avhz)

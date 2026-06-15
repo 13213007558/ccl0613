@@ -11,7 +11,7 @@
             <method def meth(self, y: bool) -> bool: ...  # A simple method.>
         >
         <method def no_type_annotation(self, z): ...  # A method not present…>
-        <method def overloaded(*args, **kwds): ...  # An overloaded method…>
+        <method def overloaded(self, x: int) -> int: ...  # An overloaded method…>
     >
     <class type_stubs.ImportedClass  # inherited from type_stubs._utils.ImportedClass, Docstring from impor…
         <method def __init__(): ...  # inherited from type_stubs._utils.ImportedClass.__init__>

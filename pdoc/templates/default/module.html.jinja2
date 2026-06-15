@@ -170,6 +170,13 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
     {% if fn.name == "__init__" %}
         <span class="name">{{ ".".join(fn.qualname.split(".")[:-1]) }}</span>
         {{- fn.signature_without_self | format_signature(colon=False) | linkify }}
+    {% elif fn.overloads %}
+        {% for overload in fn.overloads %}
+        {%- if not loop.first %}<br>{% endif %}
+        <span class="def">{{ fn.funcdef }}</span>
+        <span class="name">{{ fn.name }}</span>
+        {{- overload | format_signature(colon=True) | linkify }}
+        {% endfor %}
     {% else %}
         <span class="def">{{ fn.funcdef }}</span>
         <span class="name">{{ fn.name }}</span>

@@ -1049,6 +1049,18 @@ class Function(Doc[types.FunctionType]):
             parameters=list(self.signature.parameters.values())[1:]
         )
 
+    @cached_property
+    def overloads(self) -> list[inspect.Signature]:
+        """
+        The `@typing.overload`ed signatures of this function, in definition order.
+
+        This is only populated from `.pyi` type stub files that declare a function
+        with multiple `@overload` variants (see `pdoc.doc_pyi`). For regular
+        functions this is an empty list and `Function.signature` should be used
+        instead.
+        """
+        return []
+
 
 class Variable(Doc[None]):
     """
