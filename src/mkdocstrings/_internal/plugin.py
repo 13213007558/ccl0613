@@ -38,6 +38,20 @@ if TYPE_CHECKING:
 
 _logger = get_logger("mkdocstrings")
 
+# Matches a full <backlinks ... /> placeholder tag, tolerating any attribute
+# order, any mix of single/double quotes, and arbitrary whitespace (including
+# newlines) between attributes.  Actual attribute values are extracted by the
+# two sub-regexes below so that we do not depend on attribute order.
+_backlinks_tag_re = re.compile(r"<backlinks\b[^>]*?/?>")
+
+# Extract the ``identifier`` attribute value from a matched tag, accepting
+# either single or double quotes.
+_backlinks_identifier_re = re.compile(r"""identifier\s*=\s*(?P<q>['"])(?P<value>[^'"]+)(?P=q)""")
+
+# Extract the ``handler`` attribute value from a matched tag, accepting either
+# single or double quotes.
+_backlinks_handler_re = re.compile(r"""handler\s*=\s*(?P<q>['"])(?P<value>[^'"]+)(?P=q)""")
+
 
 class PluginConfig(Config):
     """The configuration options of `mkdocstrings`, written in `mkdocs.yml`."""
@@ -218,10 +232,42 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
 
     @event_priority(-100)  # Last, after autorefs has finished applying cross-refs and collecting backlinks.
     def _on_env_apply_backlinks(self, env: Environment, /, *, config: MkDocsConfig, files: Files) -> Environment:  # noqa: ARG002
-        regex = re.compile(r"<backlinks\s+identifier=\"([^\"]+)\"\s+handler=\"([^\"]+)\"\s*/?>")
+        for file in files:
+            if file.page and file.page.content:
+                _logger.debug("Applying backlinks in page %s", file.page.file.src_path)
+                file.page.content = self._apply_backlinks_to_content(file.page.content, file.page.url)
+
+        return env
+
+    def _apply_backlinks_to_content(self, content: str, page_url: str) -> str:
+        """Replace ``<backlinks ... />`` placeholder tags with rendered backlinks.
+
+        The placeholder tags are emitted by ``BacklinksTreeProcessor`` from
+        ``mkdocs-autorefs``.  The outer regex is deliberately permissive about
+        attribute order, quote style, and whitespace so that variations in how
+        the tag is serialised (or hand-written in a template) do not cause the
+        raw tag to leak into the final HTML output.
+
+        Arguments:
+            content: HTML content potentially containing ``<backlinks>`` tags.
+            page_url: URL of the page being rendered, used to scope backlinks.
+
+        Returns:
+            The content with placeholders replaced by rendered backlinks,
+            or an empty string when the handler does not implement backlinks
+            or no backlinks exist for the identifier.
+        """
 
         def repl(match: Match) -> str:
-            handler_name = match.group(2)
+            tag = match.group(0)
+
+            handler_match = _backlinks_handler_re.search(tag)
+            identifier_match = _backlinks_identifier_re.search(tag)
+            if not handler_match or not identifier_match:
+                # Malformed tag: leave it untouched so the problem is visible.
+                return tag
+
+            handler_name = handler_match.group("value")
             handler = self.handlers.get_handler(handler_name)
 
             # The handler doesn't implement backlinks,
@@ -229,9 +275,9 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
             if handler.render_backlinks.__func__ is BaseHandler.render_backlinks:
                 return ""
 
-            identifier = match.group(1)
+            identifier = identifier_match.group("value")
             aliases = handler.get_aliases(identifier)
-            backlinks = self._autorefs.get_backlinks(identifier, *aliases, from_url=file.page.url)
+            backlinks = self._autorefs.get_backlinks(identifier, *aliases, from_url=page_url)
 
             # No backlinks, avoid calling the handler's method.
             if not backlinks:
@@ -244,12 +290,7 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
 
             return render_backlinks(backlinks)
 
-        for file in files:
-            if file.page and file.page.content:
-                _logger.debug("Applying backlinks in page %s", file.page.file.src_path)
-                file.page.content = regex.sub(repl, file.page.content)
-
-        return env
+        return _backlinks_tag_re.sub(repl, content)
 
     on_env = CombinedEvent(_on_env_load_inventories, _on_env_add_css, _on_env_write_inventory, _on_env_apply_backlinks)
     """Extra actions that need to happen after all Markdown-to-HTML page rendering.
