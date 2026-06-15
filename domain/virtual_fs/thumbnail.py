@@ -12,8 +12,10 @@ from PIL import Image
 from fastapi import HTTPException
 
 ALLOWED_EXT = {"jpg", "jpeg", "png", "webp", "gif", "bmp",
-               "tiff", "arw", "cr2", "cr3", "nef", "rw2", "orf", "pef", "dng"}
+               "tiff", "arw", "cr2", "cr3", "nef", "rw2", "orf", "pef", "dng",
+               "heic", "heif", "avif"}
 RAW_EXT = {"arw", "cr2", "cr3", "nef", "rw2", "orf", "pef", "dng"}
+HEIF_EXT = {"heic", "heif", "avif"}
 VIDEO_EXT = {"mp4", "mov", "m4v", "avi", "mkv", "wmv", "flv", "webm", "mpg", "mpeg", "3gp"}
 MAX_IMAGE_SOURCE_SIZE = 200 * 1024 * 1024
 VIDEO_TAIL_LIMIT = 2 * 1024 * 1024  # 2MB
@@ -24,6 +26,16 @@ VIDEO_THUMB_SEEK_SECONDS = (15, 10, 5, 3, 1, 0)
 VIDEO_BLACK_FRAME_MEAN_THRESHOLD = 12.0
 CACHE_ROOT = Path('data/.thumb_cache')
 THUMB_CACHE_VERSION = "v2"
+
+# Register pillow-heif plugin for HEIC/HEIF/AVIF support (if available)
+_HEIF_PLUGIN_AVAILABLE = False
+try:
+    from pillow_heif import register_heif_opener, register_avif_opener
+    register_heif_opener()
+    register_avif_opener()
+    _HEIF_PLUGIN_AVAILABLE = True
+except ImportError:
+    pass
 
 
 def is_image_filename(name: str) -> bool:
@@ -38,6 +50,13 @@ def is_raw_filename(name: str) -> bool:
     if len(parts) < 2:
         return False
     return parts[1].lower() in RAW_EXT
+
+
+def is_heif_filename(name: str) -> bool:
+    parts = name.rsplit('.', 1)
+    if len(parts) < 2:
+        return False
+    return parts[1].lower() in HEIF_EXT
 
 
 def is_video_filename(name: str) -> bool:
@@ -139,8 +158,8 @@ def _load_raw_with_ffmpeg(data: bytes, filename: str | None) -> "Image.Image":
                 Path(src_path).unlink()
 
 
-def load_image_from_bytes(data: bytes, *, filename: str | None = None, is_raw: bool = False):
-    if not is_raw:
+def load_image_from_bytes(data: bytes, *, filename: str | None = None, is_raw: bool = False, is_heif: bool = False):
+    if not is_raw and not is_heif:
         return _load_image_with_pillow(data)
 
     first_error: Exception | None = None
@@ -152,9 +171,10 @@ def load_image_from_bytes(data: bytes, *, filename: str | None = None, is_raw: b
     try:
         return _load_raw_with_ffmpeg(data, filename)
     except Exception as exc:
-        msg = f"RAW 解码失败: ffmpeg 处理异常 {exc}"
+        label = "HEIF/AVIF" if is_heif else "RAW"
+        msg = f"{label} 解码失败: ffmpeg 处理异常 {exc}"
         if first_error:
-            msg = f"RAW 解码失败: Pillow 异常 {first_error}; ffmpeg 异常 {exc}"
+            msg = f"{label} 解码失败: Pillow 异常 {first_error}; ffmpeg 异常 {exc}"
         raise RuntimeError(msg) from exc
 
 
@@ -167,8 +187,8 @@ def raw_bytes_to_jpeg(data: bytes, filename: str | None = None) -> bytes:
     return buf.getvalue()
 
 
-def generate_thumb(data: bytes, w: int, h: int, fit: str, is_raw: bool = False, filename: str | None = None) -> Tuple[bytes, str]:
-    im = load_image_from_bytes(data, filename=filename, is_raw=is_raw)
+def generate_thumb(data: bytes, w: int, h: int, fit: str, is_raw: bool = False, is_heif: bool = False, filename: str | None = None) -> Tuple[bytes, str]:
+    im = load_image_from_bytes(data, filename=filename, is_raw=is_raw, is_heif=is_heif)
     return _image_to_webp(im, w, h, fit)
 
 
@@ -502,7 +522,7 @@ async def get_or_create_thumb(adapter, adapter_id: int, root: str, rel: str, w: 
             read_data = await adapter.read_file(root, rel)
             try:
                 thumb_bytes, mime = generate_thumb(
-                    read_data, w, h, fit, is_raw=is_raw_filename(rel), filename=rel)
+                    read_data, w, h, fit, is_raw=is_raw_filename(rel), is_heif=is_heif_filename(rel), filename=rel)
             except Exception as e:
                 print(e)
                 raise HTTPException(

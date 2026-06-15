@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from fastapi.responses import Response
 
 from domain.tasks import TaskService
-from .thumbnail import is_raw_filename, raw_bytes_to_jpeg
+from .thumbnail import is_raw_filename, is_heif_filename, raw_bytes_to_jpeg
 
 from .listing import VirtualFSListingMixin
 
@@ -118,6 +118,14 @@ class VirtualFSFileOpsMixin(VirtualFSListingMixin):
                 return Response(content=content, media_type="image/jpeg")
             except Exception as exc:
                 raise HTTPException(500, detail=f"RAW file processing failed: {exc}")
+
+        if is_heif_filename(rel):
+            try:
+                heif_data = await cls.read_file(path)
+                content = raw_bytes_to_jpeg(heif_data, filename=rel)
+                return Response(content=content, media_type="image/jpeg")
+            except Exception as exc:
+                raise HTTPException(500, detail=f"HEIF/AVIF file processing failed: {exc}")
 
         redirect_response = await cls.maybe_redirect_download(adapter_instance, adapter_model, root, rel)
         if redirect_response is not None:

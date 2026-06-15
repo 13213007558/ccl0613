@@ -11,6 +11,7 @@ from .thumbnail import (
     get_or_create_thumb,
     is_image_filename,
     is_raw_filename,
+    is_heif_filename,
     is_video_filename,
     raw_bytes_to_jpeg,
 )
@@ -32,6 +33,16 @@ class VirtualFSRouteMixin(VirtualFSTempLinkMixin):
                 raise HTTPException(404, detail="File not found")
             except Exception as exc:
                 raise HTTPException(500, detail=f"RAW file processing failed: {exc}")
+
+        if is_heif_filename(full_path):
+            try:
+                heif_data = await cls.read_file(full_path)
+                content = raw_bytes_to_jpeg(heif_data, filename=full_path)
+                return Response(content=content, media_type="image/jpeg")
+            except FileNotFoundError:
+                raise HTTPException(404, detail="File not found")
+            except Exception as exc:
+                raise HTTPException(500, detail=f"HEIF/AVIF file processing failed: {exc}")
 
         adapter_instance, adapter_model, root, rel = await cls.resolve_adapter_and_rel(full_path)
         redirect_response = await cls.maybe_redirect_download(adapter_instance, adapter_model, root, rel)
