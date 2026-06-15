@@ -10,6 +10,7 @@ Welcome to YOLOX's documentation!
    
    quick_run
    model_zoo
+   hub
 
 .. toctree::
    :maxdepth: 2

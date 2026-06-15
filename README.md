@@ -98,6 +98,20 @@ python tools/demo.py video -n yolox-s -c /path/to/your/yolox_s.pth --path /path/
 </details>
 
 <details>
+<summary>Loading models via Torch Hub</summary>
+
+Any released model can be loaded directly with `torch.hub.load`, without cloning this repo:
+
+```python
+import torch
+model = torch.hub.load("Megvii-BaseDetection/YOLOX", "yolox_s")
+```
+
+Pass `pretrained=False` to skip the weight download, or use the `yolox_custom` entrypoint to load your own checkpoint. See [Torch Hub usage](docs/hub.md) for the full list of entrypoints and examples.
+
+</details>
+
+<details>
 <summary>Reproduce our results on COCO</summary>
 
 Step1. Prepare COCO dataset
@@ -203,6 +217,7 @@ python -m yolox.tools.eval -n  yolox-s -c yolox_s.pth -b 1 -d 1 --conf 0.001 --f
 *  [Manipulating training image size](docs/manipulate_training_image_size.md)
 *  [Assignment visualization](docs/assignment_visualization.md)
 *  [Freezing model](docs/freeze_module.md)
+*  [Loading models via Torch Hub](docs/hub.md)
 
 </details>
 
