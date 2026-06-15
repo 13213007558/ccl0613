@@ -161,3 +161,17 @@ def test_mixed_toc():
 )
 def test_markdown_autolink(md, html):
     assert to_html(md) == html
+
+
+def test_toc_depth():
+    """
+    `toc_depth` controls how many heading levels are included in the table of contents
+    (the `toc_html` attribute). Crucially, different depths must not share a cache entry.
+    """
+    md = "# a\n## b\n### c"
+    assert to_html(md, 1).toc_html.count("<li>") == 1  # type: ignore
+    assert to_html(md, 3).toc_html.count("<li>") == 3  # type: ignore
+    assert to_html(md, 1).toc_html != to_html(md, 3).toc_html  # type: ignore
+    # The default (sentinel) must match an explicit depth of 2, i.e. the historical behavior.
+    assert to_html(md) == to_html(md, 2)
+    assert to_html(md).toc_html == to_html(md, 2).toc_html  # type: ignore

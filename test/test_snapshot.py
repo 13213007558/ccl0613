@@ -154,6 +154,7 @@ snapshots = [
         with_output_directory=True,
     ),
     Snapshot("pyo3_sample_library", specs=["pdoc_pyo3_sample_library"]),
+    Snapshot("toc_depth", render_options={"toc_depth": 3}),
     Snapshot("top_level_reimports", ["top_level_reimports"]),
     Snapshot("type_checking_imports", ["type_checking_imports.main"]),
     Snapshot("typed_dict", min_version=(3, 13)),

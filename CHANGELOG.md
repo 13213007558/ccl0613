@@ -4,6 +4,9 @@
 
 ## Unreleased: pdoc next
 
+- Add a `toc_depth` option (`--toc-depth` on the command line, or
+  `pdoc.render.configure(toc_depth=...)`) to control how many docstring heading levels are shown in
+  the navigation table of contents. The default (2) is unchanged.
 - Fix incorrect ordering of `start-after`/`end-before` in RST include directives.
   ([#876](https://github.com/mitmproxy/pdoc/pull/876), @JohanKarlbergg)
 - Support Pydantic [`computed_field`](https://docs.pydantic.dev/2.0/usage/computed_fields/) descriptions ([#855](https://github.com/mitmproxy/pdoc/pull/855), @avhz)

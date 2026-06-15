@@ -27,6 +27,35 @@ def test_cli_version(capsys):
     assert "pdoc:" in capsys.readouterr().out
 
 
+def test_cli_toc_depth(tmp_path):
+    """`--toc-depth` changes the navigation table of contents and must not be polluted by caching."""
+    cli(
+        [
+            str(here / "testdata" / "toc_depth.py"),
+            "-o",
+            str(tmp_path / "shallow"),
+            "--toc-depth",
+            "1",
+        ]
+    )
+    cli(
+        [
+            str(here / "testdata" / "toc_depth.py"),
+            "-o",
+            str(tmp_path / "deep"),
+            "--toc-depth",
+            "4",
+        ]
+    )
+    shallow_html = (tmp_path / "shallow" / "toc_depth.html").read_text()
+    deep_html = (tmp_path / "deep" / "toc_depth.html").read_text()
+    assert shallow_html.startswith("<!doctype html>")
+    assert deep_html.startswith("<!doctype html>")
+    # toc_depth.py's module docstring has h1..h4 headings, so a different depth must produce a
+    # different page. If to_html ignored the depth (stale cache), the two would be identical.
+    assert shallow_html != deep_html
+
+
 def test_cli_web(capsys):
     with patch("pdoc.web.open_browser") as open_browser:
         with patch(

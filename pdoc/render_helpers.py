@@ -169,16 +169,25 @@ def format_signature(sig: inspect.Signature, colon: bool) -> Markup:
 
 
 @cache
-def to_html(docstring: str) -> str:
+def to_html(docstring: str, toc_depth: int | None = None) -> str:
     """
     Convert `docstring` from Markdown to HTML.
+
+    `toc_depth` overrides the maximum heading level included in the table of contents
+    (the `toc_html` attribute used for the navigation sidebar). If `None`, the depth
+    configured in `markdown_extensions` is used.
     """
     # careful: markdown2 returns a subclass of str with an extra
     # .toc_html attribute. don't further process the result,
     # otherwise this attribute will be lost.
+    extras = markdown_extensions
+    if toc_depth is not None and "toc" in extras:
+        # Build a fresh extras dict (never mutate the global) so that toc_depth is part
+        # of this function's cache key and different configurations cannot pollute each other.
+        extras = {**extras, "toc": {**(extras["toc"] or {}), "depth": toc_depth}}
     return markdown2.markdown(  # type: ignore
         docstring,
-        extras=markdown_extensions,
+        extras=extras,
         link_patterns=markdown_link_patterns,
     )
 

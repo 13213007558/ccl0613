@@ -1,0 +1,5 @@
+<module toc_depth  # # Top level
+
+Intro p…
+    <function def greet(name: str) -> str: ...  # Return a friendly gr…>
+>

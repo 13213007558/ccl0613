@@ -44,6 +44,7 @@ def configure(
     mermaid: bool = False,
     search: bool = True,
     show_source: bool = True,
+    toc_depth: int = 2,
     template_directory: Path | None = None,
 ):
     """
@@ -67,6 +68,9 @@ def configure(
     - `mermaid` enables diagram rendering by including Mermaid.js into the rendered documentation.
     - `search` controls whether search functionality is enabled and a search index is built.
     - `show_source` controls whether a "View Source" button should be included in the output.
+    - `toc_depth` is the maximum docstring heading level shown in the navigation "Contents"
+      sidebar. For example, `toc_depth=1` only lists top-level (`<h1>`) headings, while a higher
+      value also includes deeper subheadings. The default is `2`.
     - `template_directory` can be used to set an additional (preferred) directory
       for templates. You can find an example in the main documentation of `pdoc`
       or in `examples/custom-template`.
@@ -87,6 +91,7 @@ def configure(
     env.globals["logo_link"] = logo_link
     env.globals["footer_text"] = footer_text
     env.globals["search"] = search
+    env.globals["toc_depth"] = toc_depth
 
 
 @defuse_unsafe_reprs()

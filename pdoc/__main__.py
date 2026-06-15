@@ -120,6 +120,13 @@ renderopts.add_argument(
     help='Display "View Source" buttons.',
 )
 renderopts.add_argument(
+    "--toc-depth",
+    type=int,
+    default=2,
+    metavar="N",
+    help="The maximum docstring heading level shown in the navigation table of contents.",
+)
+renderopts.add_argument(
     "-t",
     "--template-directory",
     metavar="DIR",
@@ -191,6 +198,7 @@ def cli(args: list[str] | None = None) -> None:
         mermaid=opts.mermaid,
         search=opts.search,
         show_source=opts.show_source,
+        toc_depth=opts.toc_depth,
         template_directory=opts.template_directory,
     )
 
