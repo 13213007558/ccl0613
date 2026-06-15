@@ -51,21 +51,21 @@ def parse_args() -> argparse.Namespace:
         '--score_thr',
         type=float,
         default=0.3,
-        help="Score threshould to visualize the result.")
+        help="Score threshold to visualize the result.")
     args.add_argument(
         '-d',
         '--device',
         default='CPU',
         type=str,
-        help='Optional. Specify the target device to infer on; CPU, GPU, \
-              MYRIAD, HDDL or HETERO: is acceptable. The sample will look \
-              for a suitable plugin for device specified. Default value \
-              is CPU.')
+        help='Optional. Specify the target device to infer on; CPU, GPU, '
+             'MYRIAD, HDDL or HETERO: is acceptable. The sample will look '
+             'for a suitable plugin for device specified. Default value '
+             'is CPU.')
     args.add_argument(
         '--labels',
         default=None,
         type=str,
-        help='Option:al. Path to a labels mapping file.')
+        help='Optional. Path to a labels mapping file.')
     args.add_argument(
         '-nt',
         '--number_top',
