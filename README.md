@@ -157,6 +157,26 @@ python tools/train.py -n yolox-s -d 8 -b 64 --fp16 -o [--cache] --logger wandb w
                          yolox-x
 ```
 
+Full list of recognised ``wandb-`` parameters (derived from ``WandbLogger.__init__``):
+
+```shell
+python tools/train.py .... --logger wandb wandb-project <project-name> \
+                wandb-name <run-name> \
+                wandb-id <run-id> \
+                wandb-entity <entity-name> \
+                wandb-save_dir <save-dir> \
+                wandb-num_eval_images <num-images> \
+                wandb-log_checkpoints <bool>
+```
+
+> **Tip:** To programmatically inspect all recognised parameters (including defaults):
+> ```python
+> from yolox.utils import WandbLogger
+> print(WandbLogger.get_wandb_params_info())
+> ```
+> Unknown `wandb-*` keys are still forwarded to `wandb.init()` as `**kwargs`,
+> but a warning will be logged at startup.
+
 An example wandb dashboard is available [here](https://wandb.ai/manan-goel/yolox-nano/runs/3pzfeom0)
 
 **Others**

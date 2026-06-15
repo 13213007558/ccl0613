@@ -126,6 +126,10 @@ class WandbLogger(object):
     https://docs.wandb.ai/guides/track
     https://docs.wandb.ai/guides/integrations/other/yolox
     """
+
+    # Parameters set programmatically — not exposed via CLI `wandb-` prefix.
+    _NON_CLI_PARAMS = frozenset({"config", "val_dataset"})
+
     def __init__(self,
                  project=None,
                  name=None,
@@ -144,25 +148,26 @@ class WandbLogger(object):
             id (str): wandb run id.
             entity (str): wandb entity name.
             save_dir (str): save directory.
-            config (dict): config dict.
-            val_dataset (Dataset): validation dataset.
+            config (dict): config dict (set programmatically, not via CLI).
+            val_dataset (Dataset): validation dataset (set programmatically, not via CLI).
             num_eval_images (int): number of images from the validation set to log.
-            log_checkpoints (bool): log checkpoints
-            **kwargs: other kwargs.
+            log_checkpoints (bool): log checkpoints to wandb as artifacts.
+            **kwargs: additional keyword arguments forwarded to ``wandb.init()``.
 
         Usage:
             Any arguments for wandb.init can be provided on the command line using
-            the prefix `wandb-`.
-            Example
-            ```
-            python tools/train.py .... --logger wandb wandb-project <project-name> \
-                wandb-name <run-name> \
-                wandb-id <run-id> \
-                wandb-save_dir <save-dir> \
-                wandb-num_eval_imges <num-images> \
-                wandb-log_checkpoints <bool>
-            ```
-            The val_dataset argument is not open to the command line.
+            the prefix ``wandb-``.
+            Example::
+
+                python tools/train.py .... --logger wandb wandb-project <project-name> \\
+                    wandb-name <run-name> \\
+                    wandb-id <run-id> \\
+                    wandb-entity <entity-name> \\
+                    wandb-save_dir <save-dir> \\
+                    wandb-num_eval_images <num-images> \\
+                    wandb-log_checkpoints <bool>
+
+            The ``val_dataset`` and ``config`` arguments are not open to the command line.
         """
         try:
             import wandb
@@ -426,15 +431,92 @@ class WandbLogger(object):
     def finish(self):
         self.run.finish()
 
+    # ------------------------------------------------------------------
+    # CLI parameter introspection & validation
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def get_wandb_params_info(cls):
+        """Return an authoritative mapping of CLI ``wandb-<name>`` parameters.
+
+        The mapping is derived by introspecting ``WandbLogger.__init__`` so it
+        always stays in sync with the actual code.  Parameters listed in
+        ``_NON_CLI_PARAMS`` (``config``, ``val_dataset``) and ``**kwargs`` are
+        excluded because they are set programmatically or forwarded to
+        ``wandb.init()`` directly.
+
+        Returns:
+            dict: ``{cli_key: {"default": <value>, "type": <type>}}``
+            where *cli_key* is the full ``wandb-<name>`` string.
+        """
+        sig = inspect.signature(cls.__init__)
+        params_info = {}
+        prefix = "wandb-"
+        for param_name, param in sig.parameters.items():
+            if param_name == "self":
+                continue
+            if param_name in cls._NON_CLI_PARAMS:
+                continue
+            if param.kind in (
+                inspect.Parameter.VAR_POSITIONAL,
+                inspect.Parameter.VAR_KEYWORD,
+            ):
+                continue
+            params_info[f"{prefix}{param_name}"] = {
+                "default": param.default if param.default is not inspect.Parameter.empty else None,
+                "type": type(param.default).__name__ if param.default is not inspect.Parameter.empty else "Any",
+            }
+        return params_info
+
+    @classmethod
+    def parse_wandb_opts(cls, opts):
+        """Parse ``wandb-`` prefixed key-value pairs from *opts*.
+
+        Args:
+            opts (list[str]): flat list of ``[key, value, key, value, ...]``
+                as provided by ``args.opts``.
+
+        Returns:
+            tuple[dict, list[str]]:
+                - *parsed*: ``{param_name: value}`` with the ``wandb-`` prefix
+                  stripped and integer values auto-cast.
+                - *unknown*: list of unrecognised ``wandb-<name>`` keys that
+                  are not part of the ``__init__`` signature (they will still
+                  be forwarded to ``wandb.init()`` via ``**kwargs``).
+        """
+        if not opts:
+            return {}, []
+
+        known_params = cls.get_wandb_params_info()
+        prefix = "wandb-"
+        parsed = {}
+        unknown = []
+
+        for k, v in zip(opts[0::2], opts[1::2]):
+            if not k.startswith(prefix):
+                continue
+            # auto-cast int values
+            try:
+                v = int(v)
+            except (ValueError, TypeError):
+                pass
+            parsed[k[len(prefix):]] = v
+            if k not in known_params:
+                unknown.append(k)
+
+        return parsed, unknown
+
     @classmethod
     def initialize_wandb_logger(cls, args, exp, val_dataset):
-        wandb_params = dict()
-        prefix = "wandb-"
-        for k, v in zip(args.opts[0::2], args.opts[1::2]):
-            if k.startswith("wandb-"):
-                try:
-                    wandb_params.update({k[len(prefix):]: int(v)})
-                except ValueError:
-                    wandb_params.update({k[len(prefix):]: v})
+        wandb_params, unknown_keys = cls.parse_wandb_opts(args.opts)
+
+        if unknown_keys:
+            logger.warning(
+                "The following wandb CLI parameters are not part of "
+                "WandbLogger.__init__ and will be forwarded to wandb.init() "
+                "as **kwargs: {}. To see all recognised parameters, check "
+                "WandbLogger.get_wandb_params_info().",
+                unknown_keys,
+            )
 
         return cls(config=vars(exp), val_dataset=val_dataset, **wandb_params)

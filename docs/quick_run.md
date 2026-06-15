@@ -82,10 +82,20 @@ More WandbLogger arguments include
 python tools/train.py .... --logger wandb wandb-project <project-name> \
                 wandb-name <run-name> \
                 wandb-id <run-id> \
+                wandb-entity <entity-name> \
                 wandb-save_dir <save-dir> \
                 wandb-num_eval_images <num-images> \
                 wandb-log_checkpoints <bool>
 ```
+
+> **Tip:** The list above is derived from `WandbLogger.__init__`'s signature.
+> To programmatically inspect all recognised parameters (including defaults), call:
+> ```python
+> from yolox.utils import WandbLogger
+> print(WandbLogger.get_wandb_params_info())
+> ```
+> Unknown `wandb-*` keys are still forwarded to `wandb.init()` as `**kwargs`,
+> but a warning will be logged at startup.
 
 More information available [here](https://docs.wandb.ai/guides/integrations/other/yolox).
 
