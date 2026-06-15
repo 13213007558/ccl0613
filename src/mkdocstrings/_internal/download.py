@@ -23,6 +23,27 @@ _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _TIMEOUT = 10
 
 
+def _sanitize_url(url: str) -> str:
+    """Return a copy of *url* with any embedded credentials replaced by ``***``.
+
+    The scheme, host, port and path are preserved so that the sanitised URL
+    can safely be used in log messages and warnings without leaking tokens,
+    passwords or expanded environment-variable values.
+    """
+    if "@" not in url:
+        return url
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except Exception:  # noqa: BLE001
+        return url
+    if not parsed.username and not parsed.password:
+        return url
+    host_info = parsed.hostname or ""
+    if parsed.port:
+        host_info = f"{host_info}:{parsed.port}"
+    return urllib.parse.urlunparse((parsed.scheme, f"***@{host_info}", *parsed[2:]))
+
+
 def _download_url_with_gz(url: str) -> bytes:
     url, auth_header = _extract_auth_from_url(url)
 
@@ -53,7 +74,7 @@ def _expand_env_vars(credential: str, url: str, env: Mapping[str, str] | None = 
             _logger.warning(
                 "Environment variable '%s' is not set, but is used in inventory URL %s",
                 match.group(1),
-                url,
+                _sanitize_url(url),
             )
             return match.group(0)
 
@@ -68,8 +89,9 @@ def _extract_auth_from_url(url: str) -> tuple[str, dict[str, str]]:
 
     scheme, netloc, *rest = urllib.parse.urlparse(url)
     auth, host = netloc.split("@", 1)
-    auth = _expand_env_vars(credential=auth, url=url)
-    auth_header = _create_auth_header(credential=auth, url=url)
+    safe_url = _sanitize_url(url)
+    auth = _expand_env_vars(credential=auth, url=safe_url)
+    auth_header = _create_auth_header(credential=auth, url=safe_url)
 
     url = urllib.parse.urlunparse((scheme, host, *rest))
     return url, auth_header

@@ -21,7 +21,7 @@ from markupsafe import Markup
 from mkdocs.utils.cache import download_and_cache_url
 from mkdocs_autorefs import AutorefsInlineProcessor, BacklinksTreeProcessor
 
-from mkdocstrings._internal.download import _download_url_with_gz
+from mkdocstrings._internal.download import _download_url_with_gz, _sanitize_url
 from mkdocstrings._internal.handlers.rendering import (
     HeadingShiftingTreeprocessor,
     Highlighter,
@@ -625,7 +625,7 @@ class Handlers:
 
             thread_pool = futures.ThreadPoolExecutor(4)
             for handler, url, conf in to_download:
-                _logger.debug("Downloading inventory from %s", url)
+                _logger.debug("Downloading inventory from %s", _sanitize_url(url))
                 future = thread_pool.submit(
                     download_and_cache_url,
                     url,
@@ -644,7 +644,7 @@ class Handlers:
                 try:
                     yield from handler.load_inventory(BytesIO(fut.result()), url, **conf)
                 except Exception as error:  # noqa: BLE001,PERF203
-                    _logger.error("Couldn't load inventory %s through handler '%s': %s", url, handler.name, error)  # noqa: TRY400
+                    _logger.error("Couldn't load inventory %s through handler '%s': %s", _sanitize_url(url), handler.name, error)  # noqa: TRY400
             self._inv_futures = {}
 
     @property
