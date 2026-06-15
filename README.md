@@ -206,6 +206,27 @@ python -m yolox.tools.eval -n  yolox-s -c yolox_s.pth -b 1 -d 1 --conf 0.001 --f
 
 </details>
 
+
+<details>
+<summary>Torch Hub</summary>
+
+Load YOLOX models with one line via [Torch Hub](https://pytorch.org/hub/):
+
+```python
+import torch
+
+# Load a pretrained model
+model = torch.hub.load("Megvii-BaseDetection/YOLOX", "yolox_s")
+
+# Load your own custom model
+model = torch.hub.load("Megvii-BaseDetection/YOLOX", "yolox_custom",
+                       exp_path="your_exp.py", ckpt_path="your_ckpt.pth")
+```
+
+See [Torch Hub docs](docs/torch_hub.md) for all available entry points and detailed usage.
+
+</details>
+
 ## Deployment
 
 
