@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.helpers import assert_contains_in_order
+
 if TYPE_CHECKING:
     from markdown import Markdown
 
@@ -200,20 +202,13 @@ def test_removing_duplicated_headings(ext_markdown: Markdown) -> None:
     assert output.count(">Heading three<") == 1
 
 
-def _assert_contains_in_order(items: list[str], string: str) -> None:
-    index = 0
-    for item in items:
-        assert item in string[index:]
-        index = string.index(item, index) + len(item)
-
-
 @pytest.mark.parametrize("ext_markdown", [{"markdown_extensions": [{"attr_list": {}}]}], indirect=["ext_markdown"])
 def test_backup_of_anchors(ext_markdown: Markdown) -> None:
     """Anchors with empty `href` are backed up."""
     output = ext_markdown.convert("::: tests.fixtures.markdown_anchors")
 
     # Anchors with id and no href have been backed up and updated.
-    _assert_contains_in_order(
+    assert_contains_in_order(
         [
             'id="anchor"',
             'id="tests.fixtures.markdown_anchors--anchor"',
@@ -228,7 +223,7 @@ def test_backup_of_anchors(ext_markdown: Markdown) -> None:
     )
 
     # Anchors with href and with or without id have been updated but not backed up.
-    _assert_contains_in_order(
+    assert_contains_in_order(
         [
             'id="tests.fixtures.markdown_anchors--with-id"',
         ],
@@ -236,7 +231,7 @@ def test_backup_of_anchors(ext_markdown: Markdown) -> None:
     )
     assert 'id="with-id"' not in output
 
-    _assert_contains_in_order(
+    assert_contains_in_order(
         [
             'href="#tests.fixtures.markdown_anchors--has-href1"',
             'href="#tests.fixtures.markdown_anchors--has-href2"',
