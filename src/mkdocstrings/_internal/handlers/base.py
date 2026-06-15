@@ -168,6 +168,9 @@ class BaseHandler:
         if self.custom_templates is not None:
             paths.insert(0, Path(self.custom_templates) / self.name / self.theme)
 
+        self._template_paths: list[Path] = list(paths)
+        """The ordered list of template search paths (highest priority first)."""
+
         self.env = Environment(
             autoescape=True,
             loader=FileSystemLoader(paths),
@@ -319,6 +322,39 @@ class BaseHandler:
         """
         discovered_extensions = entry_points(group=f"mkdocstrings.{handler}.templates")
         return [extension.load()() for extension in discovered_extensions]
+
+    def get_template_paths(self) -> list[Path]:
+        """Return the ordered list of template search paths for this handler.
+
+        The paths are listed in the order the Jinja2 `FileSystemLoader` searches them,
+        which is the same as the template resolution priority:
+
+        1. **Custom templates** (if `custom_templates` is set):
+           `<custom_templates>/<handler_name>/<theme>/`
+        2. **Handler's built-in templates** for the selected theme:
+           `<handler_package>/templates/<theme>/`
+        3. **Extended templates** (from third-party entry points) for the selected theme:
+           `<extension_package>/templates/<theme>/`
+        4. **Handler's fallback theme templates** (if `fallback_theme` is set and differs from the theme):
+           `<handler_package>/templates/<fallback_theme>/`
+        5. **Extended templates' fallback theme**:
+           `<extension_package>/templates/<fallback_theme>/`
+
+        This method is primarily intended for handler authors debugging template resolution issues.
+        Paths that do not exist on disk are still included, as Jinja2's `FileSystemLoader`
+        will simply skip them.
+
+        Returns:
+            An ordered list of `Path` objects, highest priority first.
+
+        Example:
+            ```python
+            handler = plugin.get_handler("python")
+            for path in handler.get_template_paths():
+                print(path)
+            ```
+        """
+        return list(self._template_paths)
 
     def get_aliases(self, identifier: str) -> tuple[str, ...]:  # noqa: ARG002
         """Return the possible aliases for a given identifier.

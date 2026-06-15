@@ -318,3 +318,35 @@ The extension is then responsible, in collaboration with its target handler,
 for mutating the collected data in order to instruct the handler
 to use one of the extension template when rendering particular objects.
 See each handler's docs to see if they support extensions, and how.
+
+## Debugging template resolution
+
+When developing a handler or a template extension,
+it can be useful to inspect the exact order in which
+*mkdocstrings* searches for templates.
+The [`get_template_paths`][mkdocstrings.BaseHandler.get_template_paths]
+method on any handler instance returns this ordered list:
+
+```python
+from mkdocstrings import BaseHandler
+
+class MyHandler(BaseHandler):
+    ...
+
+def debug_template_paths(handler: BaseHandler) -> None:
+    for i, path in enumerate(handler.get_template_paths()):
+        exists = "✓" if path.exists() else "✗"
+        print(f"{i}: [{exists}] {path}")
+```
+
+The output shows the full search chain, highest priority first:
+
+```
+0: [✓] /docs/templates/myhandler/material    # custom_templates
+1: [✓] .../mkdocstrings_handlers/myhandler/templates/material  # built-in
+2: [✗] .../some_extension/templates/material  # template extension
+3: [✓] .../mkdocstrings_handlers/myhandler/templates/mkdocs    # fallback theme
+```
+
+Paths that do not exist on disk are still listed —
+Jinja2's `FileSystemLoader` will simply skip them.

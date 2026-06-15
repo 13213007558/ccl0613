@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
@@ -10,12 +11,184 @@ from dirty_equals import IsStr
 from jinja2.exceptions import TemplateNotFound
 from markdown import Markdown
 
-from mkdocstrings import Highlighter
+from mkdocstrings import BaseHandler, Highlighter
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from mkdocstrings import MkdocstringsPlugin
+
+
+class _FakeHandler(BaseHandler):
+    """Minimal handler subclass for testing template path resolution."""
+
+    name = "fake"
+    domain = "fake"
+
+    def __init__(
+        self,
+        *,
+        theme: str,
+        custom_templates: str | None,
+        templates_dir: Path,
+        extended_dirs: list[Path] | None = None,
+        fallback_theme: str = "",
+        mdx: list | None = None,
+        mdx_config: dict | None = None,
+    ) -> None:
+        self._test_templates_dir = templates_dir
+        self._test_extended_dirs = extended_dirs or []
+        self.fallback_theme = fallback_theme  # type: ignore[assignment]
+        super().__init__(
+            theme=theme,
+            custom_templates=custom_templates,
+            mdx=mdx or [],
+            mdx_config=mdx_config or {},
+        )
+
+    def get_templates_dir(self, handler: str | None = None) -> Path:  # noqa: ARG002
+        return self._test_templates_dir
+
+    def get_extended_templates_dirs(self, handler: str) -> list[Path]:  # noqa: ARG002
+        return list(self._test_extended_dirs)
+
+
+def _make_handler(
+    tmp_path: Path,
+    *,
+    theme: str = "material",
+    custom_templates: str | None = None,
+    fallback_theme: str = "",
+    extended_dirs: list[Path] | None = None,
+) -> _FakeHandler:
+    """Create a _FakeHandler with a real templates directory structure under tmp_path."""
+    templates_dir = tmp_path / "handler_templates"
+    templates_dir.mkdir(exist_ok=True)
+    # Create theme subdirs so get_templates_dir().theme works
+    (templates_dir / theme).mkdir(exist_ok=True)
+    if fallback_theme and fallback_theme != theme:
+        (templates_dir / fallback_theme).mkdir(exist_ok=True)
+
+    return _FakeHandler(
+        theme=theme,
+        custom_templates=custom_templates,
+        templates_dir=templates_dir,
+        extended_dirs=extended_dirs,
+        fallback_theme=fallback_theme,
+    )
+
+
+class TestGetTemplatePaths:
+    """Tests for BaseHandler.get_template_paths()."""
+
+    def test_basic_theme_only(self, tmp_path: Path) -> None:
+        """With no custom_templates, no fallback, no extensions: only the handler theme dir."""
+        handler = _make_handler(tmp_path, theme="material")
+        paths = handler.get_template_paths()
+        assert paths == [tmp_path / "handler_templates" / "material"]
+
+    def test_custom_templates_first(self, tmp_path: Path) -> None:
+        """custom_templates must have highest priority (position 0)."""
+        custom_dir = tmp_path / "my_custom_templates"
+        custom_dir.mkdir()
+        handler = _make_handler(tmp_path, theme="material", custom_templates=str(custom_dir))
+        paths = handler.get_template_paths()
+        assert paths[0] == custom_dir / "fake" / "material"
+        assert paths[1] == tmp_path / "handler_templates" / "material"
+
+    def test_fallback_theme_after_primary(self, tmp_path: Path) -> None:
+        """Fallback theme templates come after the primary theme."""
+        handler = _make_handler(tmp_path, theme="material", fallback_theme="mkdocs")
+        paths = handler.get_template_paths()
+        assert paths == [
+            tmp_path / "handler_templates" / "material",
+            tmp_path / "handler_templates" / "mkdocs",
+        ]
+
+    def test_fallback_theme_ignored_when_same_as_theme(self, tmp_path: Path) -> None:
+        """If fallback_theme equals the selected theme, it must not appear twice."""
+        handler = _make_handler(tmp_path, theme="material", fallback_theme="material")
+        paths = handler.get_template_paths()
+        assert paths == [tmp_path / "handler_templates" / "material"]
+
+    def test_extended_templates_after_base(self, tmp_path: Path) -> None:
+        """Extended template dirs come after the handler's own templates."""
+        ext_dir = tmp_path / "ext_pkg" / "templates"
+        ext_dir.mkdir(parents=True)
+        (ext_dir / "material").mkdir()
+        handler = _make_handler(tmp_path, theme="material", extended_dirs=[ext_dir])
+        paths = handler.get_template_paths()
+        assert paths == [
+            tmp_path / "handler_templates" / "material",
+            ext_dir / "material",
+        ]
+
+    def test_extended_templates_with_fallback(self, tmp_path: Path) -> None:
+        """Extended templates' fallback theme comes last."""
+        ext_dir = tmp_path / "ext_pkg" / "templates"
+        ext_dir.mkdir(parents=True)
+        (ext_dir / "material").mkdir()
+        (ext_dir / "mkdocs").mkdir()
+        handler = _make_handler(
+            tmp_path,
+            theme="material",
+            fallback_theme="mkdocs",
+            extended_dirs=[ext_dir],
+        )
+        paths = handler.get_template_paths()
+        assert paths == [
+            tmp_path / "handler_templates" / "material",
+            ext_dir / "material",
+            tmp_path / "handler_templates" / "mkdocs",
+            ext_dir / "mkdocs",
+        ]
+
+    def test_full_priority_order(self, tmp_path: Path) -> None:
+        """Full combination: custom + base + extended + fallback + extended fallback."""
+        custom_dir = tmp_path / "custom"
+        custom_dir.mkdir()
+        ext1_dir = tmp_path / "ext1" / "templates"
+        ext1_dir.mkdir(parents=True)
+        (ext1_dir / "material").mkdir()
+        (ext1_dir / "mkdocs").mkdir()
+        ext2_dir = tmp_path / "ext2" / "templates"
+        ext2_dir.mkdir(parents=True)
+        (ext2_dir / "material").mkdir()
+        (ext2_dir / "mkdocs").mkdir()
+
+        handler = _make_handler(
+            tmp_path,
+            theme="material",
+            custom_templates=str(custom_dir),
+            fallback_theme="mkdocs",
+            extended_dirs=[ext1_dir, ext2_dir],
+        )
+        paths = handler.get_template_paths()
+        expected = [
+            custom_dir / "fake" / "material",        # 1. custom templates
+            tmp_path / "handler_templates" / "material",  # 2. handler built-in
+            ext1_dir / "material",                     # 3a. extension 1 theme
+            ext2_dir / "material",                     # 3b. extension 2 theme
+            tmp_path / "handler_templates" / "mkdocs",    # 4. handler fallback
+            ext1_dir / "mkdocs",                       # 5a. extension 1 fallback
+            ext2_dir / "mkdocs",                       # 5b. extension 2 fallback
+        ]
+        assert paths == expected
+
+    def test_returns_copy(self, tmp_path: Path) -> None:
+        """get_template_paths must return a new list each time (not a mutable reference)."""
+        handler = _make_handler(tmp_path, theme="material")
+        paths1 = handler.get_template_paths()
+        paths2 = handler.get_template_paths()
+        assert paths1 == paths2
+        assert paths1 is not paths2
+
+    def test_matches_jinja_loader_searchpath(self, tmp_path: Path) -> None:
+        """The paths returned must exactly match what the Jinja2 FileSystemLoader uses."""
+        custom_dir = tmp_path / "custom"
+        custom_dir.mkdir()
+        handler = _make_handler(tmp_path, theme="material", custom_templates=str(custom_dir))
+        loader_paths = handler.env.loader.searchpath  # type: ignore[union-attr]
+        # FileSystemLoader stores searchpath as strings
+        assert [str(p) for p in handler.get_template_paths()] == loader_paths
 
 
 @pytest.mark.parametrize("extension_name", ["codehilite", "pymdownx.highlight"])
