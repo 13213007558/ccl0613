@@ -36,7 +36,6 @@ from mkdocstrings._internal.loggers import (
 from mkdocstrings._internal.plugin import MkdocstringsPlugin, PluginConfig
 
 __all__: list[str] = [
-    "TEMPLATES_DIRS",
     "AutoDocProcessor",
     "BaseHandler",
     "CollectionError",
@@ -55,6 +54,7 @@ __all__: list[str] = [
     "MkdocstringsPlugin",
     "ParagraphStrippingTreeprocessor",
     "PluginConfig",
+    "TEMPLATES_DIRS",
     "TemplateLogger",
     "ThemeNotSupported",
     "do_any",

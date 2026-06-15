@@ -168,6 +168,48 @@ def test_inventory_matches_api(
     assert not not_in_api, msg.format(paths="\n".join(sorted(not_in_api)))
 
 
+def test_all_is_sorted() -> None:
+    """`__all__` must be sorted alphabetically for easy navigation and diffs."""
+    assert mkdocstrings.__all__ == sorted(mkdocstrings.__all__), (
+        "__all__ is not sorted alphabetically"
+    )
+
+
+def test_all_entries_are_accessible() -> None:
+    """Every name declared in `__all__` must be importable from the package."""
+    missing = [name for name in mkdocstrings.__all__ if not hasattr(mkdocstrings, name)]
+    assert not missing, "Names in __all__ not accessible on mkdocstrings:\n" + "\n".join(sorted(missing))
+
+
+def test_no_extra_in_all(
+    modulelevel_internal_objects: list[griffe.Object | griffe.Alias],
+) -> None:
+    """`__all__` must not contain names that are not public objects in `_internal`.
+
+    This is the reverse direction of `test_exposed_objects`: it catches the case
+    where a maintainer adds a name to `__all__` without a corresponding public
+    definition in the internal API (e.g. leftover after a refactor).
+    """
+    internal_names = {obj.name for obj in modulelevel_internal_objects}
+    extra = [name for name in mkdocstrings.__all__ if name not in internal_names]
+    assert not extra, (
+        "Names in __all__ without a matching public object in _internal:\n" + "\n".join(sorted(extra))
+    )
+
+
+def test_api_reference_has_directive() -> None:
+    """The API reference page must contain the autodoc directive for `mkdocstrings`.
+
+    This guards against accidentally removing the `::: mkdocstrings` directive
+    that auto-generates the API reference from source.
+    """
+    api_ref = Path(__file__).parent.parent / "docs" / "reference" / "api.md"
+    content = api_ref.read_text()
+    assert "::: mkdocstrings" in content, (
+        "docs/reference/api.md is missing the '::: mkdocstrings' autodoc directive"
+    )
+
+
 def test_no_module_docstrings_in_internal_api(internal_api: griffe.Module) -> None:
     """No module docstrings should be written in our internal API.
 
