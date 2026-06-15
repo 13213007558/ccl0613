@@ -5,6 +5,7 @@ Automatic documentation from sources, for MkDocs.
 
 from __future__ import annotations
 
+from mkdocstrings._internal.debug import DebugSnapshot, get_debug_snapshot
 from mkdocstrings._internal.extension import AutoDocProcessor, MkdocstringsExtension, makeExtension
 from mkdocstrings._internal.handlers.base import (
     BaseHandler,
@@ -41,6 +42,7 @@ __all__: list[str] = [
     "BaseHandler",
     "CollectionError",
     "CollectorItem",
+    "DebugSnapshot",
     "HandlerConfig",
     "HandlerOptions",
     "Handlers",
@@ -58,6 +60,7 @@ __all__: list[str] = [
     "TemplateLogger",
     "ThemeNotSupported",
     "do_any",
+    "get_debug_snapshot",
     "get_logger",
     "get_template_logger",
     "get_template_logger_function",

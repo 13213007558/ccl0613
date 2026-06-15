@@ -26,6 +26,7 @@ from mkdocs.plugins import BasePlugin, CombinedEvent, event_priority
 from mkdocs.utils import write_file
 from mkdocs_autorefs import AutorefsConfig, AutorefsPlugin
 
+from mkdocstrings._internal.debug import DebugSnapshot, get_debug_snapshot
 from mkdocstrings._internal.extension import MkdocstringsExtension
 from mkdocstrings._internal.handlers.base import BaseHandler, Handlers
 from mkdocstrings._internal.loggers import get_logger
@@ -296,3 +297,17 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
             An instance of a subclass of [`BaseHandler`][mkdocstrings.BaseHandler].
         """
         return self.handlers.get_handler(handler_name)
+
+    def get_snapshot(self) -> DebugSnapshot:
+        """Capture a diagnostic snapshot of the current plugin state.
+
+        Call this after ``on_config`` has run (e.g. from a custom MkDocs plugin,
+        an ``on_env`` hook, or during local debugging) to obtain a snapshot
+        that can be formatted as Markdown and pasted into a bug report.
+
+        Returns:
+            A [DebugSnapshot][mkdocstrings.DebugSnapshot] instance.
+            Call [`.format()`][mkdocstrings.DebugSnapshot.format] on it
+            to get a ready-to-paste Markdown string.
+        """
+        return get_debug_snapshot(self)
