@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 import importlib.util
 import io
 import linecache
@@ -28,6 +29,16 @@ import warnings
 
 import pdoc.doc_ast
 import pdoc.docstrings
+
+
+@dataclass(frozen=True)
+class SkippedModule:
+    """A module that was discovered but could not be loaded."""
+
+    name: str
+    """The fully-qualified module name."""
+    reason: str
+    """A short description of why the module was skipped (e.g. the import error message)."""
 
 
 def walk_specs(specs: Sequence[Path | str]) -> list[str]:

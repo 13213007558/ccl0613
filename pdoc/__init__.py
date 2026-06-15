@@ -509,6 +509,7 @@ __version__ = "16.0.0"  # this is read from setup.py
 
 from pathlib import Path
 from typing import overload
+import warnings
 
 from pdoc import doc
 from pdoc import extract
@@ -519,6 +520,7 @@ from pdoc import render
 def pdoc(
     *modules: Path | str,
     output_directory: None = None,
+    skipped_modules: list[extract.SkippedModule] | None = None,
 ) -> str:
     pass
 
@@ -527,6 +529,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path,
+    skipped_modules: list[extract.SkippedModule] | None = None,
 ) -> None:
     pass
 
@@ -534,6 +537,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path | None = None,
+    skipped_modules: list[extract.SkippedModule] | None = None,
 ) -> str | None:
     """
     Render the documentation for a list of modules.
@@ -544,10 +548,28 @@ def pdoc(
        for all specified modules and their submodules to the target destination.
 
     Rendering options can be configured by calling `pdoc.render.configure` in advance.
+
+    If a module fails to import, it is skipped and a warning is emitted.
+    Pass a mutable list via `skipped_modules` to collect `SkippedModule` entries
+    for programmatic inspection.
     """
     all_modules: dict[str, doc.Module] = {}
+    skipped: list[extract.SkippedModule] = []
     for module_name in extract.walk_specs(modules):
-        all_modules[module_name] = doc.Module.from_name(module_name)
+        try:
+            all_modules[module_name] = doc.Module.from_name(module_name)
+        except RuntimeError as e:
+            reason = str(e.__cause__ or e)
+            skipped.append(extract.SkippedModule(module_name, reason))
+            warnings.warn(f"Skipping {module_name!r}: {reason}")
+
+    if skipped:
+        names = ", ".join(s.name for s in skipped)
+        warnings.warn(
+            f"Skipped {len(skipped)} module(s) due to import errors: {names}"
+        )
+    if skipped_modules is not None:
+        skipped_modules.extend(skipped)
 
     for module in all_modules.values():
         out = render.html_module(module, all_modules)

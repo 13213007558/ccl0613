@@ -112,7 +112,22 @@ class DocServer(http.server.HTTPServer):
     def __init__(self, addr: tuple[str, int], specs: list[str], **kwargs):
         super().__init__(addr, DocHandler, **kwargs)  # type: ignore
         module_names = extract.walk_specs(specs)
-        self.all_modules = AllModules(module_names)
+
+        # Pre-load all modules to detect import failures early.
+        # Skipped modules are excluded from AllModules so that requests
+        # for them return 404 instead of 500.
+        skipped: set[str] = set()
+        for name in module_names:
+            try:
+                doc.Module.from_name(name)
+            except RuntimeError:
+                warnings.warn(f"Skipping {name!r}: import error")
+                skipped.add(name)
+
+        self.all_modules = AllModules(module_names, skipped)
+        self.skipped_modules: list[extract.SkippedModule] = [
+            extract.SkippedModule(n, "import error") for n in sorted(skipped)
+        ]
 
     @cache
     def render_search_index(self) -> str:
@@ -137,9 +152,17 @@ class AllModules(Mapping[str, doc.Module]):
     but we need to perform additional steps for the search index.
     """
 
-    def __init__(self, allowed_modules: Iterable[str]):
+    skipped: set[str]
+    """Module names that were skipped due to import errors."""
+
+    def __init__(self, allowed_modules: Iterable[str], skipped: set[str] | None = None):
         # use a dict to preserve order
-        self.allowed_modules: dict[str, None] = dict.fromkeys(allowed_modules)
+        self.skipped = skipped or set()
+        self.allowed_modules: dict[str, None] = {
+            k: v
+            for k, v in dict.fromkeys(allowed_modules).items()
+            if k not in self.skipped
+        }
 
     def __len__(self) -> int:
         return self.allowed_modules.__len__()
