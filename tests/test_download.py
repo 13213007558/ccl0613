@@ -101,3 +101,25 @@ def test_env_var_pattern(var: str, match: str | None) -> None:
         assert match is _match
     else:
         assert _match.group(1) == match
+
+
+@pytest.mark.parametrize(
+    ("url", "expected"),
+    [
+        # No credentials -> unchanged.
+        ("https://docs.python.org/3/objects.inv", "https://docs.python.org/3/objects.inv"),
+        # Bearer token stripped.
+        ("https://secret_token@private.example.com/objects.inv", "https://private.example.com/objects.inv"),
+        # Basic auth stripped.
+        ("https://user:pass@private.example.com/objects.inv", "https://private.example.com/objects.inv"),
+        # Env-var credentials stripped.
+        ("https://${USER}:${TOKEN}@example.com/inv", "https://example.com/inv"),
+        # Port preserved after stripping.
+        ("https://user:pw@example.com:8443/objects.inv", "https://example.com:8443/objects.inv"),
+        # @ in path but no credentials -> unchanged.
+        ("https://example.com/path@fragment/objects.inv", "https://example.com/path@fragment/objects.inv"),
+    ],
+)
+def test_sanitize_url(url: str, expected: str) -> None:
+    """Assert that embedded credentials are removed from URLs for safe logging."""
+    assert download._sanitize_url(url) == expected

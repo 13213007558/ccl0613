@@ -23,6 +23,20 @@ _ENV_VAR_PATTERN = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _TIMEOUT = 10
 
 
+def _sanitize_url(url: str) -> str:
+    """Return the URL with any embedded credentials removed, for safe logging."""
+    if "@" not in url:
+        return url
+    parsed = urllib.parse.urlparse(url)
+    if not parsed.username and not parsed.password:
+        return url
+    # Rebuild netloc without userinfo.
+    host = parsed.hostname or ""
+    if parsed.port:
+        host = f"{host}:{parsed.port}"
+    return urllib.parse.urlunparse(parsed._replace(netloc=host))
+
+
 def _download_url_with_gz(url: str) -> bytes:
     url, auth_header = _extract_auth_from_url(url)
 

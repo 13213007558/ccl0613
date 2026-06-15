@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import datetime
 import importlib
 import ssl
@@ -21,7 +22,7 @@ from markupsafe import Markup
 from mkdocs.utils.cache import download_and_cache_url
 from mkdocs_autorefs import AutorefsInlineProcessor, BacklinksTreeProcessor
 
-from mkdocstrings._internal.download import _download_url_with_gz
+from mkdocstrings._internal.download import _download_url_with_gz, _sanitize_url
 from mkdocstrings._internal.handlers.rendering import (
     HeadingShiftingTreeprocessor,
     Highlighter,
@@ -487,6 +488,17 @@ class BaseHandler:
         self.update_env(config)
 
 
+@dataclasses.dataclass
+class _InventoryLoadResult:
+    """Diagnostic record for a single external inventory download/load attempt."""
+
+    handler_name: str
+    url: str
+    success: bool
+    ref_count: int
+    error: str | None = None
+
+
 class Handlers:
     """A collection of handlers.
 
@@ -536,6 +548,7 @@ class Handlers:
         """The objects inventory."""
 
         self._inv_futures: dict[futures.Future, tuple[BaseHandler, str, Any]] = {}
+        self._inv_diagnostics: list[_InventoryLoadResult] = []
 
     def get_handler_name(self, config: dict) -> str:
         """Return the handler name defined in an "autodoc" instruction YAML configuration, or the global default handler.
@@ -639,13 +652,54 @@ class Handlers:
         if self._inv_futures:
             _logger.debug("Waiting for %s inventory download(s)", len(self._inv_futures))
             futures.wait(self._inv_futures, timeout=30)
+            self._inv_diagnostics.clear()
             # Reversed order so that pages from first futures take precedence:
             for fut, (handler, url, conf) in reversed(self._inv_futures.items()):
+                safe_url = _sanitize_url(url)
                 try:
-                    yield from handler.load_inventory(BytesIO(fut.result()), url, **conf)
+                    count = 0
+                    for item in handler.load_inventory(BytesIO(fut.result()), url, **conf):
+                        count += 1
+                        yield item
+                    self._inv_diagnostics.append(
+                        _InventoryLoadResult(
+                            handler_name=handler.name,
+                            url=safe_url,
+                            success=True,
+                            ref_count=count,
+                        )
+                    )
                 except Exception as error:  # noqa: BLE001,PERF203
-                    _logger.error("Couldn't load inventory %s through handler '%s': %s", url, handler.name, error)  # noqa: TRY400
+                    reason = f"{type(error).__name__}: {error}"
+                    self._inv_diagnostics.append(
+                        _InventoryLoadResult(
+                            handler_name=handler.name,
+                            url=safe_url,
+                            success=False,
+                            ref_count=0,
+                            error=reason,
+                        )
+                    )
+                    _logger.error("Couldn't load inventory %s through handler '%s': %s", safe_url, handler.name, error)  # noqa: TRY400
             self._inv_futures = {}
+            self._log_inventory_report()
+
+    def _log_inventory_report(self) -> None:
+        """Log a concise diagnostic report summarising loaded external inventories."""
+        if not self._inv_diagnostics:
+            return
+        lines = ["Inventory load report:"]
+        for entry in self._inv_diagnostics:
+            if entry.success:
+                lines.append(f"  - {entry.url} [{entry.handler_name}] -> {entry.ref_count} ref(s)")
+            else:
+                lines.append(f"  - {entry.url} [{entry.handler_name}] -> FAILED ({entry.error})")
+        _logger.info("\n".join(lines))
+
+    @property
+    def inventory_diagnostics(self) -> list[_InventoryLoadResult]:
+        """Return the list of diagnostic records from the last inventory load."""
+        return list(self._inv_diagnostics)
 
     @property
     def seen_handlers(self) -> Iterable[BaseHandler]:
