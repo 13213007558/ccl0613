@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from collections.abc import Iterator
-from functools import cache
 import http.server
 import traceback
 from typing import Mapping
@@ -113,19 +112,39 @@ class DocServer(http.server.HTTPServer):
         super().__init__(addr, DocHandler, **kwargs)  # type: ignore
         module_names = extract.walk_specs(specs)
         self.all_modules = AllModules(module_names)
+        self._search_index = ""
+        self._search_index_mtimes: dict[str, float | None] = {}
 
-    @cache
     def render_search_index(self) -> str:
-        """Render the search index. For performance reasons this is always cached."""
-        # Some modules may not be importable, which means that they would raise an RuntimeError
-        # when accessed. We "fix" this by pre-loading all modules here and only passing the ones that work.
-        all_modules_safe = {}
-        for mod in self.all_modules:
-            try:
-                all_modules_safe[mod] = doc.Module.from_name(mod)
-            except RuntimeError:
-                warnings.warn(f"Error importing {mod!r}:\n{traceback.format_exc()}")
-        return render.search_index(all_modules_safe)
+        """Render the search index.
+
+        Building the index is expensive: it imports every documented module and renders
+        all docstrings. We therefore cache the result and only rebuild it when one of the
+        documented modules has changed on disk. Computing module mtimes is cheap, so this
+        keeps `/search.js` in sync with live-reloaded modules without rebuilding the full
+        index on every request.
+        """
+        mtimes = {
+            module_name: extract.module_mtime(module_name)
+            for module_name in self.all_modules
+        }
+        if mtimes != self._search_index_mtimes:
+            # Reload modules that changed so that the rebuilt index reflects the current
+            # source (this also clears the cached `doc.Module.from_name` results).
+            for module_name, mtime in mtimes.items():
+                if mtime != self._search_index_mtimes.get(module_name):
+                    extract.invalidate_caches(module_name)
+            # Some modules may not be importable, which means that they would raise an RuntimeError
+            # when accessed. We "fix" this by pre-loading all modules here and only passing the ones that work.
+            all_modules_safe = {}
+            for mod in self.all_modules:
+                try:
+                    all_modules_safe[mod] = doc.Module.from_name(mod)
+                except RuntimeError:
+                    warnings.warn(f"Error importing {mod!r}:\n{traceback.format_exc()}")
+            self._search_index = render.search_index(all_modules_safe)
+            self._search_index_mtimes = mtimes
+        return self._search_index
 
 
 class AllModules(Mapping[str, doc.Module]):
