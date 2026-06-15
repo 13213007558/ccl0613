@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 
 import {
@@ -27,6 +27,7 @@ import { IconDirective } from '@coreui/icons-angular';
 @Component({
   selector: 'app-default-header',
   templateUrl: './default-header.component.html',
+  styleUrl: './default-header.component.scss',
   imports: [ContainerComponent, HeaderTogglerDirective, SidebarToggleDirective, IconDirective, HeaderNavComponent, NavItemComponent, NavLinkDirective, RouterLink, RouterLinkActive, NgTemplateOutlet, BreadcrumbRouterComponent, DropdownComponent, DropdownToggleDirective, AvatarComponent, DropdownMenuDirective, DropdownHeaderDirective, DropdownItemDirective, BadgeComponent, DropdownDividerDirective]
 })
 export class DefaultHeaderComponent extends HeaderComponent {
@@ -44,6 +45,24 @@ export class DefaultHeaderComponent extends HeaderComponent {
     const currentMode = this.colorMode();
     return this.colorModes.find(mode => mode.name === currentMode)?.icon ?? 'cilSun';
   });
+
+  readonly currentModeText = computed(() => {
+    const currentMode = this.colorMode();
+    return this.colorModes.find(mode => mode.name === currentMode)?.text ?? 'Light';
+  });
+
+  readonly toastMessage = signal('');
+  #toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+  switchTheme(modeName: string): void {
+    this.colorMode.set(modeName);
+    const mode = this.colorModes.find(m => m.name === modeName);
+    this.toastMessage.set(`Theme switched to ${mode?.text ?? modeName}`);
+    if (this.#toastTimer) {
+      clearTimeout(this.#toastTimer);
+    }
+    this.#toastTimer = setTimeout(() => this.toastMessage.set(''), 2000);
+  }
 
   constructor() {
     super();

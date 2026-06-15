@@ -161,13 +161,14 @@
 
 <ng-template #themeDropdown>
   <c-dropdown alignment="end" variant="nav-item">
-    <button [caret]="false" cDropdownToggle aria-label="Open theme picker">
+    <button [caret]="false" cDropdownToggle aria-label="Open theme picker" class="d-flex align-items-center gap-1">
       <svg cIcon [name]="icons()" size="lg"></svg>
+      <span class="d-none d-md-inline fw-medium" style="font-size: 0.8rem;">{{ currentModeText() }}</span>
     </button>
     <div cDropdownMenu>
       @for (mode of colorModes; track mode.name) {
         <button
-          (click)="colorMode.set(mode.name)"
+          (click)="switchTheme(mode.name)"
           [active]="colorMode()===mode.name"
           cDropdownItem
           class="d-flex align-items-center"
@@ -178,4 +179,15 @@
       }
     </div>
   </c-dropdown>
+  @if (toastMessage()) {
+    <div
+      class="position-fixed border rounded px-3 py-2 bg-body shadow-sm"
+      style="top: 60px; right: 16px; z-index: 1080; animation: themeToastFade 2s ease forwards;"
+      role="status"
+      aria-live="polite"
+    >
+      <svg cIcon name="cilCheck" class="me-2 text-success" size="sm"></svg>
+      <span class="small fw-medium">{{ toastMessage() }}</span>
+    </div>
+  }
 </ng-template>
