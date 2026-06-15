@@ -85,7 +85,13 @@ class DummyDataset(Dataset):
 
 
 class PrecomputedDataset(Dataset):
-    def __init__(self, data_root: str, data_sources: dict[str, str] | list[str] | None = None) -> None:
+    def __init__(
+        self,
+        data_root: str,
+        data_sources: dict[str, str] | list[str] | None = None,
+        *,
+        missing_report: bool = False,
+    ) -> None:
         """
         Generic dataset for loading precomputed data from multiple sources.
         Args:
@@ -94,6 +100,9 @@ class PrecomputedDataset(Dataset):
               - Dict mapping directory names to output keys
               - List of directory names (keys will equal values)
               - None (defaults to ["latents", "conditions"])
+            missing_report: If True, collect and log a detailed report of latent
+              files that are missing companion files (conditions, reference, audio, etc.).
+              Default training behavior (skip incomplete samples) is unchanged.
         Example:
             # Standard mode (list)
             dataset = PrecomputedDataset("data/", ["latents", "conditions"])
@@ -101,17 +110,27 @@ class PrecomputedDataset(Dataset):
             dataset = PrecomputedDataset("data/", {"latents": "latent_conditions", "conditions": "text_conditions"})
             # IC-LoRA mode
             dataset = PrecomputedDataset("data/", ["latents", "conditions", "reference_latents"])
+            # With missing pair report
+            dataset = PrecomputedDataset("data/", missing_report=True)
         Note:
             Latents are always returned in non-patchified format [C, F, H, W].
             Legacy patchified format [seq_len, C] is automatically converted.
         """
         super().__init__()
 
+        self._missing_report_enabled = missing_report
+        self._missing_pairs: list[tuple[Path, str, Path]] = []
+
         self.data_root = self._setup_data_root(data_root)
         self.data_sources = self._normalize_data_sources(data_sources)
         self.source_paths = self._setup_source_paths()
         self.sample_files = self._discover_samples()
         self._validate_setup()
+
+        if missing_report:
+            report = self.get_missing_report()
+            if report:
+                logger.warning(report)
 
     @staticmethod
     def _setup_data_root(data_root: str) -> Path:
@@ -207,15 +226,19 @@ class PrecomputedDataset(Dataset):
             rel_path = data_file.relative_to(data_path)
 
             # Check all other sources via set lookup (O(1) per source, no stat calls)
-            all_exist = True
+            missing_sources: list[tuple[str, Path]] = []
             for dir_name, path_set in other_path_sets.items():
                 expected = self._get_expected_file_path(dir_name, data_file, rel_path)
                 if str(expected) not in path_set:
-                    logger.debug(f"Skipping {data_file.name}: no matching {dir_name} file at {expected}")
-                    all_exist = False
-                    break
+                    missing_sources.append((dir_name, expected))
 
-            if all_exist:
+            if missing_sources:
+                if not self._missing_report_enabled:
+                    logger.debug(f"Skipping {data_file.name}: no matching {missing_sources[0][0]} file at {missing_sources[0][1]}")
+                else:
+                    for dir_name, expected in missing_sources:
+                        self._missing_pairs.append((data_file, dir_name, expected))
+            else:
                 self._fill_sample_data_files(data_file, rel_path, sample_files)
                 valid_count += 1
 
@@ -255,6 +278,39 @@ class PrecomputedDataset(Dataset):
         # Verify all output keys have the same number of samples
         if len(set(sample_counts.values())) > 1:
             raise ValueError(f"Mismatched sample counts across sources: {sample_counts}")
+
+    @property
+    def missing_pairs(self) -> list[tuple[Path, str, Path]]:
+        """Return list of (latent_file, missing_source_name, expected_path) tuples.
+
+        Only populated when ``missing_report=True`` is passed to the constructor.
+        """
+        return list(self._missing_pairs)
+
+    def get_missing_report(self) -> str:
+        """Generate a human-readable report of latent files with missing companion files.
+
+        Returns:
+            Formatted report string, or empty string if no missing pairs were found.
+        """
+        if not self._missing_pairs:
+            return ""
+
+        # Group missing entries by latent file
+        grouped: dict[Path, list[tuple[str, Path]]] = {}
+        for latent_file, dir_name, expected_path in self._missing_pairs:
+            grouped.setdefault(latent_file, []).append((dir_name, expected_path))
+
+        lines = [
+            f"Missing companion files report ({len(grouped)} latent(s) affected, "
+            f"{len(self._missing_pairs)} missing pair(s) total):",
+        ]
+        for latent_file in sorted(grouped.keys()):
+            lines.append(f"  {latent_file.name}")
+            for dir_name, expected_path in grouped[latent_file]:
+                lines.append(f"    missing {dir_name}: {expected_path}")
+
+        return "\n".join(lines)
 
     def __len__(self) -> int:
         # Use the first output key as reference count
