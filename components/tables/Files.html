@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Files</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #1f2328;
+      --muted: #656d76;
+      --border: #d0d7de;
+      --border-strong: #afb8c1;
+      --row-hover: #f6f8fa;
+      --row-selected: #ddf4ff;
+      --row-selected-border: #b6e3ff;
+      --accent: #0969da;
+      --accent-hover: #0860ca;
+      --danger: #cf222e;
+      --shadow: 0 1px 3px rgba(31, 35, 40, 0.12), 0 8px 24px rgba(31, 35, 40, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: #f6f8fa;
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans",
+        Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .files-card {
+      max-width: 920px;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    /* ---- Toolbar (title + Upload) ---- */
+    .files-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .files-toolbar h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .files-toolbar .count-hint {
+      color: var(--muted);
+      font-weight: 400;
+      font-size: 13px;
+      margin-left: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      font: inherit;
+      font-weight: 500;
+      line-height: 1.4;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #f6f8fa;
+      color: var(--fg);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+    }
+
+    .btn:hover { background: #eef1f4; }
+    .btn:active { background: #e7ebef; }
+
+    .btn:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .btn[disabled] {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-primary:active { background: var(--accent-hover); }
+
+    .btn-danger-text {
+      border-color: transparent;
+      background: transparent;
+      color: var(--danger);
+    }
+    .btn-danger-text:hover { background: #ffebe9; }
+
+    .btn .icon { width: 16px; height: 16px; display: block; flex: none; }
+
+    /* ---- Selection bar (appears when >=1 selected) ---- */
+    .selection-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      padding: 10px 20px;
+      background: var(--row-selected);
+      border-bottom: 1px solid var(--row-selected-border);
+    }
+
+    .selection-bar[hidden] { display: none; }
+
+    .selection-count {
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .selection-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    /* ---- Responsive horizontal scroll wrapper ---- */
+    .table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table.files {
+      width: 100%;
+      min-width: 640px; /* forces horizontal scroll on narrow viewports */
+      border-collapse: collapse;
+    }
+
+    table.files thead th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: #f6f8fa;
+      white-space: nowrap;
+    }
+
+    table.files tbody td {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    table.files tbody tr:last-child td { border-bottom: none; }
+    table.files tbody tr:hover { background: var(--row-hover); }
+    table.files tbody tr.is-selected { background: var(--row-selected); }
+    table.files tbody tr.is-selected:hover { background: #d1efff; }
+
+    .col-check { width: 44px; text-align: center; }
+    .col-check input { cursor: pointer; width: 16px; height: 16px; }
+
+    .file-name {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 500;
+    }
+    .file-name .icon { width: 18px; height: 18px; color: var(--muted); flex: none; }
+
+    .cell-muted { color: var(--muted); }
+
+    /* ---- Toast feedback ---- */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%) translateY(8px);
+      background: #1f2328;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      max-width: 90vw;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <section class="files-card" aria-label="Files">
+    <!-- Toolbar: keeps the Upload button -->
+    <div class="files-toolbar">
+      <h2>Files <span class="count-hint" id="totalHint"></span></h2>
+      <button type="button" class="btn btn-primary" id="uploadBtn">
+        <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+          <path d="M8.53 1.22a.75.75 0 0 0-1.06 0L3.72 4.97a.75.75 0 1 0 1.06 1.06l2.47-2.47v6.69a.75.75 0 0 0 1.5 0V3.56l2.47 2.47a.75.75 0 1 0 1.06-1.06L8.53 1.22ZM2.75 13a.75.75 0 0 0 0 1.5h10.5a.75.75 0 0 0 0-1.5H2.75Z"/>
+        </svg>
+        Upload
+      </button>
+    </div>
+
+    <!-- Bulk selection bar: hidden until at least one row is checked -->
+    <div class="selection-bar" id="selectionBar" hidden>
+      <span class="selection-count" id="selectionCount" aria-live="polite" role="status">0 selected</span>
+      <div class="selection-actions">
+        <button type="button" class="btn" id="downloadBtn">
+          <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M7.47 10.78a.75.75 0 0 0 1.06 0l3.75-3.75a.75.75 0 0 0-1.06-1.06L8.75 8.44V1.75a.75.75 0 0 0-1.5 0v6.69L4.78 5.97a.75.75 0 0 0-1.06 1.06l3.75 3.75ZM3.75 13a.75.75 0 0 0 0 1.5h8.5a.75.75 0 0 0 0-1.5h-8.5Z"/>
+          </svg>
+          Download
+        </button>
+        <button type="button" class="btn" id="archiveBtn">
+          <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <path d="M1.75 2.5A1.75 1.75 0 0 0 0 4.25v1.5C0 6.44.56 7 1.25 7H1.5v6.25c0 .966.784 1.75 1.75 1.75h9.5A1.75 1.75 0 0 0 14.5 13.25V7h.25C15.44 7 16 6.44 16 5.75v-1.5A1.75 1.75 0 0 0 14.25 2.5H1.75ZM13 7v6.25a.25.25 0 0 1-.25.25h-9.5a.25.25 0 0 1-.25-.25V7h10Zm1.5-1.5h-13a.25.25 0 0 1-.25-.25v-1.5a.25.25 0 0 1 .25-.25h12.5a.25.25 0 0 1 .25.25v1.5a.25.25 0 0 1-.25.25ZM6 9.25A.75.75 0 0 1 6.75 8.5h2.5a.75.75 0 0 1 0 1.5h-2.5A.75.75 0 0 1 6 9.25Z"/>
+          </svg>
+          Archive
+        </button>
+        <button type="button" class="btn btn-danger-text" id="clearBtn">Clear selection</button>
+      </div>
+    </div>
+
+    <!-- Responsive horizontal scroll wrapper -->
+    <div class="table-scroll">
+      <table class="files">
+        <thead>
+          <tr>
+            <th class="col-check" scope="col">
+              <input type="checkbox" id="selectAll" aria-label="Select all files" />
+            </th>
+            <th scope="col">Name</th>
+            <th scope="col">Size</th>
+            <th scope="col">Type</th>
+            <th scope="col">Last modified</th>
+          </tr>
+        </thead>
+        <tbody id="filesBody">
+          <tr>
+            <td class="col-check">
+              <input type="checkbox" class="row-check" aria-label="Select Q3-report.pdf" />
+            </td>
+            <td>
+              <span class="file-name">
+                <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75C2 .784 2.784 0 3.75 0h5.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75Zm5.75.56V4.25c0 .138.112.25.25.25h2.19L9.5 2.06Z"/></svg>
+                Q3-report.pdf
+              </span>
+            </td>
+            <td class="cell-muted">1.4 MB</td>
+            <td class="cell-muted">PDF</td>
+            <td class="cell-muted">May 28, 2026</td>
+          </tr>
+          <tr>
+            <td class="col-check">
+              <input type="checkbox" class="row-check" aria-label="Select design-mockups.zip" />
+            </td>
+            <td>
+              <span class="file-name">
+                <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75C2 .784 2.784 0 3.75 0h5.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75Z"/></svg>
+                design-mockups.zip
+              </span>
+            </td>
+            <td class="cell-muted">18.2 MB</td>
+            <td class="cell-muted">Archive</td>
+            <td class="cell-muted">May 26, 2026</td>
+          </tr>
+          <tr>
+            <td class="col-check">
+              <input type="checkbox" class="row-check" aria-label="Select onboarding.mp4" />
+            </td>
+            <td>
+              <span class="file-name">
+                <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75C2 .784 2.784 0 3.75 0h5.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75Z"/></svg>
+                onboarding.mp4
+              </span>
+            </td>
+            <td class="cell-muted">64.7 MB</td>
+            <td class="cell-muted">Video</td>
+            <td class="cell-muted">May 21, 2026</td>
+          </tr>
+          <tr>
+            <td class="col-check">
+              <input type="checkbox" class="row-check" aria-label="Select budget-2026.xlsx" />
+            </td>
+            <td>
+              <span class="file-name">
+                <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75C2 .784 2.784 0 3.75 0h5.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75Z"/></svg>
+                budget-2026.xlsx
+              </span>
+            </td>
+            <td class="cell-muted">320 KB</td>
+            <td class="cell-muted">Spreadsheet</td>
+            <td class="cell-muted">May 19, 2026</td>
+          </tr>
+          <tr>
+            <td class="col-check">
+              <input type="checkbox" class="row-check" aria-label="Select logo-final.svg" />
+            </td>
+            <td>
+              <span class="file-name">
+                <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75C2 .784 2.784 0 3.75 0h5.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75Z"/></svg>
+                logo-final.svg
+              </span>
+            </td>
+            <td class="cell-muted">12 KB</td>
+            <td class="cell-muted">Image</td>
+            <td class="cell-muted">May 15, 2026</td>
+          </tr>
+          <tr>
+            <td class="col-check">
+              <input type="checkbox" class="row-check" aria-label="Select notes.txt" />
+            </td>
+            <td>
+              <span class="file-name">
+                <svg class="icon" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1.75C2 .784 2.784 0 3.75 0h5.586c.464 0 .909.184 1.237.513l2.914 2.914c.329.328.513.773.513 1.237v9.586A1.75 1.75 0 0 1 12.25 16h-8.5A1.75 1.75 0 0 1 2 14.25V1.75Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25h8.5a.25.25 0 0 0 .25-.25V6h-2.75A1.75 1.75 0 0 1 8 4.25V1.5H3.75Z"/></svg>
+                notes.txt
+              </span>
+            </td>
+            <td class="cell-muted">3 KB</td>
+            <td class="cell-muted">Text</td>
+            <td class="cell-muted">May 12, 2026</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var selectAll = document.getElementById("selectAll");
+      var rowChecks = Array.prototype.slice.call(
+        document.querySelectorAll(".row-check")
+      );
+      var selectionBar = document.getElementById("selectionBar");
+      var selectionCount = document.getElementById("selectionCount");
+      var downloadBtn = document.getElementById("downloadBtn");
+      var archiveBtn = document.getElementById("archiveBtn");
+      var clearBtn = document.getElementById("clearBtn");
+      var uploadBtn = document.getElementById("uploadBtn");
+      var totalHint = document.getElementById("totalHint");
+      var toast = document.getElementById("toast");
+      var toastTimer = null;
+
+      totalHint.textContent = "(" + rowChecks.length + ")";
+
+      function selectedRows() {
+        return rowChecks.filter(function (cb) {
+          return cb.checked;
+        });
+      }
+
+      function selectedNames() {
+        return selectedRows().map(function (cb) {
+          var label = cb.getAttribute("aria-label") || "";
+          return label.replace(/^Select\s+/, "");
+        });
+      }
+
+      function showToast(message) {
+        toast.textContent = message;
+        toast.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.remove("show");
+        }, 2600);
+      }
+
+      function updateSelection() {
+        var count = selectedRows().length;
+        var total = rowChecks.length;
+
+        // Header checkbox: checked / indeterminate / unchecked
+        selectAll.checked = count === total && total > 0;
+        selectAll.indeterminate = count > 0 && count < total;
+
+        // Selection bar visibility + count text
+        selectionBar.hidden = count === 0;
+        selectionCount.textContent =
+          count + (count === 1 ? " file selected" : " files selected");
+
+        // Per-row highlight
+        rowChecks.forEach(function (cb) {
+          var row = cb.closest("tr");
+          if (!row) return;
+          if (cb.checked) {
+            row.classList.add("is-selected");
+            row.setAttribute("aria-selected", "true");
+          } else {
+            row.classList.remove("is-selected");
+            row.removeAttribute("aria-selected");
+          }
+        });
+      }
+
+      selectAll.addEventListener("change", function () {
+        rowChecks.forEach(function (cb) {
+          cb.checked = selectAll.checked;
+        });
+        updateSelection();
+      });
+
+      rowChecks.forEach(function (cb) {
+        cb.addEventListener("change", updateSelection);
+      });
+
+      clearBtn.addEventListener("click", function () {
+        rowChecks.forEach(function (cb) {
+          cb.checked = false;
+        });
+        updateSelection();
+      });
+
+      downloadBtn.addEventListener("click", function () {
+        var names = selectedNames();
+        if (!names.length) return;
+        showToast("Downloading " + names.length + " file(s): " + names.join(", "));
+      });
+
+      archiveBtn.addEventListener("click", function () {
+        var names = selectedNames();
+        if (!names.length) return;
+        showToast("Archived " + names.length + " file(s): " + names.join(", "));
+      });
+
+      uploadBtn.addEventListener("click", function () {
+        showToast("Upload clicked - wire this to your upload flow.");
+      });
+
+      updateSelection();
+    })();
+  </script>
+</body>
+</html>
