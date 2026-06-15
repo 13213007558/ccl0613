@@ -76,3 +76,77 @@ def test_patch_showwarnings(capsys, monkeypatch):
 
     warnings.warn("test", SyntaxWarning)
     assert capsys.readouterr().err.startswith("SyntaxWarning: test (")
+
+
+def test_summary_file_cli(tmp_path):
+    """--summary-file produces a valid JSON summary alongside the static docs."""
+    import json
+
+    summary_path = tmp_path / "summary.json"
+    cli([
+        str(here / "testdata" / "demo_long.py"),
+        "-o",
+        str(tmp_path),
+        "--summary-file",
+        str(summary_path),
+    ])
+
+    assert summary_path.exists()
+    data = json.loads(summary_path.read_text(encoding="utf-8"))
+
+    # Required top-level keys
+    assert "pdoc_version" in data
+    assert "root_module" in data
+    assert "search_enabled" in data
+    assert "modules" in data
+    assert "index_page" in data
+    assert "search_index" in data
+
+    # modules is a non-empty list of {name, html_path} entries
+    assert isinstance(data["modules"], list)
+    assert len(data["modules"]) >= 1
+    for entry in data["modules"]:
+        assert "name" in entry
+        assert "html_path" in entry
+        # Every referenced HTML file must actually exist.
+        assert (tmp_path / entry["html_path"]).exists()
+
+    # index.html and search.js should have been written for this single-module build.
+    assert data["index_page"] == "index.html"
+    assert (tmp_path / "index.html").exists()
+    # search_enabled defaults to True
+    assert data["search_enabled"] is True
+
+
+def test_summary_file_api(tmp_path):
+    """pdoc() Python API also writes the summary when summary_file is given."""
+    import json
+
+    summary_path = tmp_path / "s.json"
+    pdoc(
+        here / "testdata" / "demo_long.py",
+        output_directory=tmp_path,
+        summary_file=summary_path,
+    )
+
+    assert summary_path.exists()
+    data = json.loads(summary_path.read_text(encoding="utf-8"))
+    assert data["modules"]
+    assert all(
+        (tmp_path / entry["html_path"]).exists() for entry in data["modules"]
+    )
+
+
+def test_summary_file_without_output_directory_warns(capsys):
+    """Using --summary-file without --output-directory emits a warning, not an error."""
+    with patch("pdoc.web.open_browser"):
+        with patch(
+            "pdoc.web.DocServer.serve_forever", side_effect=KeyboardInterrupt
+        ):
+            cli([
+                str(here / "testdata" / "demo_long.py"),
+                "--summary-file",
+                "/tmp/ignored.json",
+            ])
+    captured = capsys.readouterr()
+    assert "--summary-file requires --output-directory" in captured.err

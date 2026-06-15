@@ -507,6 +507,7 @@ from __future__ import annotations
 __docformat__ = "markdown"  # explicitly disable rST processing in the examples above.
 __version__ = "16.0.0"  # this is read from setup.py
 
+import json
 from pathlib import Path
 from typing import overload
 
@@ -519,6 +520,7 @@ from pdoc import render
 def pdoc(
     *modules: Path | str,
     output_directory: None = None,
+    summary_file: Path | None = None,
 ) -> str:
     pass
 
@@ -527,6 +529,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path,
+    summary_file: Path | None = None,
 ) -> None:
     pass
 
@@ -534,6 +537,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path | None = None,
+    summary_file: Path | None = None,
 ) -> str | None:
     """
     Render the documentation for a list of modules.
@@ -542,6 +546,8 @@ def pdoc(
        for the first module in the list.
      - If `output_directory` is set, recursively writes the rendered output
        for all specified modules and their submodules to the target destination.
+     - If `summary_file` is set, writes a JSON file describing the generated
+       documentation (module names, page paths, root module, search status).
 
     Rendering options can be configured by calling `pdoc.render.configure` in advance.
     """
@@ -567,5 +573,28 @@ def pdoc(
     search = render.search_index(all_modules)
     if search:
         (output_directory / "search.js").write_bytes(search.encode())
+
+    if summary_file is not None:
+        from pdoc.render_helpers import root_module_name
+
+        summary = {
+            "pdoc_version": __version__,
+            "root_module": root_module_name(all_modules),
+            "search_enabled": bool(render.env.globals["search"]),
+            "modules": [
+                {
+                    "name": m.fullname,
+                    "html_path": f"{m.fullname.replace('.', '/')}.html",
+                }
+                for m in all_modules.values()
+            ],
+            "index_page": "index.html" if index else None,
+            "search_index": "search.js" if search else None,
+        }
+        summary_file.parent.mkdir(parents=True, exist_ok=True)
+        summary_file.write_text(
+            json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
 
     return None

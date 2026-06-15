@@ -120,6 +120,15 @@ renderopts.add_argument(
     help='Display "View Source" buttons.',
 )
 renderopts.add_argument(
+    "--summary-file",
+    metavar="FILE",
+    type=Path,
+    default=None,
+    help="Write a JSON summary listing generated module pages, their paths, "
+    "the root module, and whether search is enabled. "
+    "Only applicable when --output-directory is set.",
+)
+renderopts.add_argument(
     "-t",
     "--template-directory",
     metavar="DIR",
@@ -198,9 +207,15 @@ def cli(args: list[str] | None = None) -> None:
         pdoc.pdoc(
             *opts.modules,
             output_directory=opts.output_directory,
+            summary_file=opts.summary_file,
         )
         return
     else:
+        if opts.summary_file:
+            print(
+                f"{yellow}Warn:{default} --summary-file requires --output-directory; ignoring.",
+                file=sys.stderr,
+            )
         try:
             try:
                 httpd = pdoc.web.DocServer((opts.host, opts.port or 8080), opts.modules)
