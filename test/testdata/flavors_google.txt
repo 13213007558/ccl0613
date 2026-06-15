@@ -45,4 +45,7 @@
     <function def newline_after_args(test: str): ...  # Test case for https:…>
     <function def alternative_section_names(test: str): ...  # In this example, we …>
     <function def keyword_arguments(**kwargs): ...  # This an example for …>
+    <function def example_with_code_block(): ...  # Example function wit…>
+    <function def example_with_doctest(): ...  # Example function wit…>
+    <function def example_plain_text(): ...  # Function with a plai…>
 >

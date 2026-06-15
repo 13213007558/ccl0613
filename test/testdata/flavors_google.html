@@ -134,6 +134,15 @@
             <li>
                     <a class="function" href="#keyword_arguments">keyword_arguments</a>
             </li>
+            <li>
+                    <a class="function" href="#example_with_code_block">example_with_code_block</a>
+            </li>
+            <li>
+                    <a class="function" href="#example_with_doctest">example_with_doctest</a>
+            </li>
+            <li>
+                    <a class="function" href="#example_plain_text">example_plain_text</a>
+            </li>
     </ul>
 
 
@@ -158,14 +167,12 @@ with a section header and a colon followed by a block of indented text.</p>
 
 <h6 id="example">Example:</h6>
 
-<blockquote>
-  <p>Examples can be given using either the <code>Example</code> or <code>Examples</code>
-  sections. Sections support any reStructuredText formatting, including
-  literal blocks::</p>
+<p>Examples can be given using either the <code>Example</code> or <code>Examples</code>
+sections. Sections support any reStructuredText formatting, including
+literal blocks::</p>
 
 <pre><code>$ python example_google.py
 </code></pre>
-</blockquote>
 
 <p>Section breaks are created by resuming unindented text. Section breaks
 are also implicitly created anytime a new section starts.</p>
@@ -663,6 +670,54 @@ with it.</p></li>
 </span><span id="L-465"><a href="#L-465"><span class="linenos">465</span></a><span class="sd">        str_arg (str): First string argument.</span>
 </span><span id="L-466"><a href="#L-466"><span class="linenos">466</span></a><span class="sd">        int_arg (int): Second integer argument.</span>
 </span><span id="L-467"><a href="#L-467"><span class="linenos">467</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-468"><a href="#L-468"><span class="linenos">468</span></a>
+</span><span id="L-469"><a href="#L-469"><span class="linenos">469</span></a>
+</span><span id="L-470"><a href="#L-470"><span class="linenos">470</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_with_code_block</span><span class="p">():</span>
+</span><span id="L-471"><a href="#L-471"><span class="linenos">471</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Example function with code blocks in the Example section.</span>
+</span><span id="L-472"><a href="#L-472"><span class="linenos">472</span></a>
+</span><span id="L-473"><a href="#L-473"><span class="linenos">473</span></a><span class="sd">    Example:</span>
+</span><span id="L-474"><a href="#L-474"><span class="linenos">474</span></a><span class="sd">        Here is a simple example:</span>
+</span><span id="L-475"><a href="#L-475"><span class="linenos">475</span></a>
+</span><span id="L-476"><a href="#L-476"><span class="linenos">476</span></a><span class="sd">        ```python</span>
+</span><span id="L-477"><a href="#L-477"><span class="linenos">477</span></a><span class="sd">        result = example_with_code_block()</span>
+</span><span id="L-478"><a href="#L-478"><span class="linenos">478</span></a>
+</span><span id="L-479"><a href="#L-479"><span class="linenos">479</span></a><span class="sd">        print(result)</span>
+</span><span id="L-480"><a href="#L-480"><span class="linenos">480</span></a><span class="sd">        ```</span>
+</span><span id="L-481"><a href="#L-481"><span class="linenos">481</span></a>
+</span><span id="L-482"><a href="#L-482"><span class="linenos">482</span></a><span class="sd">        And another one:</span>
+</span><span id="L-483"><a href="#L-483"><span class="linenos">483</span></a>
+</span><span id="L-484"><a href="#L-484"><span class="linenos">484</span></a><span class="sd">        ```python</span>
+</span><span id="L-485"><a href="#L-485"><span class="linenos">485</span></a><span class="sd">        for i in range(10):</span>
+</span><span id="L-486"><a href="#L-486"><span class="linenos">486</span></a><span class="sd">            print(i)</span>
+</span><span id="L-487"><a href="#L-487"><span class="linenos">487</span></a><span class="sd">        ```</span>
+</span><span id="L-488"><a href="#L-488"><span class="linenos">488</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-489"><a href="#L-489"><span class="linenos">489</span></a>
+</span><span id="L-490"><a href="#L-490"><span class="linenos">490</span></a>
+</span><span id="L-491"><a href="#L-491"><span class="linenos">491</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_with_doctest</span><span class="p">():</span>
+</span><span id="L-492"><a href="#L-492"><span class="linenos">492</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Example function with doctests in the Examples section.</span>
+</span><span id="L-493"><a href="#L-493"><span class="linenos">493</span></a>
+</span><span id="L-494"><a href="#L-494"><span class="linenos">494</span></a><span class="sd">    Examples:</span>
+</span><span id="L-495"><a href="#L-495"><span class="linenos">495</span></a><span class="sd">        Basic usage:</span>
+</span><span id="L-496"><a href="#L-496"><span class="linenos">496</span></a>
+</span><span id="L-497"><a href="#L-497"><span class="linenos">497</span></a><span class="sd">        &gt;&gt;&gt; example_with_doctest()</span>
+</span><span id="L-498"><a href="#L-498"><span class="linenos">498</span></a><span class="sd">        42</span>
+</span><span id="L-499"><a href="#L-499"><span class="linenos">499</span></a>
+</span><span id="L-500"><a href="#L-500"><span class="linenos">500</span></a><span class="sd">        With arguments:</span>
+</span><span id="L-501"><a href="#L-501"><span class="linenos">501</span></a>
+</span><span id="L-502"><a href="#L-502"><span class="linenos">502</span></a><span class="sd">        &gt;&gt;&gt; x = 1</span>
+</span><span id="L-503"><a href="#L-503"><span class="linenos">503</span></a><span class="sd">        &gt;&gt;&gt; y = 2</span>
+</span><span id="L-504"><a href="#L-504"><span class="linenos">504</span></a><span class="sd">        &gt;&gt;&gt; x + y</span>
+</span><span id="L-505"><a href="#L-505"><span class="linenos">505</span></a><span class="sd">        3</span>
+</span><span id="L-506"><a href="#L-506"><span class="linenos">506</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span><span id="L-507"><a href="#L-507"><span class="linenos">507</span></a>
+</span><span id="L-508"><a href="#L-508"><span class="linenos">508</span></a>
+</span><span id="L-509"><a href="#L-509"><span class="linenos">509</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_plain_text</span><span class="p">():</span>
+</span><span id="L-510"><a href="#L-510"><span class="linenos">510</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Function with a plain text example section.</span>
+</span><span id="L-511"><a href="#L-511"><span class="linenos">511</span></a>
+</span><span id="L-512"><a href="#L-512"><span class="linenos">512</span></a><span class="sd">    Example:</span>
+</span><span id="L-513"><a href="#L-513"><span class="linenos">513</span></a><span class="sd">        This is a plain text example without any code blocks.</span>
+</span><span id="L-514"><a href="#L-514"><span class="linenos">514</span></a><span class="sd">        It spans multiple lines and should be preserved as-is.</span>
+</span><span id="L-515"><a href="#L-515"><span class="linenos">515</span></a><span class="sd">    &quot;&quot;&quot;</span>
 </span></pre></div>
 
 
@@ -866,7 +921,7 @@ included in the docstring:</p>
 of each parameter is required. The type and description of each parameter
 is optional, but should be included if not obvious.</p>
 
-<p>If <em>args or *</em>kwargs are accepted,
+<p>If *args or **kwargs are accepted,
 they should be listed as <code>*args</code> and <code>**kwargs</code>.</p>
 
 <p>The format for a parameter is::</p>
@@ -885,8 +940,8 @@ they should be listed as <code>*args</code> and <code>**kwargs</code>.</p>
 <li><strong>param1 (int):</strong>  The first parameter.</li>
 <li><strong>param2 (<code>str</code>, optional):</strong>  The second parameter. Defaults to None.
 Second line of description should be indented.</li>
-<li><strong>*args:</strong>  Variable length argument list.</li>
-<li><strong>**kwargs:</strong>  Arbitrary keyword arguments.</li>
+<li>*<strong>args:</strong>  Variable length argument list.</li>
+<li>**<strong>kwargs:</strong>  Arbitrary keyword arguments.</li>
 </ul>
 
 <h6 id="returns">Returns:</h6>
@@ -970,16 +1025,14 @@ that are relevant to the interface.</li>
 
 <h6 id="examples">Examples:</h6>
 
-<blockquote>
-  <p>Examples should be written in doctest format, and should illustrate how
-  to use the function.</p>
-  
-  <div class="pdoc-code codehilite">
+<p>Examples should be written in doctest format, and should illustrate how
+to use the function.</p>
+
+<div class="pdoc-code codehilite">
 <pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="nb">print</span><span class="p">([</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">example_generator</span><span class="p">(</span><span class="mi">4</span><span class="p">)])</span>
 <span class="go">[0, 1, 2, 3]</span>
 </code></pre>
-  </div>
-</blockquote>
+</div>
 </div>
 
 
@@ -1879,14 +1932,12 @@ there is a colon missing in the previous line</li>
 
 <h6 id="example">Example:</h6>
 
-<blockquote>
-  <div class="pdoc-code codehilite">
+<div class="pdoc-code codehilite">
 <pre><span></span><code><span class="n">tmp</span> <span class="o">=</span> <span class="n">a2</span><span class="p">()</span>
 
 <span class="n">tmp2</span> <span class="o">=</span> <span class="n">a</span><span class="p">()</span>
 </code></pre>
-  </div>
-</blockquote>
+</div>
 </div>
 
 
@@ -1990,7 +2041,7 @@ there is unexpected whitespace before test.</li>
 <h6 id="arguments">Arguments:</h6>
 
 <ul>
-<li><strong>**kwargs:</strong>  A dictionary containing user info.</li>
+<li>**<strong>kwargs:</strong>  A dictionary containing user info.</li>
 </ul>
 
 <h6 id="keyword-args">Keyword Args:</h6>
@@ -1999,6 +2050,149 @@ there is unexpected whitespace before test.</li>
 <li><strong>str_arg (str):</strong>  First string argument.</li>
 <li><strong>int_arg (int):</strong>  Second integer argument.</li>
 </ul>
+</div>
+
+
+                </section>
+                <section id="example_with_code_block">
+                            <input id="example_with_code_block-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">example_with_code_block</span><span class="signature pdoc-code condensed">(<span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="example_with_code_block-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#example_with_code_block"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="example_with_code_block-471"><a href="#example_with_code_block-471"><span class="linenos">471</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_with_code_block</span><span class="p">():</span>
+</span><span id="example_with_code_block-472"><a href="#example_with_code_block-472"><span class="linenos">472</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Example function with code blocks in the Example section.</span>
+</span><span id="example_with_code_block-473"><a href="#example_with_code_block-473"><span class="linenos">473</span></a>
+</span><span id="example_with_code_block-474"><a href="#example_with_code_block-474"><span class="linenos">474</span></a><span class="sd">    Example:</span>
+</span><span id="example_with_code_block-475"><a href="#example_with_code_block-475"><span class="linenos">475</span></a><span class="sd">        Here is a simple example:</span>
+</span><span id="example_with_code_block-476"><a href="#example_with_code_block-476"><span class="linenos">476</span></a>
+</span><span id="example_with_code_block-477"><a href="#example_with_code_block-477"><span class="linenos">477</span></a><span class="sd">        ```python</span>
+</span><span id="example_with_code_block-478"><a href="#example_with_code_block-478"><span class="linenos">478</span></a><span class="sd">        result = example_with_code_block()</span>
+</span><span id="example_with_code_block-479"><a href="#example_with_code_block-479"><span class="linenos">479</span></a>
+</span><span id="example_with_code_block-480"><a href="#example_with_code_block-480"><span class="linenos">480</span></a><span class="sd">        print(result)</span>
+</span><span id="example_with_code_block-481"><a href="#example_with_code_block-481"><span class="linenos">481</span></a><span class="sd">        ```</span>
+</span><span id="example_with_code_block-482"><a href="#example_with_code_block-482"><span class="linenos">482</span></a>
+</span><span id="example_with_code_block-483"><a href="#example_with_code_block-483"><span class="linenos">483</span></a><span class="sd">        And another one:</span>
+</span><span id="example_with_code_block-484"><a href="#example_with_code_block-484"><span class="linenos">484</span></a>
+</span><span id="example_with_code_block-485"><a href="#example_with_code_block-485"><span class="linenos">485</span></a><span class="sd">        ```python</span>
+</span><span id="example_with_code_block-486"><a href="#example_with_code_block-486"><span class="linenos">486</span></a><span class="sd">        for i in range(10):</span>
+</span><span id="example_with_code_block-487"><a href="#example_with_code_block-487"><span class="linenos">487</span></a><span class="sd">            print(i)</span>
+</span><span id="example_with_code_block-488"><a href="#example_with_code_block-488"><span class="linenos">488</span></a><span class="sd">        ```</span>
+</span><span id="example_with_code_block-489"><a href="#example_with_code_block-489"><span class="linenos">489</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Example function with code blocks in the Example section.</p>
+
+<h6 id="example">Example:</h6>
+
+<p>Here is a simple example:</p>
+
+<div class="pdoc-code codehilite">
+<pre><span></span><code><span class="n">result</span> <span class="o">=</span> <span class="n">example_with_code_block</span><span class="p">()</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="p">)</span>
+</code></pre>
+</div>
+
+<p>And another one:</p>
+
+<div class="pdoc-code codehilite">
+<pre><span></span><code><span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">10</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+</code></pre>
+</div>
+</div>
+
+
+                </section>
+                <section id="example_with_doctest">
+                            <input id="example_with_doctest-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">example_with_doctest</span><span class="signature pdoc-code condensed">(<span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="example_with_doctest-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#example_with_doctest"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="example_with_doctest-492"><a href="#example_with_doctest-492"><span class="linenos">492</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_with_doctest</span><span class="p">():</span>
+</span><span id="example_with_doctest-493"><a href="#example_with_doctest-493"><span class="linenos">493</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Example function with doctests in the Examples section.</span>
+</span><span id="example_with_doctest-494"><a href="#example_with_doctest-494"><span class="linenos">494</span></a>
+</span><span id="example_with_doctest-495"><a href="#example_with_doctest-495"><span class="linenos">495</span></a><span class="sd">    Examples:</span>
+</span><span id="example_with_doctest-496"><a href="#example_with_doctest-496"><span class="linenos">496</span></a><span class="sd">        Basic usage:</span>
+</span><span id="example_with_doctest-497"><a href="#example_with_doctest-497"><span class="linenos">497</span></a>
+</span><span id="example_with_doctest-498"><a href="#example_with_doctest-498"><span class="linenos">498</span></a><span class="sd">        &gt;&gt;&gt; example_with_doctest()</span>
+</span><span id="example_with_doctest-499"><a href="#example_with_doctest-499"><span class="linenos">499</span></a><span class="sd">        42</span>
+</span><span id="example_with_doctest-500"><a href="#example_with_doctest-500"><span class="linenos">500</span></a>
+</span><span id="example_with_doctest-501"><a href="#example_with_doctest-501"><span class="linenos">501</span></a><span class="sd">        With arguments:</span>
+</span><span id="example_with_doctest-502"><a href="#example_with_doctest-502"><span class="linenos">502</span></a>
+</span><span id="example_with_doctest-503"><a href="#example_with_doctest-503"><span class="linenos">503</span></a><span class="sd">        &gt;&gt;&gt; x = 1</span>
+</span><span id="example_with_doctest-504"><a href="#example_with_doctest-504"><span class="linenos">504</span></a><span class="sd">        &gt;&gt;&gt; y = 2</span>
+</span><span id="example_with_doctest-505"><a href="#example_with_doctest-505"><span class="linenos">505</span></a><span class="sd">        &gt;&gt;&gt; x + y</span>
+</span><span id="example_with_doctest-506"><a href="#example_with_doctest-506"><span class="linenos">506</span></a><span class="sd">        3</span>
+</span><span id="example_with_doctest-507"><a href="#example_with_doctest-507"><span class="linenos">507</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Example function with doctests in the Examples section.</p>
+
+<h6 id="examples">Examples:</h6>
+
+<p>Basic usage:</p>
+
+<div class="pdoc-code codehilite">
+<pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">example_with_doctest</span><span class="p">()</span>
+<span class="go">42</span>
+</code></pre>
+</div>
+
+<p>With arguments:</p>
+
+<div class="pdoc-code codehilite">
+<pre><span></span><code><span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">=</span> <span class="mi">1</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">y</span> <span class="o">=</span> <span class="mi">2</span>
+<span class="gp">&gt;&gt;&gt; </span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span>
+<span class="go">3</span>
+</code></pre>
+</div>
+</div>
+
+
+                </section>
+                <section id="example_plain_text">
+                            <input id="example_plain_text-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">example_plain_text</span><span class="signature pdoc-code condensed">(<span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="example_plain_text-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#example_plain_text"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="example_plain_text-510"><a href="#example_plain_text-510"><span class="linenos">510</span></a><span class="k">def</span><span class="w"> </span><span class="nf">example_plain_text</span><span class="p">():</span>
+</span><span id="example_plain_text-511"><a href="#example_plain_text-511"><span class="linenos">511</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Function with a plain text example section.</span>
+</span><span id="example_plain_text-512"><a href="#example_plain_text-512"><span class="linenos">512</span></a>
+</span><span id="example_plain_text-513"><a href="#example_plain_text-513"><span class="linenos">513</span></a><span class="sd">    Example:</span>
+</span><span id="example_plain_text-514"><a href="#example_plain_text-514"><span class="linenos">514</span></a><span class="sd">        This is a plain text example without any code blocks.</span>
+</span><span id="example_plain_text-515"><a href="#example_plain_text-515"><span class="linenos">515</span></a><span class="sd">        It spans multiple lines and should be preserved as-is.</span>
+</span><span id="example_plain_text-516"><a href="#example_plain_text-516"><span class="linenos">516</span></a><span class="sd">    &quot;&quot;&quot;</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Function with a plain text example section.</p>
+
+<h6 id="example">Example:</h6>
+
+<p>This is a plain text example without any code blocks.
+It spans multiple lines and should be preserved as-is.</p>
 </div>
 
 

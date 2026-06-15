@@ -120,6 +120,10 @@ docstring style guide but that we recognize as sections containing lists
 nevertheless.
 """
 
+GOOGLE_EXAMPLE_SECTIONS = ["Example", "Examples"]
+"""Section headers for example sections, where content is rendered as-is
+without blockquote wrapping, preserving code blocks and blank lines."""
+
 
 def _google_section(m: re.Match[str]) -> str:
     name = m.group("name")
@@ -140,6 +144,9 @@ def _google_section(m: re.Match[str]) -> str:
             else:
                 contents += f" - **{attr}** " + indent(desc, "   ")[3:]
             contents += "\n"
+    elif name in GOOGLE_EXAMPLE_SECTIONS:
+        # Render example content as-is, preserving code blocks and blank lines.
+        pass
     else:
         contents = indent(contents, "> ", lambda line: True)
 

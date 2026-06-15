@@ -465,3 +465,51 @@ def keyword_arguments(**kwargs):
         str_arg (str): First string argument.
         int_arg (int): Second integer argument.
     """
+
+
+def example_with_code_block():
+    """Example function with code blocks in the Example section.
+
+    Example:
+        Here is a simple example:
+
+        ```python
+        result = example_with_code_block()
+
+        print(result)
+        ```
+
+        And another one:
+
+        ```python
+        for i in range(10):
+            print(i)
+        ```
+    """
+
+
+def example_with_doctest():
+    """Example function with doctests in the Examples section.
+
+    Examples:
+        Basic usage:
+
+        >>> example_with_doctest()
+        42
+
+        With arguments:
+
+        >>> x = 1
+        >>> y = 2
+        >>> x + y
+        3
+    """
+
+
+def example_plain_text():
+    """Function with a plain text example section.
+
+    Example:
+        This is a plain text example without any code blocks.
+        It spans multiple lines and should be preserved as-is.
+    """
