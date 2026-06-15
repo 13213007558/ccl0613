@@ -501,6 +501,8 @@ class Handlers:
         default: str,
         inventory_project: str,
         inventory_version: str = "0.0.0",
+        inventory_domains: list[str] | None = None,
+        inventory_roles: list[str] | None = None,
         handlers_config: dict[str, HandlerConfig] | None = None,
         custom_templates: str | None = None,
         mdx: Sequence[str | Extension] | None = None,
@@ -515,6 +517,8 @@ class Handlers:
             default: The default handler to use.
             inventory_project: The project name to use in the inventory.
             inventory_version: The project version to use in the inventory.
+            inventory_domains: If not `None`, only include items with these domains in the exported inventory.
+            inventory_roles: If not `None`, only include items with these roles in the exported inventory.
             handlers_config: The handlers configuration.
             custom_templates: The path to custom templates.
             mdx: A list of Markdown extensions to use.
@@ -531,6 +535,8 @@ class Handlers:
         self._handlers: dict[str, BaseHandler] = {}
         self._locale = locale
         self._tool_config = tool_config
+        self._inventory_domains = inventory_domains
+        self._inventory_roles = inventory_roles
 
         self.inventory: Inventory = Inventory(project=inventory_project, version=inventory_version)
         """The objects inventory."""

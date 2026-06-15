@@ -40,6 +40,20 @@
               "type": "boolean",
               "default": null
             },
+            "inventory_domains": {
+              "title": "Filter exported inventory to only include these domains.",
+              "markdownDescription": "https://mkdocstrings.github.io/usage/#cross-references-to-other-projects-inventories",
+              "type": ["array", "null"],
+              "items": { "type": "string" },
+              "default": null
+            },
+            "inventory_roles": {
+              "title": "Filter exported inventory to only include these roles.",
+              "markdownDescription": "https://mkdocstrings.github.io/usage/#cross-references-to-other-projects-inventories",
+              "type": ["array", "null"],
+              "items": { "type": "string" },
+              "default": null
+            },
             "handlers": {
               "title": "The handlers global configuration.",
               "markdownDescription": "https://mkdocstrings.github.io/handlers/overview/",

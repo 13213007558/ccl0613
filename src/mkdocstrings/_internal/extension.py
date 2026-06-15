@@ -383,6 +383,8 @@ _default_config: dict[str, Any] = {
     "custom_templates": None,
     "locale": "en",
     "enable_inventory": True,
+    "inventory_domains": None,
+    "inventory_roles": None,
     "enabled": True,
 }
 
@@ -418,6 +420,8 @@ def makeExtension(  # noqa: N802
     default_handler: str | None = None,
     inventory_project: str | None = None,
     inventory_version: str | None = None,
+    inventory_domains: list[str] | None = None,
+    inventory_roles: list[str] | None = None,
     handlers: dict[str, dict] | None = None,
     custom_templates: str | None = None,
     markdown_extensions: list[str | dict | Extension] | None = None,
@@ -450,6 +454,8 @@ def makeExtension(  # noqa: N802
             default=default_handler or _default_config["default_handler"],
             inventory_project=inventory_project or "Project",
             inventory_version=inventory_version or "0.0.0",
+            inventory_domains=inventory_domains or _default_config["inventory_domains"],
+            inventory_roles=inventory_roles or _default_config["inventory_roles"],
             handlers_config=handlers or _default_config["handlers"],
             custom_templates=custom_templates or _default_config["custom_templates"],
             mdx=mdx,
@@ -489,5 +495,8 @@ def _get_autorefs() -> dict[str, Any]:
 
 def _get_inventory() -> bytes:
     if _HANDLERS:
-        return _HANDLERS.inventory.format_sphinx()
+        return _HANDLERS.inventory.format_sphinx(
+            domains=_HANDLERS._inventory_domains,
+            roles=_HANDLERS._inventory_roles,
+        )
     return b""

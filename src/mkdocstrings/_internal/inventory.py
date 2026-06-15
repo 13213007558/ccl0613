@@ -138,8 +138,19 @@ class Inventory(dict):
             dispname=dispname,
         )
 
-    def format_sphinx(self) -> bytes:
+    def format_sphinx(
+        self,
+        *,
+        domains: Collection[str] | None = None,
+        roles: Collection[str] | None = None,
+    ) -> bytes:
         """Format this inventory as a Sphinx `objects.inv` file.
+
+        Arguments:
+            domains: If provided, only include items whose domain is in this collection.
+                `None` (the default) means no domain filtering.
+            roles: If provided, only include items whose role is in this collection.
+                `None` (the default) means no role filtering.
 
         Returns:
             The inventory as bytes.
@@ -157,9 +168,15 @@ class Inventory(dict):
             .encode("utf8")
         )
 
+        items = self.values()
+        if domains is not None:
+            items = [item for item in items if item.domain in domains]
+        if roles is not None:
+            items = [item for item in items if item.role in roles]
+
         lines = [
             item.format_sphinx().encode("utf8")
-            for item in sorted(self.values(), key=lambda item: (item.domain, item.name))
+            for item in sorted(items, key=lambda item: (item.domain, item.name))
         ]
         return header + zlib.compress(b"\n".join(lines) + b"\n", 9)
 

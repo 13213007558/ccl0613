@@ -72,6 +72,12 @@ class PluginConfig(Config):
     """
     enable_inventory = opt.Optional(opt.Type(bool))
     """Whether to enable object inventory creation."""
+    inventory_domains = opt.Optional(opt.Type(list))
+    """Filter the inventory to only include items with these domains.
+    `None` (the default) means all domains are included."""
+    inventory_roles = opt.Optional(opt.Type(list))
+    """Filter the inventory to only include items with these roles.
+    `None` (the default) means all roles are included."""
     enabled = opt.Type(bool, default=True)
     """Whether to enable the plugin. Default is true. If false, *mkdocstrings* will not collect or render anything."""
     locale = opt.Optional(opt.Type(str))
@@ -146,6 +152,8 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
             mdx_config=config.mdx_configs,
             inventory_project=config.site_name,
             inventory_version="0.0.0",  # TODO: Find a way to get actual version.
+            inventory_domains=self.config.inventory_domains,
+            inventory_roles=self.config.inventory_roles,
             locale=locale,
             tool_config=config,
         )
@@ -213,7 +221,10 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
     def _on_env_write_inventory(self, env: Environment, config: MkDocsConfig, *args: Any, **kwargs: Any) -> None:  # noqa: ARG002
         if self.plugin_enabled and self._handlers and self.inventory_enabled:
             _logger.debug("Creating inventory file objects.inv")
-            inv_contents = self.handlers.inventory.format_sphinx()
+            inv_contents = self.handlers.inventory.format_sphinx(
+                domains=self.handlers._inventory_domains,
+                roles=self.handlers._inventory_roles,
+            )
             write_file(inv_contents, os.path.join(config.site_dir, "objects.inv"))  # noqa: PTH118
 
     @event_priority(-100)  # Last, after autorefs has finished applying cross-refs and collecting backlinks.
