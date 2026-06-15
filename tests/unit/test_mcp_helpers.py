@@ -5,6 +5,7 @@ collision (local mcp/ dir shadows the pip mcp package).
 """
 
 from fnmatch import fnmatch
+from typing import NamedTuple
 
 
 def resolve_path(path: str) -> tuple[str, str]:
@@ -22,20 +23,43 @@ def glob_match(filepath: str, pattern: str) -> bool:
     return fnmatch(filepath, pattern)
 
 
-def parse_page_range(pages_str: str, max_page: int) -> list[int]:
-    result = set()
-    for part in pages_str.split(","):
-        part = part.strip()
+class PageSelection(NamedTuple):
+    pages: list[int]
+    invalid: list[str]
+
+
+def _page_int(token: str) -> int | None:
+    token = token.strip()
+    return int(token) if token.isascii() and token.isdigit() else None
+
+
+def parse_page_range(pages_str: str, max_page: int) -> PageSelection:
+    pages: set[int] = set()
+    invalid: list[str] = []
+
+    for raw in pages_str.split(","):
+        part = raw.strip()
+        if not part:
+            continue
         if "-" in part:
-            start, end = part.split("-", 1)
-            s, e = int(start.strip()), int(end.strip())
-            for p in range(max(1, s), min(max_page, e) + 1):
-                result.add(p)
-        elif part.isdigit():
-            p = int(part)
-            if 1 <= p <= max_page:
-                result.add(p)
-    return sorted(result)
+            start_tok, _, end_tok = part.partition("-")
+            start, end = _page_int(start_tok), _page_int(end_tok)
+            if start is None or end is None or start > end:
+                invalid.append(part)
+                continue
+            lo, hi = max(1, start), min(max_page, end)
+            if lo > hi:
+                invalid.append(part)
+                continue
+            pages.update(range(lo, hi + 1))
+        else:
+            p = _page_int(part)
+            if p is not None and 1 <= p <= max_page:
+                pages.add(p)
+            else:
+                invalid.append(part)
+
+    return PageSelection(sorted(pages), invalid)
 
 
 def deep_link(base_url: str, kb_slug: str, path: str, filename: str) -> str:
@@ -80,28 +104,56 @@ class TestGlobMatch:
 class TestParsePageRange:
 
     def test_single_page(self):
-        assert parse_page_range("3", 10) == [3]
+        result = parse_page_range("3", 10)
+        assert result.pages == [3]
+        assert result.invalid == []
 
     def test_range(self):
-        assert parse_page_range("2-5", 10) == [2, 3, 4, 5]
+        assert parse_page_range("2-5", 10).pages == [2, 3, 4, 5]
 
     def test_mixed(self):
-        assert parse_page_range("1, 3-5, 8", 10) == [1, 3, 4, 5, 8]
+        result = parse_page_range("1, 3-5, 8", 10)
+        assert result.pages == [1, 3, 4, 5, 8]
+        assert result.invalid == []
 
     def test_clamped_to_max(self):
-        assert parse_page_range("8-15", 10) == [8, 9, 10]
+        assert parse_page_range("8-15", 10).pages == [8, 9, 10]
 
     def test_clamped_to_min(self):
-        assert parse_page_range("0-3", 10) == [1, 2, 3]
+        assert parse_page_range("0-3", 10).pages == [1, 2, 3]
 
-    def test_out_of_range_ignored(self):
-        assert parse_page_range("99", 10) == []
+    def test_out_of_range_reported(self):
+        result = parse_page_range("99", 10)
+        assert result.pages == []
+        assert result.invalid == ["99"]
 
     def test_deduplication(self):
-        assert parse_page_range("1-3, 2-4", 10) == [1, 2, 3, 4]
+        assert parse_page_range("1-3, 2-4", 10).pages == [1, 2, 3, 4]
 
     def test_empty_string(self):
-        assert parse_page_range("", 10) == []
+        result = parse_page_range("", 10)
+        assert result.pages == []
+        assert result.invalid == []
+
+    def test_incomplete_range_does_not_raise(self):
+        result = parse_page_range("1, 3-, 8", 10)
+        assert result.pages == [1, 8]
+        assert result.invalid == ["3-"]
+
+    def test_non_numeric_fragments_flagged(self):
+        result = parse_page_range("1, a-b, 3 5, 8", 10)
+        assert result.pages == [1, 8]
+        assert result.invalid == ["a-b", "3 5"]
+
+    def test_reversed_range_invalid(self):
+        result = parse_page_range("5-3", 10)
+        assert result.pages == []
+        assert result.invalid == ["5-3"]
+
+    def test_empty_fragments_tolerated(self):
+        result = parse_page_range("1,,8,", 10)
+        assert result.pages == [1, 8]
+        assert result.invalid == []
 
 
 class TestDeepLink:

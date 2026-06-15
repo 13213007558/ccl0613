@@ -55,27 +55,101 @@ class TestParsePageRange:
 
     def test_single_page(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("3", 10) == [3]
+        result = parse_page_range("3", 10)
+        assert result.pages == [3]
+        assert result.invalid == []
 
     def test_range(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("2-5", 10) == [2, 3, 4, 5]
+        assert parse_page_range("2-5", 10).pages == [2, 3, 4, 5]
 
     def test_clamps_to_max(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("1-100", 5) == [1, 2, 3, 4, 5]
+        result = parse_page_range("1-100", 5)
+        assert result.pages == [1, 2, 3, 4, 5]
+        assert result.invalid == []
 
     def test_deduplicates_and_sorts(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("3,1,3,2", 10) == [1, 2, 3]
+        assert parse_page_range("3,1,3,2", 10).pages == [1, 2, 3]
 
     def test_ignores_invalid(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("abc,2,xyz", 10) == [2]
+        result = parse_page_range("abc,2,xyz", 10)
+        assert result.pages == [2]
+        assert result.invalid == ["abc", "xyz"]
 
     def test_mixed(self):
         from tools.helpers import parse_page_range
-        assert parse_page_range("1-3,7,5-6", 10) == [1, 2, 3, 5, 6, 7]
+        assert parse_page_range("1-3,7,5-6", 10).pages == [1, 2, 3, 5, 6, 7]
+
+    def test_clean_input_behavior_unchanged(self):
+        # The canonical input from the spec must keep returning the same pages
+        # with no fragments flagged as invalid.
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1, 3-5, 8", 10)
+        assert result.pages == [1, 3, 4, 5, 8]
+        assert result.invalid == []
+
+    def test_incomplete_range_does_not_raise(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1, 3-, 8", 10)
+        assert result.pages == [1, 8]
+        assert result.invalid == ["3-"]
+
+    def test_non_numeric_range_fragment(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1, a-b, 5", 10)
+        assert result.pages == [1, 5]
+        assert result.invalid == ["a-b"]
+
+    def test_negative_and_open_fragments(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("-5, 5-, 2", 10)
+        assert result.pages == [2]
+        assert result.invalid == ["-5", "5-"]
+
+    def test_reversed_range_is_invalid(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("5-3", 10)
+        assert result.pages == []
+        assert result.invalid == ["5-3"]
+
+    def test_out_of_range_single_reported(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1, 999", 10)
+        assert result.pages == [1]
+        assert result.invalid == ["999"]
+
+    def test_range_fully_out_of_bounds_invalid(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("50-60", 10)
+        assert result.pages == []
+        assert result.invalid == ["50-60"]
+
+    def test_spaces_inside_fragment_flagged(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1, 3 5, 8", 10)
+        assert result.pages == [1, 8]
+        assert result.invalid == ["3 5"]
+
+    def test_spaces_around_dash_ok(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("3 - 5", 10)
+        assert result.pages == [3, 4, 5]
+        assert result.invalid == []
+
+    def test_empty_fragments_tolerated(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1,,8,", 10)
+        assert result.pages == [1, 8]
+        assert result.invalid == []
+
+    def test_multi_dash_fragment_invalid(self):
+        from tools.helpers import parse_page_range
+        result = parse_page_range("1-2-3, 4", 10)
+        assert result.pages == [4]
+        assert result.invalid == ["1-2-3"]
 
 
 class TestCitationParsing:
@@ -218,3 +292,89 @@ async def test_read_webclip_returns_asset_images_when_requested():
     assert "Hero" in result[1].text
     assert result[2].type == "image"
     assert result[2].mimeType == "image/webp"
+
+
+class _PagedFakeFS:
+    """Minimal VaultFS stub serving a fixed-size paged PDF.
+
+    Records the page numbers actually requested so read-path tests can assert
+    which pages survived parsing.
+    """
+
+    def __init__(self, page_count: int = 10):
+        self.page_count = page_count
+        self.requested_pages = None
+
+    async def get_document(self, kb_id, filename, dir_path):
+        return {
+            "id": "doc-1",
+            "filename": filename,
+            "title": "Report",
+            "path": dir_path,
+            "tags": [],
+            "version": 1,
+            "file_type": "pdf",
+            "page_count": self.page_count,
+        }
+
+    async def find_document_by_name(self, kb_id, name):
+        return None
+
+    async def get_pages(self, doc_id, page_nums):
+        self.requested_pages = list(page_nums)
+        return [{"page": p, "content": f"Body of page {p}"} for p in page_nums]
+
+
+async def test_read_pages_skips_invalid_fragments_but_reads_valid():
+    from tools.read import ReadHandler
+
+    fs = _PagedFakeFS(page_count=10)
+    handler = ReadHandler(fs, {"id": "kb-1", "slug": "kb"})
+
+    result = await handler.read(
+        "report.pdf", pages="1, 3-5, 999, foo", sections=None, include_images=False
+    )
+
+    assert isinstance(result, str)
+    # Only the in-range, well-formed pages are fetched; 999 and foo are dropped.
+    assert fs.requested_pages == [1, 3, 4, 5]
+    assert "Body of page 1" in result
+    assert "Body of page 5" in result
+    # The unusable fragments are surfaced clearly rather than silently ignored.
+    assert "999" in result
+    assert "foo" in result
+
+
+async def test_read_pages_all_invalid_returns_clear_message():
+    from tools.read import ReadHandler
+
+    fs = _PagedFakeFS(page_count=10)
+    handler = ReadHandler(fs, {"id": "kb-1", "slug": "kb"})
+
+    result = await handler.read(
+        "report.pdf", pages="foo, 3-", sections=None, include_images=False
+    )
+
+    assert isinstance(result, str)
+    assert "Invalid page range" in result
+    assert "foo" in result
+    assert "3-" in result
+    # No page lookup happens when nothing parsed to a valid page.
+    assert fs.requested_pages is None
+
+
+async def test_read_pages_clean_input_has_no_notice():
+    from tools.read import ReadHandler
+
+    fs = _PagedFakeFS(page_count=10)
+    handler = ReadHandler(fs, {"id": "kb-1", "slug": "kb"})
+
+    result = await handler.read(
+        "report.pdf", pages="1, 3-5, 8", sections=None, include_images=False
+    )
+
+    assert isinstance(result, str)
+    assert fs.requested_pages == [1, 3, 4, 5, 8]
+    assert "Body of page 8" in result
+    assert "Skipped" not in result
+    assert "Invalid page range" not in result

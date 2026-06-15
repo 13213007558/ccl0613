@@ -277,17 +277,33 @@ class ReadHandler:
     async def _read_pages(self, doc: dict, header: str, pages_str: str, include_images: bool) -> str | list:
         """Read specific pages from a multi-page document."""
         max_page = doc.get("page_count") or 1
-        page_nums = parse_page_range(pages_str, max_page)
+        page_nums, invalid = parse_page_range(pages_str, max_page)
+        bad = ", ".join(f"`{f}`" for f in invalid)
+
         if not page_nums:
-            return header + f"Invalid page range: {pages_str} (document has {max_page} pages)"
+            detail = f" Unrecognized: {bad}." if invalid else ""
+            return (
+                header
+                + f"Invalid page range: {pages_str} (document has {max_page} pages)."
+                + detail
+                + " Use comma-separated pages or ranges, e.g. `1, 3-5, 8`."
+            )
+
+        notice = ""
+        if invalid:
+            notice = (
+                f"*Skipped unrecognized page fragment(s): {bad} "
+                f"(document has {max_page} pages). "
+                f"Use comma-separated pages or ranges, e.g. `1, 3-5, 8`.*\n\n"
+            )
 
         doc_id = str(doc["id"])
         page_rows = await self.fs.get_pages(doc_id, page_nums)
 
         if not page_rows:
-            return header + f"No page data found for pages {pages_str}."
+            return header + notice + f"No page data found for pages {pages_str}."
 
-        content_blocks: list[TextContent | ImageContent] = [_text(header)]
+        content_blocks: list[TextContent | ImageContent] = [_text(header + notice)]
         has_images = False
 
         for row in page_rows:
