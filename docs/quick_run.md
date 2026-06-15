@@ -125,3 +125,40 @@ python tools/eval.py -n  yolox-s -c yolox_s.pth -b 1 -d 1 --conf 0.001 --fp16 --
                          yolox-l
                          yolox-x
 ```
+
+## 5.Override Exp settings from the command line
+
+`tools/train.py`, `tools/eval.py` and the export tools accept a trailing `opts`
+argument: a sequence of `key value` pairs that override fields on your `Exp`
+after it is loaded. Each value is converted to the type of the existing field
+(lists/tuples are converted element-wise), and keys that are not Exp attributes
+are ignored.
+
+```shell
+python tools/train.py -f exps/default/yolox_s.py max_epoch 50 test_size "(416, 416)"
+```
+
+To preview exactly what an override would do **before** running, add
+`--dry-run-opts` (place it *before* the trailing `opts`). Nothing is trained,
+exported or mutated — it only prints which fields change, how each value is
+type-converted, and which inputs are invalid:
+
+```shell
+python tools/train.py -f exps/default/yolox_s.py --dry-run-opts \
+    test_size "(416, 416)" test_conf abc bogus 1
+```
+
+```
+[opts dry-run] 1 change(s), 1 ignored, 1 invalid -- no changes were applied.
++---------+-----------+--------------------+--------------------+-------------+------------------------------------+
+| status  | key       | from (type)        | to (type)          | conversion  | note                               |
++---------+-----------+--------------------+--------------------+-------------+------------------------------------+
+| OK      | test_size | (640, 640) (tuple) | (416, 416) (tuple) | tuple(...)  |                                    |
+| ERROR   | test_conf | 0.01 (float)       | -                  | -           | ValueError: malformed node or ...  |
+| IGNORED | bogus     | -                  | -                  | -           | unknown key (not an Exp attribute) |
++---------+-----------+--------------------+--------------------+-------------+------------------------------------+
+```
+
+`OK` rows would be applied, `IGNORED` rows are silently skipped, and `ERROR`
+rows would abort a real run — fix or drop them before training. The same flag
+works for `tools/eval.py`, `tools/export_onnx.py` and `tools/export_torchscript.py`.

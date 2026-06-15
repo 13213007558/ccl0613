@@ -5,6 +5,7 @@
 import argparse
 import os
 import random
+import sys
 import warnings
 from loguru import logger
 
@@ -104,6 +105,13 @@ def make_parser():
         help="speed test only.",
     )
     parser.add_argument(
+        "--dry-run-opts",
+        dest="dry_run_opts",
+        action="store_true",
+        help="Preview which Exp fields `opts` would change (type conversions and "
+        "invalid keys) and exit without running.",
+    )
+    parser.add_argument(
         "opts",
         help="Modify config options using the command-line",
         default=None,
@@ -200,7 +208,9 @@ if __name__ == "__main__":
     configure_module()
     args = make_parser().parse_args()
     exp = get_exp(args.exp_file, args.name)
-    exp.merge(args.opts)
+    exp.merge(args.opts, dry_run=args.dry_run_opts)
+    if args.dry_run_opts:
+        sys.exit(0)
 
     if not args.experiment_name:
         args.experiment_name = exp.exp_name

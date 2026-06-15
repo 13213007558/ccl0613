@@ -44,6 +44,13 @@ def make_parser():
     parser.add_argument("-n", "--name", type=str, default=None, help="model name")
     parser.add_argument("-c", "--ckpt", default=None, type=str, help="ckpt path")
     parser.add_argument(
+        "--dry-run-opts",
+        dest="dry_run_opts",
+        action="store_true",
+        help="Preview which Exp fields `opts` would change (type conversions and "
+        "invalid keys) and exit without running.",
+    )
+    parser.add_argument(
         "opts",
         help="Modify config options using the command-line",
         default=None,
@@ -63,7 +70,9 @@ def main():
     args = make_parser().parse_args()
     logger.info("args value: {}".format(args))
     exp = get_exp(args.exp_file, args.name)
-    exp.merge(args.opts)
+    exp.merge(args.opts, dry_run=args.dry_run_opts)
+    if args.dry_run_opts:
+        return
 
     if not args.experiment_name:
         args.experiment_name = exp.exp_name
