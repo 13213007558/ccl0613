@@ -33,6 +33,59 @@ def _sanitize_name(name: str) -> str:
     return slug or "wiki"
 
 
+_FRONTMATTER_RE = re.compile(r"\A---[ \t]*\n(.+?\n)---[ \t]*\n", re.DOTALL)
+
+
+def _parse_frontmatter(content: str) -> dict:
+    """Extract YAML frontmatter from markdown content.
+
+    Returns {} when there is no frontmatter block, it cannot be parsed, or
+    PyYAML is unavailable. Mirrors api/services/parsers.parse_frontmatter so the
+    CLI rebuilds the same metadata the app writes.
+    """
+    if not content:
+        return {}
+    m = _FRONTMATTER_RE.match(content)
+    if not m:
+        return {}
+    try:
+        import yaml
+    except ImportError:
+        return {}
+    try:
+        meta = yaml.safe_load(m.group(1))
+    except Exception:
+        return {}
+    return meta if isinstance(meta, dict) else {}
+
+
+def _frontmatter_tags(meta: dict) -> list[str]:
+    """Normalize frontmatter tags into a list of strings."""
+    raw = meta.get("tags")
+    if isinstance(raw, list):
+        return [str(t).strip() for t in raw if str(t).strip()]
+    if isinstance(raw, str):
+        return [t.strip() for t in raw.split(",") if t.strip()]
+    return []
+
+
+def _frontmatter_date(meta: dict) -> str | None:
+    """Return the frontmatter date as an ISO string, or None when absent."""
+    if "date" not in meta:
+        return None
+    d = meta["date"]
+    return d.isoformat() if hasattr(d, "isoformat") else str(d)
+
+
+def _frontmatter_metadata(meta: dict) -> dict:
+    """Build the metadata dict stored alongside a document (description only)."""
+    metadata: dict = {}
+    desc = meta.get("description")
+    if isinstance(desc, str) and desc.strip():
+        metadata["description"] = desc.strip()
+    return metadata
+
+
 def cmd_init(workspace: str) -> None:
     ws = Path(workspace).resolve()
     ws.mkdir(parents=True, exist_ok=True)
@@ -155,10 +208,6 @@ def _index_existing_files(ws: Path, db_path: Path, user_id: str, ws_id: str) -> 
                 dir_path = "/"
             source_kind = "wiki" if relative.startswith("wiki/") else "source"
 
-            # Derive title
-            stem = filename.rsplit(".", 1)[0] if "." in filename else filename
-            title = stem.replace("-", " ").replace("_", " ").strip().title()
-
             # Read content for text files
             content = None
             text_types = {"md", "txt", "csv", "html", "svg", "json", "xml"}
@@ -168,18 +217,43 @@ def _index_existing_files(ws: Path, db_path: Path, user_id: str, ws_id: str) -> 
                 except Exception:
                     pass
 
+            # Derive title (filename-based default)
+            stem = filename.rsplit(".", 1)[0] if "." in filename else filename
+            title = stem.replace("-", " ").replace("_", " ").strip().title()
+
+            # Markdown pages carry YAML frontmatter that owns their title, tags,
+            # date, and description. The index is derived state rebuilt from the
+            # files on reindex, so parse the frontmatter back out instead of
+            # clobbering it with filename-derived defaults.
+            tags_json = "[]"
+            date_val = None
+            metadata_json = None
+            if ext == "md" and content:
+                meta = _parse_frontmatter(content)
+                if meta:
+                    fm_title = meta.get("title")
+                    if isinstance(fm_title, str) and fm_title.strip():
+                        title = fm_title.strip()
+                    tags_json = json.dumps(_frontmatter_tags(meta))
+                    date_val = _frontmatter_date(meta)
+                    fm_metadata = _frontmatter_metadata(meta)
+                    if fm_metadata:
+                        metadata_json = json.dumps(fm_metadata)
+
             doc_id = str(uuid.uuid4())
             content_hash = hashlib.sha256(full.read_bytes()).hexdigest() if full.stat().st_size < 100_000_000 else None
 
             try:
                 conn.execute(
                     "INSERT INTO documents (id, user_id, filename, title, path, relative_path, "
-                    "source_kind, file_type, file_size, status, content, tags, version, "
-                    "content_hash, mtime_ns, last_indexed_at, document_number) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, '[]', 0, ?, ?, datetime('now'), "
+                    "source_kind, file_type, file_size, status, content, tags, date, metadata, "
+                    "version, content_hash, mtime_ns, last_indexed_at, document_number) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', ?, ?, ?, ?, 0, ?, ?, "
+                    "datetime('now'), "
                     "(SELECT COALESCE(MAX(document_number), 0) + 1 FROM documents))",
                     (doc_id, user_id, filename, title, dir_path, relative,
                      source_kind, ext or "bin", stat.st_size, content,
+                     tags_json, date_val, metadata_json,
                      content_hash, int(stat.st_mtime_ns)),
                 )
                 indexed += 1
