@@ -108,10 +108,13 @@ class DocServer(http.server.HTTPServer):
     """pdoc's live-reloading web server"""
 
     all_modules: AllModules
+    skipped: list[extract.SkippedModule]
+    """Modules that were discovered but could not be imported."""
 
     def __init__(self, addr: tuple[str, int], specs: list[str], **kwargs):
         super().__init__(addr, DocHandler, **kwargs)  # type: ignore
-        module_names = extract.walk_specs(specs)
+        self.skipped = []
+        module_names = extract.walk_specs(specs, skipped=self.skipped)
         self.all_modules = AllModules(module_names)
 
     @cache
@@ -120,10 +123,14 @@ class DocServer(http.server.HTTPServer):
         # Some modules may not be importable, which means that they would raise an RuntimeError
         # when accessed. We "fix" this by pre-loading all modules here and only passing the ones that work.
         all_modules_safe = {}
+        skipped_names = {s.name for s in self.skipped}
         for mod in self.all_modules:
             try:
                 all_modules_safe[mod] = doc.Module.from_name(mod)
-            except RuntimeError:
+            except RuntimeError as e:
+                if mod not in skipped_names:
+                    self.skipped.append(extract.SkippedModule.from_exception(mod, e))
+                    skipped_names.add(mod)
                 warnings.warn(f"Error importing {mod!r}:\n{traceback.format_exc()}")
         return render.search_index(all_modules_safe)
 

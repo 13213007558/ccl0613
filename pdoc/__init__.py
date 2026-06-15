@@ -507,8 +507,12 @@ from __future__ import annotations
 __docformat__ = "markdown"  # explicitly disable rST processing in the examples above.
 __version__ = "16.0.0"  # this is read from setup.py
 
+import dataclasses
+import json
 from pathlib import Path
+import traceback
 from typing import overload
+import warnings
 
 from pdoc import doc
 from pdoc import extract
@@ -519,6 +523,7 @@ from pdoc import render
 def pdoc(
     *modules: Path | str,
     output_directory: None = None,
+    skipped: list[extract.SkippedModule] | None = None,
 ) -> str:
     pass
 
@@ -527,6 +532,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path,
+    skipped: list[extract.SkippedModule] | None = None,
 ) -> None:
     pass
 
@@ -534,6 +540,7 @@ def pdoc(
 def pdoc(
     *modules: Path | str,
     output_directory: Path | None = None,
+    skipped: list[extract.SkippedModule] | None = None,
 ) -> str | None:
     """
     Render the documentation for a list of modules.
@@ -543,11 +550,38 @@ def pdoc(
      - If `output_directory` is set, recursively writes the rendered output
        for all specified modules and their submodules to the target destination.
 
+    Modules that cannot be imported (for example, optional submodules whose dependencies are
+    missing) are skipped instead of aborting the whole run. If `skipped` is provided, the
+    `pdoc.extract.SkippedModule` records for those modules are appended to it. When
+    `output_directory` is set, the same information is additionally written to a consumable
+    `skipped.json` file in that directory.
+
     Rendering options can be configured by calling `pdoc.render.configure` in advance.
     """
+    _skipped: list[extract.SkippedModule] = skipped if skipped is not None else []
+
+    module_names = extract.walk_specs(modules, skipped=_skipped)
+    # `walk_specs` may have already recorded discovery-time skips, so seed the dedup set from it.
+    _skipped_names = {s.name for s in _skipped}
+
     all_modules: dict[str, doc.Module] = {}
-    for module_name in extract.walk_specs(modules):
-        all_modules[module_name] = doc.Module.from_name(module_name)
+    for module_name in module_names:
+        try:
+            all_modules[module_name] = doc.Module.from_name(module_name)
+        except RuntimeError as e:
+            if module_name not in _skipped_names:
+                _skipped.append(extract.SkippedModule.from_exception(module_name, e))
+                _skipped_names.add(module_name)
+            warnings.warn(
+                f"Skipping {module_name!r}, import failed:\n{traceback.format_exc()}"
+            )
+
+    if not all_modules:
+        msg = "None of the specified modules could be imported."
+        details = "; ".join(f"{s.name} ({s.reason})" for s in _skipped)
+        if details:
+            msg += f" Skipped: {details}"
+        raise RuntimeError(msg)
 
     for module in all_modules.values():
         out = render.html_module(module, all_modules)
@@ -567,5 +601,16 @@ def pdoc(
     search = render.search_index(all_modules)
     if search:
         (output_directory / "search.js").write_bytes(search.encode())
+
+    if _skipped:
+        skipped_file = output_directory / "skipped.json"
+        skipped_file.write_bytes(
+            json.dumps([dataclasses.asdict(s) for s in _skipped], indent=2).encode()
+        )
+        warnings.warn(
+            f"pdoc skipped {len(_skipped)} module(s) that could not be imported "
+            f"(see {skipped_file}): " + ", ".join(s.name for s in _skipped),
+            RuntimeWarning,
+        )
 
     return None

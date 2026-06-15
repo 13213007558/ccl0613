@@ -10,6 +10,7 @@ from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from contextlib import contextmanager
+import dataclasses
 import importlib.util
 import io
 import linecache
@@ -30,7 +31,38 @@ import pdoc.doc_ast
 import pdoc.docstrings
 
 
-def walk_specs(specs: Sequence[Path | str]) -> list[str]:
+@dataclasses.dataclass(frozen=True)
+class SkippedModule:
+    """A module that pdoc discovered but could not import.
+
+    These are collected (instead of aborting the whole run) so that the importable modules can
+    still be documented, while callers retain a consumable record of what was skipped and why.
+    """
+
+    name: str
+    """The fully-qualified name of the module that was skipped."""
+    reason: str
+    """A brief, one-line explanation of why the module could not be imported."""
+
+    @classmethod
+    def from_exception(cls, name: str, exc: BaseException) -> SkippedModule:
+        """Create a `SkippedModule` from the exception raised while importing `name`."""
+        # `load_module` raises a RuntimeError `from` the real import error, so we unwrap to the
+        # root cause to produce a meaningful but concise reason.
+        cause: BaseException = exc
+        while cause.__cause__ is not None:
+            cause = cause.__cause__
+        first_line = (str(cause).strip().splitlines() or [""])[0]
+        if first_line:
+            reason = f"{type(cause).__name__}: {first_line}"
+        else:
+            reason = type(cause).__name__
+        return cls(name, reason)
+
+
+def walk_specs(
+    specs: Sequence[Path | str], skipped: list[SkippedModule] | None = None
+) -> list[str]:
     """
     This function processes a list of module specifications and returns a collection of module names, including all
     submodules, that should be processed by pdoc.
@@ -43,6 +75,11 @@ def walk_specs(specs: Sequence[Path | str]) -> list[str]:
      - `./test/testdata/demo_long.py`
      - `./test/testdata/demopackage`
 
+    If `skipped` is provided, any (sub)modules that are discovered but fail to import while
+    walking packages are appended to it as `SkippedModule` records. Negative `!patterns` also
+    remove matching entries from `skipped`, so a deliberately excluded module is never reported
+    as skipped.
+
     *This function has side effects:* See `parse_spec`.
     """
     all_modules: dict[str, None] = {}
@@ -52,6 +89,10 @@ def walk_specs(specs: Sequence[Path | str]) -> list[str]:
             all_modules = {
                 k: v for k, v in all_modules.items() if not ignore_pattern.match(k)
             }
+            if skipped is not None:
+                # Keep the skip list consistent with negative patterns: a module that the user
+                # explicitly excludes should not also be reported as skipped.
+                skipped[:] = [s for s in skipped if not ignore_pattern.match(s.name)]
             continue
 
         modname = parse_spec(spec)
@@ -72,7 +113,7 @@ def walk_specs(specs: Sequence[Path | str]) -> list[str]:
                 name=modname,
                 ispkg=bool(modspec.submodule_search_locations),
             )
-            for m in walk_packages2([mod_info]):
+            for m in walk_packages2([mod_info], skipped=skipped):
                 if m.name in all_modules:
                     warnings.warn(
                         f"The module specification {spec!r} adds a module named {m.name}, but a module with this name "
@@ -280,11 +321,15 @@ def iter_modules2(module: types.ModuleType) -> dict[str, pkgutil.ModuleInfo]:
 
 def walk_packages2(
     modules: Iterable[pkgutil.ModuleInfo],
+    skipped: list[SkippedModule] | None = None,
 ) -> Iterator[pkgutil.ModuleInfo]:
     """
     For a given list of modules, recursively yield their names and all their submodules' names.
 
     This function is similar to `pkgutil.walk_packages`, but based on `iter_modules2`.
+
+    If `skipped` is provided, packages that cannot be imported (and whose submodules can
+    therefore not be discovered) are appended to it as `SkippedModule` records.
     """
     # the original walk_packages implementation has a recursion check for path, but that does not seem to be needed?
     for mod in modules:
@@ -293,12 +338,14 @@ def walk_packages2(
         if mod.ispkg:
             try:
                 module = load_module(mod.name)
-            except RuntimeError:
+            except RuntimeError as e:
                 warnings.warn(f"Error loading {mod.name}:\n{traceback.format_exc()}")
+                if skipped is not None:
+                    skipped.append(SkippedModule.from_exception(mod.name, e))
                 continue
 
             submodules = iter_modules2(module)
-            yield from walk_packages2(submodules.values())
+            yield from walk_packages2(submodules.values(), skipped=skipped)
 
 
 def module_mtime(modulename: str) -> float | None:
