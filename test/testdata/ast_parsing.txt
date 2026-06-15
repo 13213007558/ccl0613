@@ -4,4 +4,17 @@
         <var no_docstring>
         <var with_docstring  # This is an attribute…>
     >
+    <@dataclass class ast_parsing.DataclassWithPostInit  # A dataclass that set…
+        <method def __init__(self, name: str): ...>
+        <var name: str  # The name field.>
+        <var computed: str  # Uppercased name, com…>
+        <var length: int>
+    >
+    <class ast_parsing.InitHelperExample  # Demonstrates init-he…
+        <method def __init__(self): ...>
+        <var base_attr: int  # Set in __init__.>
+        <var extra: str  # Set by _init_extra h…>
+        <var setup_value: float  # Set by _setup_more h…>
+        <method def business_method(self): ...  # A regular business m…>
+    >
 >

@@ -1,7 +1,8 @@
 """
 This module handles all interpretation of the *Abstract Syntax Tree (AST)* in pdoc.
 
-Parsing the AST is done to extract docstrings, type annotations, and variable declarations from `__init__`.
+Parsing the AST is done to extract docstrings, type annotations, and variable
+declarations from ``__init__``, ``__post_init__``, and other init-helper methods.
 """
 
 from __future__ import annotations
@@ -306,9 +307,12 @@ def _dedent(source: str) -> str:
 @cache
 def _nodes(tree: ast.Module | ast.ClassDef) -> list[ast.AST]:
     """
-    Returns the list of all nodes in tree's body, but also inlines the body of __init__.
+    Returns the list of all nodes in tree's body, but also inlines the body of
+    ``__init__``, ``__post_init__``, and other init-helper methods (see
+    :func:`_is_init_like`).
 
-    This is useful to detect all declared variables in a class, even if they only appear in the constructor.
+    This is useful to detect all declared variables in a class, even if they
+    only appear in the constructor or post-init hooks.
     """
     return list(_nodes_iter(tree))
 
@@ -316,15 +320,38 @@ def _nodes(tree: ast.Module | ast.ClassDef) -> list[ast.AST]:
 def _nodes_iter(tree: ast.Module | ast.ClassDef) -> Iterator[ast.AST]:
     for a in tree.body:
         yield a
-        if isinstance(a, ast.FunctionDef) and a.name == "__init__":
-            yield from _init_nodes(a)
+        if isinstance(a, ast.FunctionDef) and _is_init_like(a.name):
+            yield from _init_nodes(a, annotated_only=(a.name != "__init__"))
 
 
-def _init_nodes(tree: ast.FunctionDef) -> Iterator[ast.AST]:
+def _is_init_like(name: str) -> bool:
+    """
+    Return True if the method name looks like an initialization helper whose
+    `self.x = …` assignments should be documented as instance attributes.
+
+    We always include ``__init__`` and the dataclass hook ``__post_init__``.
+    Beyond that, any method whose name starts with a conventional init-helper
+    prefix (``_init_``, ``_setup_``, ``_initialize_``) is included.
+    """
+    if name in ("__init__", "__post_init__"):
+        return True
+    return any(
+        name.startswith(prefix)
+        for prefix in ("_init_", "_setup_", "_initialize_")
+    )
+
+
+def _init_nodes(
+    tree: ast.FunctionDef, *, annotated_only: bool = False
+) -> Iterator[ast.AST]:
     """
     Transform attribute assignments like "self.foo = 42" to name assignments like "foo = 42",
     keep all constant expressions, and no-op everything else.
     This essentially allows us to inline __init__ when parsing a class definition.
+
+    When *annotated_only* is True (used for ``__post_init__`` and other init helpers),
+    plain ``self.x = …`` assignments without a type annotation are suppressed so that
+    temporary/business-logic assignments in those methods are not mistakenly documented.
     """
     for a in tree.body:
         if (
@@ -337,7 +364,8 @@ def _init_nodes(tree: ast.FunctionDef) -> Iterator[ast.AST]:
                 ast.Name(a.target.attr), a.annotation, a.value, simple=1
             )
         elif (
-            isinstance(a, ast.Assign)
+            not annotated_only
+            and isinstance(a, ast.Assign)
             and len(a.targets) == 1
             and isinstance(a.targets[0], ast.Attribute)
             and isinstance(a.targets[0].value, ast.Name)

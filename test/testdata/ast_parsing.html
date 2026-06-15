@@ -35,6 +35,42 @@
                 </ul>
 
             </li>
+            <li>
+                    <a class="class" href="#DataclassWithPostInit">DataclassWithPostInit</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="function" href="#DataclassWithPostInit.__init__">DataclassWithPostInit</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#DataclassWithPostInit.name">name</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#DataclassWithPostInit.computed">computed</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#DataclassWithPostInit.length">length</a>
+                        </li>
+                </ul>
+
+            </li>
+            <li>
+                    <a class="class" href="#InitHelperExample">InitHelperExample</a>
+                            <ul class="memberlist">
+                        <li>
+                                <a class="variable" href="#InitHelperExample.base_attr">base_attr</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#InitHelperExample.extra">extra</a>
+                        </li>
+                        <li>
+                                <a class="variable" href="#InitHelperExample.setup_value">setup_value</a>
+                        </li>
+                        <li>
+                                <a class="function" href="#InitHelperExample.business_method">business_method</a>
+                        </li>
+                </ul>
+
+            </li>
     </ul>
 
 
@@ -56,11 +92,55 @@ ast_parsing    </h1>
 
                         <label class="view-source-button" for="mod-ast_parsing-view-source"><span>View Source</span></label>
 
-                        <div class="pdoc-code codehilite"><pre><span></span><span id="L-1"><a href="#L-1"><span class="linenos">1</span></a><span class="k">class</span><span class="w"> </span><span class="nc">Foo</span><span class="p">:</span>
-</span><span id="L-2"><a href="#L-2"><span class="linenos">2</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="L-3"><a href="#L-3"><span class="linenos">3</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">no_docstring</span> <span class="o">=</span> <span class="mi">42</span>
-</span><span id="L-4"><a href="#L-4"><span class="linenos">4</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">with_docstring</span> <span class="o">=</span> <span class="mi">43</span>
-</span><span id="L-5"><a href="#L-5"><span class="linenos">5</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is an attribute docstring.&quot;&quot;&quot;</span>
+                        <div class="pdoc-code codehilite"><pre><span></span><span id="L-1"><a href="#L-1"><span class="linenos"> 1</span></a><span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span><span class="p">,</span> <span class="n">field</span>
+</span><span id="L-2"><a href="#L-2"><span class="linenos"> 2</span></a><span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Optional</span>
+</span><span id="L-3"><a href="#L-3"><span class="linenos"> 3</span></a>
+</span><span id="L-4"><a href="#L-4"><span class="linenos"> 4</span></a>
+</span><span id="L-5"><a href="#L-5"><span class="linenos"> 5</span></a><span class="k">class</span><span class="w"> </span><span class="nc">Foo</span><span class="p">:</span>
+</span><span id="L-6"><a href="#L-6"><span class="linenos"> 6</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-7"><a href="#L-7"><span class="linenos"> 7</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">no_docstring</span> <span class="o">=</span> <span class="mi">42</span>
+</span><span id="L-8"><a href="#L-8"><span class="linenos"> 8</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">with_docstring</span> <span class="o">=</span> <span class="mi">43</span>
+</span><span id="L-9"><a href="#L-9"><span class="linenos"> 9</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is an attribute docstring.&quot;&quot;&quot;</span>
+</span><span id="L-10"><a href="#L-10"><span class="linenos">10</span></a>
+</span><span id="L-11"><a href="#L-11"><span class="linenos">11</span></a>
+</span><span id="L-12"><a href="#L-12"><span class="linenos">12</span></a><span class="nd">@dataclass</span>
+</span><span id="L-13"><a href="#L-13"><span class="linenos">13</span></a><span class="k">class</span><span class="w"> </span><span class="nc">DataclassWithPostInit</span><span class="p">:</span>
+</span><span id="L-14"><a href="#L-14"><span class="linenos">14</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;A dataclass that sets extra attributes in __post_init__.&quot;&quot;&quot;</span>
+</span><span id="L-15"><a href="#L-15"><span class="linenos">15</span></a>
+</span><span id="L-16"><a href="#L-16"><span class="linenos">16</span></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+</span><span id="L-17"><a href="#L-17"><span class="linenos">17</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;The name field.&quot;&quot;&quot;</span>
+</span><span id="L-18"><a href="#L-18"><span class="linenos">18</span></a>
+</span><span id="L-19"><a href="#L-19"><span class="linenos">19</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-20"><a href="#L-20"><span class="linenos">20</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">computed</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
+</span><span id="L-21"><a href="#L-21"><span class="linenos">21</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Uppercased name, computed in __post_init__.&quot;&quot;&quot;</span>
+</span><span id="L-22"><a href="#L-22"><span class="linenos">22</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">length</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+</span><span id="L-23"><a href="#L-23"><span class="linenos">23</span></a>        <span class="c1"># plain assignment without docstring – still captured because annotated</span>
+</span><span id="L-24"><a href="#L-24"><span class="linenos">24</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_internal_flag</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="L-25"><a href="#L-25"><span class="linenos">25</span></a>
+</span><span id="L-26"><a href="#L-26"><span class="linenos">26</span></a>
+</span><span id="L-27"><a href="#L-27"><span class="linenos">27</span></a><span class="k">class</span><span class="w"> </span><span class="nc">InitHelperExample</span><span class="p">:</span>
+</span><span id="L-28"><a href="#L-28"><span class="linenos">28</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Demonstrates init-helper methods whose attributes are documented.&quot;&quot;&quot;</span>
+</span><span id="L-29"><a href="#L-29"><span class="linenos">29</span></a>
+</span><span id="L-30"><a href="#L-30"><span class="linenos">30</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-31"><a href="#L-31"><span class="linenos">31</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">base_attr</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
+</span><span id="L-32"><a href="#L-32"><span class="linenos">32</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Set in __init__.&quot;&quot;&quot;</span>
+</span><span id="L-33"><a href="#L-33"><span class="linenos">33</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_init_extra</span><span class="p">()</span>
+</span><span id="L-34"><a href="#L-34"><span class="linenos">34</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_setup_more</span><span class="p">()</span>
+</span><span id="L-35"><a href="#L-35"><span class="linenos">35</span></a>
+</span><span id="L-36"><a href="#L-36"><span class="linenos">36</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_init_extra</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-37"><a href="#L-37"><span class="linenos">37</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">extra</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;hello&quot;</span>
+</span><span id="L-38"><a href="#L-38"><span class="linenos">38</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Set by _init_extra helper.&quot;&quot;&quot;</span>
+</span><span id="L-39"><a href="#L-39"><span class="linenos">39</span></a>        <span class="c1"># unannotated assignment in a helper – should NOT be documented</span>
+</span><span id="L-40"><a href="#L-40"><span class="linenos">40</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_temp</span> <span class="o">=</span> <span class="s2">&quot;skip me&quot;</span>
+</span><span id="L-41"><a href="#L-41"><span class="linenos">41</span></a>
+</span><span id="L-42"><a href="#L-42"><span class="linenos">42</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_setup_more</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-43"><a href="#L-43"><span class="linenos">43</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">setup_value</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">3.14</span>
+</span><span id="L-44"><a href="#L-44"><span class="linenos">44</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Set by _setup_more helper.&quot;&quot;&quot;</span>
+</span><span id="L-45"><a href="#L-45"><span class="linenos">45</span></a>
+</span><span id="L-46"><a href="#L-46"><span class="linenos">46</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">business_method</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="L-47"><a href="#L-47"><span class="linenos">47</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;A regular business method – assignments here must not leak.&quot;&quot;&quot;</span>
+</span><span id="L-48"><a href="#L-48"><span class="linenos">48</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">should_not_appear</span> <span class="o">=</span> <span class="s2">&quot;this is temporary&quot;</span>
+</span><span id="L-49"><a href="#L-49"><span class="linenos">49</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">also_hidden</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">999</span>
 </span></pre></div>
 
 
@@ -76,11 +156,11 @@ ast_parsing    </h1>
 
     </div>
     <a class="headerlink" href="#Foo"></a>
-            <div class="pdoc-code codehilite"><pre><span></span><span id="Foo-2"><a href="#Foo-2"><span class="linenos">2</span></a><span class="k">class</span><span class="w"> </span><span class="nc">Foo</span><span class="p">:</span>
-</span><span id="Foo-3"><a href="#Foo-3"><span class="linenos">3</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="Foo-4"><a href="#Foo-4"><span class="linenos">4</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">no_docstring</span> <span class="o">=</span> <span class="mi">42</span>
-</span><span id="Foo-5"><a href="#Foo-5"><span class="linenos">5</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">with_docstring</span> <span class="o">=</span> <span class="mi">43</span>
-</span><span id="Foo-6"><a href="#Foo-6"><span class="linenos">6</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is an attribute docstring.&quot;&quot;&quot;</span>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="Foo-6"><a href="#Foo-6"><span class="linenos"> 6</span></a><span class="k">class</span><span class="w"> </span><span class="nc">Foo</span><span class="p">:</span>
+</span><span id="Foo-7"><a href="#Foo-7"><span class="linenos"> 7</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="Foo-8"><a href="#Foo-8"><span class="linenos"> 8</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">no_docstring</span> <span class="o">=</span> <span class="mi">42</span>
+</span><span id="Foo-9"><a href="#Foo-9"><span class="linenos"> 9</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">with_docstring</span> <span class="o">=</span> <span class="mi">43</span>
+</span><span id="Foo-10"><a href="#Foo-10"><span class="linenos">10</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;This is an attribute docstring.&quot;&quot;&quot;</span>
 </span></pre></div>
 
 
@@ -106,6 +186,192 @@ ast_parsing    </h1>
     <a class="headerlink" href="#Foo.with_docstring"></a>
     
             <div class="docstring"><p>This is an attribute docstring.</p>
+</div>
+
+
+                            </div>
+                </section>
+                <section id="DataclassWithPostInit">
+                            <input id="DataclassWithPostInit-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr class">
+                    <div class="decorator decorator-dataclass">@dataclass</div>
+
+    <span class="def">class</span>
+    <span class="name">DataclassWithPostInit</span>:
+
+                <label class="view-source-button" for="DataclassWithPostInit-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#DataclassWithPostInit"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="DataclassWithPostInit-13"><a href="#DataclassWithPostInit-13"><span class="linenos">13</span></a><span class="nd">@dataclass</span>
+</span><span id="DataclassWithPostInit-14"><a href="#DataclassWithPostInit-14"><span class="linenos">14</span></a><span class="k">class</span><span class="w"> </span><span class="nc">DataclassWithPostInit</span><span class="p">:</span>
+</span><span id="DataclassWithPostInit-15"><a href="#DataclassWithPostInit-15"><span class="linenos">15</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;A dataclass that sets extra attributes in __post_init__.&quot;&quot;&quot;</span>
+</span><span id="DataclassWithPostInit-16"><a href="#DataclassWithPostInit-16"><span class="linenos">16</span></a>
+</span><span id="DataclassWithPostInit-17"><a href="#DataclassWithPostInit-17"><span class="linenos">17</span></a>    <span class="n">name</span><span class="p">:</span> <span class="nb">str</span>
+</span><span id="DataclassWithPostInit-18"><a href="#DataclassWithPostInit-18"><span class="linenos">18</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;The name field.&quot;&quot;&quot;</span>
+</span><span id="DataclassWithPostInit-19"><a href="#DataclassWithPostInit-19"><span class="linenos">19</span></a>
+</span><span id="DataclassWithPostInit-20"><a href="#DataclassWithPostInit-20"><span class="linenos">20</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">__post_init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="DataclassWithPostInit-21"><a href="#DataclassWithPostInit-21"><span class="linenos">21</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">computed</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="o">.</span><span class="n">upper</span><span class="p">()</span>
+</span><span id="DataclassWithPostInit-22"><a href="#DataclassWithPostInit-22"><span class="linenos">22</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Uppercased name, computed in __post_init__.&quot;&quot;&quot;</span>
+</span><span id="DataclassWithPostInit-23"><a href="#DataclassWithPostInit-23"><span class="linenos">23</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">length</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+</span><span id="DataclassWithPostInit-24"><a href="#DataclassWithPostInit-24"><span class="linenos">24</span></a>        <span class="c1"># plain assignment without docstring – still captured because annotated</span>
+</span><span id="DataclassWithPostInit-25"><a href="#DataclassWithPostInit-25"><span class="linenos">25</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_internal_flag</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>A dataclass that sets extra attributes in __post_init__.</p>
+</div>
+
+
+                            <div id="DataclassWithPostInit.__init__" class="classattr">
+                                <div class="attr function">
+            
+        <span class="name">DataclassWithPostInit</span><span class="signature pdoc-code condensed">(<span class="param"><span class="n">name</span><span class="p">:</span> <span class="nb">str</span></span>)</span>
+
+        
+    </div>
+    <a class="headerlink" href="#DataclassWithPostInit.__init__"></a>
+    
+    
+
+                            </div>
+                            <div id="DataclassWithPostInit.name" class="classattr">
+                                <div class="attr variable">
+            <span class="name">name</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#DataclassWithPostInit.name"></a>
+    
+            <div class="docstring"><p>The name field.</p>
+</div>
+
+
+                            </div>
+                            <div id="DataclassWithPostInit.computed" class="classattr">
+                                <div class="attr variable">
+            <span class="name">computed</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#DataclassWithPostInit.computed"></a>
+    
+            <div class="docstring"><p>Uppercased name, computed in __post_init__.</p>
+</div>
+
+
+                            </div>
+                            <div id="DataclassWithPostInit.length" class="classattr">
+                                <div class="attr variable">
+            <span class="name">length</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#DataclassWithPostInit.length"></a>
+    
+    
+
+                            </div>
+                </section>
+                <section id="InitHelperExample">
+                            <input id="InitHelperExample-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr class">
+            
+    <span class="def">class</span>
+    <span class="name">InitHelperExample</span>:
+
+                <label class="view-source-button" for="InitHelperExample-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#InitHelperExample"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="InitHelperExample-28"><a href="#InitHelperExample-28"><span class="linenos">28</span></a><span class="k">class</span><span class="w"> </span><span class="nc">InitHelperExample</span><span class="p">:</span>
+</span><span id="InitHelperExample-29"><a href="#InitHelperExample-29"><span class="linenos">29</span></a><span class="w">    </span><span class="sd">&quot;&quot;&quot;Demonstrates init-helper methods whose attributes are documented.&quot;&quot;&quot;</span>
+</span><span id="InitHelperExample-30"><a href="#InitHelperExample-30"><span class="linenos">30</span></a>
+</span><span id="InitHelperExample-31"><a href="#InitHelperExample-31"><span class="linenos">31</span></a>    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="InitHelperExample-32"><a href="#InitHelperExample-32"><span class="linenos">32</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">base_attr</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">1</span>
+</span><span id="InitHelperExample-33"><a href="#InitHelperExample-33"><span class="linenos">33</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Set in __init__.&quot;&quot;&quot;</span>
+</span><span id="InitHelperExample-34"><a href="#InitHelperExample-34"><span class="linenos">34</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_init_extra</span><span class="p">()</span>
+</span><span id="InitHelperExample-35"><a href="#InitHelperExample-35"><span class="linenos">35</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_setup_more</span><span class="p">()</span>
+</span><span id="InitHelperExample-36"><a href="#InitHelperExample-36"><span class="linenos">36</span></a>
+</span><span id="InitHelperExample-37"><a href="#InitHelperExample-37"><span class="linenos">37</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_init_extra</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="InitHelperExample-38"><a href="#InitHelperExample-38"><span class="linenos">38</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">extra</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">&quot;hello&quot;</span>
+</span><span id="InitHelperExample-39"><a href="#InitHelperExample-39"><span class="linenos">39</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Set by _init_extra helper.&quot;&quot;&quot;</span>
+</span><span id="InitHelperExample-40"><a href="#InitHelperExample-40"><span class="linenos">40</span></a>        <span class="c1"># unannotated assignment in a helper – should NOT be documented</span>
+</span><span id="InitHelperExample-41"><a href="#InitHelperExample-41"><span class="linenos">41</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_temp</span> <span class="o">=</span> <span class="s2">&quot;skip me&quot;</span>
+</span><span id="InitHelperExample-42"><a href="#InitHelperExample-42"><span class="linenos">42</span></a>
+</span><span id="InitHelperExample-43"><a href="#InitHelperExample-43"><span class="linenos">43</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">_setup_more</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="InitHelperExample-44"><a href="#InitHelperExample-44"><span class="linenos">44</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">setup_value</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">3.14</span>
+</span><span id="InitHelperExample-45"><a href="#InitHelperExample-45"><span class="linenos">45</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;Set by _setup_more helper.&quot;&quot;&quot;</span>
+</span><span id="InitHelperExample-46"><a href="#InitHelperExample-46"><span class="linenos">46</span></a>
+</span><span id="InitHelperExample-47"><a href="#InitHelperExample-47"><span class="linenos">47</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">business_method</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="InitHelperExample-48"><a href="#InitHelperExample-48"><span class="linenos">48</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;A regular business method – assignments here must not leak.&quot;&quot;&quot;</span>
+</span><span id="InitHelperExample-49"><a href="#InitHelperExample-49"><span class="linenos">49</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">should_not_appear</span> <span class="o">=</span> <span class="s2">&quot;this is temporary&quot;</span>
+</span><span id="InitHelperExample-50"><a href="#InitHelperExample-50"><span class="linenos">50</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">also_hidden</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">999</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>Demonstrates init-helper methods whose attributes are documented.</p>
+</div>
+
+
+                            <div id="InitHelperExample.base_attr" class="classattr">
+                                <div class="attr variable">
+            <span class="name">base_attr</span><span class="annotation">: int</span>
+
+        
+    </div>
+    <a class="headerlink" href="#InitHelperExample.base_attr"></a>
+    
+            <div class="docstring"><p>Set in __init__.</p>
+</div>
+
+
+                            </div>
+                            <div id="InitHelperExample.extra" class="classattr">
+                                <div class="attr variable">
+            <span class="name">extra</span><span class="annotation">: str</span>
+
+        
+    </div>
+    <a class="headerlink" href="#InitHelperExample.extra"></a>
+    
+            <div class="docstring"><p>Set by _init_extra helper.</p>
+</div>
+
+
+                            </div>
+                            <div id="InitHelperExample.setup_value" class="classattr">
+                                <div class="attr variable">
+            <span class="name">setup_value</span><span class="annotation">: float</span>
+
+        
+    </div>
+    <a class="headerlink" href="#InitHelperExample.setup_value"></a>
+    
+            <div class="docstring"><p>Set by _setup_more helper.</p>
+</div>
+
+
+                            </div>
+                            <div id="InitHelperExample.business_method" class="classattr">
+                                        <input id="InitHelperExample.business_method-view-source" class="view-source-toggle-state" type="checkbox" aria-hidden="true" tabindex="-1">
+<div class="attr function">
+            
+        <span class="def">def</span>
+        <span class="name">business_method</span><span class="signature pdoc-code condensed">(<span class="param"><span class="bp">self</span></span><span class="return-annotation">):</span></span>
+
+                <label class="view-source-button" for="InitHelperExample.business_method-view-source"><span>View Source</span></label>
+
+    </div>
+    <a class="headerlink" href="#InitHelperExample.business_method"></a>
+            <div class="pdoc-code codehilite"><pre><span></span><span id="InitHelperExample.business_method-47"><a href="#InitHelperExample.business_method-47"><span class="linenos">47</span></a>    <span class="k">def</span><span class="w"> </span><span class="nf">business_method</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="InitHelperExample.business_method-48"><a href="#InitHelperExample.business_method-48"><span class="linenos">48</span></a><span class="w">        </span><span class="sd">&quot;&quot;&quot;A regular business method – assignments here must not leak.&quot;&quot;&quot;</span>
+</span><span id="InitHelperExample.business_method-49"><a href="#InitHelperExample.business_method-49"><span class="linenos">49</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">should_not_appear</span> <span class="o">=</span> <span class="s2">&quot;this is temporary&quot;</span>
+</span><span id="InitHelperExample.business_method-50"><a href="#InitHelperExample.business_method-50"><span class="linenos">50</span></a>        <span class="bp">self</span><span class="o">.</span><span class="n">also_hidden</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">999</span>
+</span></pre></div>
+
+
+            <div class="docstring"><p>A regular business method – assignments here must not leak.</p>
 </div>
 
 
