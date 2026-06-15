@@ -24,6 +24,11 @@ from loguru import logger
 import torch
 
 from yolox.utils import is_main_process
+from yolox.utils.mlflow_env import (
+    generate_env_checklist,
+    print_env_report,
+    validate_env_config,
+)
 
 
 class MlflowLogger:
@@ -69,6 +74,56 @@ class MlflowLogger:
         dotenv_availaible = importlib.util.find_spec("dotenv") is not None
         mlflow_available = importlib.util.find_spec("mlflow") is not None
         return dotenv_availaible and mlflow_available
+
+    # ------------------------------------------------------------------
+    # Offline environment-variable helpers (no mlflow import required)
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def validate_env(env=None):
+        """Validate MLflow-related environment variables **offline**.
+
+        This is a thin wrapper around
+        :func:`yolox.utils.mlflow_env.validate_env_config` and never
+        opens a network connection or imports ``mlflow``.
+
+        Args:
+            env(dict, optional): mapping to read values from.
+                Defaults to ``os.environ``.
+
+        Returns:
+            tuple[bool, list[dict]]: ``(ok, checklist)`` where *ok* is
+            ``True`` when every variable passes validation.
+        """
+        return validate_env_config(env=env)
+
+    @staticmethod
+    def env_checklist(env=None):
+        """Return a structured checklist of MLflow environment variables.
+
+        Args:
+            env(dict, optional): mapping to read values from.
+                Defaults to ``os.environ``.
+
+        Returns:
+            list[dict]: one entry per recognised variable (values are
+            masked when sensitive).
+        """
+        return generate_env_checklist(env=env)
+
+    @staticmethod
+    def env_report(env=None, show_all=True):
+        """Return a human-readable environment report string.
+
+        Args:
+            env(dict, optional): mapping to read values from.
+                Defaults to ``os.environ``.
+            show_all(bool): if ``False``, omit optional unset variables.
+
+        Returns:
+            str: formatted report.
+        """
+        return print_env_report(env=env, show_all=show_all)
 
     def flatten_dict(self, d: MutableMapping, parent_key: str = "", delimiter: str = "."):
         """
@@ -162,7 +217,10 @@ class MlflowLogger:
         self._mlflow_log_nth_epoch_models = os.getenv("YOLOX_MLFLOW_LOG_Nth_EPOCH_MODELS",
                                                       "False").upper() in self.ENV_VARS_TRUE_VALUES
         self.run_name = os.getenv("YOLOX_MLFLOW_RUN_NAME", None)
-        self.run_name = None if len(self.run_name.strip()) == 0 else self.run_name
+        self.run_name = (
+            None if self.run_name is None or len(self.run_name.strip()) == 0
+            else self.run_name
+        )
         self._flatten_params = os.getenv("YOLOX_MLFLOW_FLATTEN_PARAMS",
                                          "FALSE").upper() in self.ENV_VARS_TRUE_VALUES
         self._nested_run = os.getenv("MLFLOW_NESTED_RUN",
