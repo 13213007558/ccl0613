@@ -12,6 +12,7 @@ import requests
 import pyperclip
 import gettext
 import importlib
+from collections import OrderedDict
 
 from .utils import SettingProperty, SETTING_DIR, notify_error, format_class_name
 from .gui import App, MenuItem, Platform
@@ -189,6 +190,7 @@ class Macast(App):
         self.renderer_menuitem = None
         self.protocol_menuitem = None
         self.advanced_menuitem = None
+        self.network_menuitem = None
 
         self.plugin_manager = MacastPluginManager(
             MacastPlugin(None, format_class_name(renderer), renderer, 'darwin,win32,linux'),
@@ -308,6 +310,9 @@ class Macast(App):
         self.check_update_menuitem = MenuItem(_("Check For Updates"), self.on_check_click)
         self.about_menuitem = MenuItem(_("Help"), self.on_about_click)
 
+        # Build network interface toggle menu
+        self.network_menuitem = self._build_network_menu()
+
         self.menubar_icon_menuitem.items()[self.setting_menubar_icon].checked = True
         player_settings = self.service.renderer.renderer_setting.build_menu()
         if len(player_settings) > 0:
@@ -318,7 +323,7 @@ class Macast(App):
                protocol_select + \
                [None] + \
                player_settings + \
-               [self.menubar_icon_menuitem, self.auto_check_update_menuitem,
+               [self.network_menuitem, self.menubar_icon_menuitem, self.auto_check_update_menuitem,
                 self.open_config_menuitem, self.advanced_menuitem] + \
                platform_options + \
                [None, self.check_update_menuitem, self.about_menuitem]
@@ -409,6 +414,10 @@ class Macast(App):
             port = Setting.get_port()
             self.ip_menuitem.text = "{}:{}".format(ip_text, port)
         self.version_menuitem.text = "{} v{}".format(Setting.get_friendly_name(), Setting.get_version())
+        # Rebuild network interface menu to reflect current state
+        if self.network_menuitem is not None and self.setting_menuitem is not None:
+            self.network_menuitem = self._build_network_menu()
+            self.setting_menuitem.children = self.build_setting_menu()
         self.update_menu()
 
     def renderer_av_stop(self):
@@ -495,6 +504,53 @@ class Macast(App):
         icon_path = os.path.join(os.path.dirname(__file__), Macast.ICON_MAP[item.data])
         template = None if item.data == 0 else True
         self.update_icon(icon_path, template)
+
+    def _build_network_menu(self):
+        """Build a submenu that lets the user toggle network interfaces
+        for DLNA discovery.
+        """
+        iface_list = Setting.get_all_interfaces()
+
+        # Group by interface name (an interface can have multiple IPs)
+        grouped = OrderedDict()
+        for entry in iface_list:
+            name = entry['name']
+            if name not in grouped:
+                grouped[name] = {'enabled': entry['enabled'], 'ips': []}
+            grouped[name]['ips'].append(entry['ip'])
+
+        children = []
+        for name, info in grouped.items():
+            label = "{} ({})".format(name, ", ".join(info['ips']))
+            item = MenuItem(label,
+                            self.on_interface_toggle_click,
+                            checked=info['enabled'])
+            item.iface_name = name
+            children.append(item)
+
+        if not children:
+            children = [MenuItem(_("No interfaces found"), enabled=False)]
+
+        return MenuItem(_("Network Interfaces"), children=children)
+
+    def on_interface_toggle_click(self, item):
+        """Toggle a network interface's participation in DLNA discovery."""
+        item.checked = not item.checked
+        name = item.iface_name
+
+        # Collect all currently enabled interface names
+        enabled_names = []
+        for child in self.network_menuitem.children:
+            if child.checked:
+                enabled_names.append(child.iface_name)
+
+        Setting.save_interface_config(enabled_names)
+        # Trigger SSDP restart with new config
+        cherrypy.engine.publish('ssdp_update_ip')
+        cherrypy.engine.publish('app_notify', _('Info'),
+                                _('Network interfaces updated. {}').format(
+                                    _('Enabled') if item.checked else _('Disabled')
+                                ) + ': ' + name)
 
     def quit(self, item):
         if Setting.is_service_running():

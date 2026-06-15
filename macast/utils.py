@@ -169,6 +169,100 @@ class Setting:
         return Setting.last_ip
 
     @staticmethod
+    def get_all_interfaces():
+        """Enumerate all network interfaces with IPv4 addresses.
+        Returns a list of dicts describing each interface and whether
+        it is currently participating in DLNA discovery.
+        """
+        blocked = set(Setting.get(SettingProperty.Blocked_Interfaces, []))
+        additional = set(Setting.get(SettingProperty.Additional_Interfaces, []))
+
+        # Determine default (gateway) interfaces
+        gateways = ni.gateways()
+        gateway_interfaces = set()
+        for t in [ni.AF_INET, ni.AF_LINK]:
+            if t in gateways:
+                for i in gateways[t]:
+                    if len(i) > 1:
+                        gateway_interfaces.add(i[1])
+
+        # Build full list of interfaces with IPv4 addresses
+        result = []
+        seen = set()
+        all_iface_names = set(gateway_interfaces) | additional
+        # Also include any interface that has IPv4 addresses
+        try:
+            all_iface_names = all_iface_names | set(ni.interfaces())
+        except Exception:
+            pass
+
+        for iface_name in sorted(all_iface_names):
+            try:
+                iface = ni.ifaddresses(iface_name)
+            except (ValueError, Exception):
+                continue
+            if ni.AF_INET not in iface:
+                continue
+            for addr_info in iface[ni.AF_INET]:
+                addr = addr_info.get('addr')
+                mask = addr_info.get('netmask')
+                if not addr or not mask:
+                    continue
+                # Skip loopback
+                if addr.startswith('127.'):
+                    continue
+                key = (iface_name, addr)
+                if key in seen:
+                    continue
+                seen.add(key)
+
+                is_gateway = iface_name in gateway_interfaces
+                is_additional = iface_name in additional
+                is_blocked = iface_name in blocked
+                enabled = (is_gateway or is_additional) and not is_blocked
+
+                result.append({
+                    'name': iface_name,
+                    'ip': addr,
+                    'netmask': mask,
+                    'enabled': enabled,
+                    'is_gateway': is_gateway,
+                    'is_additional': is_additional,
+                    'is_blocked': is_blocked,
+                })
+
+        return result
+
+    @staticmethod
+    def save_interface_config(enabled_names):
+        """Save interface selection to Blocked_Interfaces / Additional_Interfaces.
+
+        Parameters
+        ----------
+        enabled_names : list[str]
+            Interface names the user wants to participate in DLNA discovery.
+        """
+        enabled_set = set(enabled_names)
+
+        # Determine default (gateway) interfaces
+        gateways = ni.gateways()
+        gateway_interfaces = set()
+        for t in [ni.AF_INET, ni.AF_LINK]:
+            if t in gateways:
+                for i in gateways[t]:
+                    if len(i) > 1:
+                        gateway_interfaces.add(i[1])
+
+        # Blocked = gateway interfaces the user disabled
+        blocked = [iface for iface in gateway_interfaces if iface not in enabled_set]
+
+        # Additional = enabled interfaces that are NOT gateways
+        additional = [iface for iface in enabled_set if iface not in gateway_interfaces]
+
+        Setting.set(SettingProperty.Blocked_Interfaces, blocked)
+        Setting.set(SettingProperty.Additional_Interfaces, additional)
+
+    @staticmethod
     def get_port():
         """Get application port
         """

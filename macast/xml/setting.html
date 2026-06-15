@@ -48,6 +48,53 @@
                 <p v-if="!is_json">json format error</p>
             </div>
         </el-tab-pane>
+        <el-tab-pane label="Network" name="5">
+            <div v-loading="iface_loading">
+                <p style="color: #909399; margin-bottom: 12px;">
+                    Select which network interfaces should participate in DLNA discovery.
+                    Disable VPN, Docker bridge, or other virtual interfaces if your phone discovers Macast on the wrong address.
+                </p>
+
+                <el-table :data="iface_list" style="width: 100%; margin-bottom: 12px;" size="small"
+                          :row-class-name="iface_row_class">
+                    <el-table-column label="Enabled" width="80" align="center">
+                        <template slot-scope="scope">
+                            <el-checkbox v-model="scope.row.enabled"></el-checkbox>
+                        </template>
+                    </el-table-column>
+                    <el-table-column prop="name" label="Interface" width="160"></el-table-column>
+                    <el-table-column prop="ip" label="IP Address" width="160"></el-table-column>
+                    <el-table-column prop="netmask" label="Netmask" width="160"></el-table-column>
+                    <el-table-column label="Tags">
+                        <template slot-scope="scope">
+                            <el-tag v-if="scope.row.is_gateway" size="mini" type="success" effect="plain">gateway</el-tag>
+                            <el-tag v-if="scope.row.is_additional" size="mini" type="warning" effect="plain">additional</el-tag>
+                            <el-tag v-if="scope.row.is_blocked" size="mini" type="danger" effect="plain">blocked</el-tag>
+                        </template>
+                    </el-table-column>
+                </el-table>
+
+                <el-divider content-position="left">Effective Addresses</el-divider>
+                <div v-if="active_ips.length > 0" style="margin-bottom: 12px;">
+                    <el-tag v-for="a in active_ips" :key="a.ip" size="medium" type="info"
+                            style="margin-right: 8px; margin-bottom: 4px;">
+                        {{ a.ip }} / {{ a.netmask }}
+                    </el-tag>
+                </div>
+                <el-alert v-else title="No active interfaces — DLNA discovery will not work."
+                          type="warning" :closable="false" show-icon
+                          style="margin-bottom: 12px;"></el-alert>
+
+                <div style="display: flex; gap: 10px;">
+                    <el-button type="primary" :loading="iface_saving" v-on:click="save_interfaces" round>
+                        Save &amp; Apply
+                    </el-button>
+                    <el-button :loading="iface_loading" v-on:click="load_interfaces" round>
+                        Refresh
+                    </el-button>
+                </div>
+            </div>
+        </el-tab-pane>
         <el-tab-pane label="Log" name="3">
             <span>This page does not display all logs. If you want to view all logs, please run from the source code or refer to </span>
             <el-link type="primary"
@@ -308,7 +355,13 @@
             DLNA_FriendlyName: "",
 
             //log
-            macast_log: ''
+            macast_log: '',
+
+            //network interfaces
+            iface_list: [],
+            active_ips: [],
+            iface_loading: false,
+            iface_saving: false,
 
         },
         mounted() {
@@ -378,6 +431,10 @@
                         break;
                     case '4':
                         this.set_history(page_name);
+                        break;
+                    case '5':
+                        this.set_history(page_name);
+                        this.load_interfaces();
                         break;
                 }
             },
@@ -465,6 +522,61 @@
             isMobile() {
                 let flag = navigator.userAgent.match(/(phone|pad|pod|iPhone|iPod|ios|iPad|Android|Mobile|BlackBerry|IEMobile|MQQBrowser|JUC|Fennec|wOSBrowser|BrowserNG|WebOS|Symbian|Windows Phone)/i)
                 return flag;
+            },
+            async load_interfaces() {
+                this.iface_loading = true;
+                let url = '/api?query=interfaces';
+                return this.$http.get(url).then(res => {
+                    console.log('interfaces:', res.data);
+                    this.iface_list = res.data.interfaces || [];
+                    this.active_ips = res.data.active_ips || [];
+                    this.iface_loading = false;
+                    return true;
+                }).catch(err => {
+                    console.log(err);
+                    this.$message.error('Error loading interface info');
+                    this.iface_loading = false;
+                    return false;
+                });
+            },
+            save_interfaces() {
+                let enabled = this.iface_list
+                    .filter(i => i.enabled)
+                    .map(i => i.name);
+                // deduplicate (an interface can have multiple IPs)
+                enabled = [...new Set(enabled)];
+                console.log('Saving enabled interfaces:', enabled);
+
+                let uploadData = new window.FormData();
+                uploadData.append('save-interfaces', JSON.stringify(enabled));
+                this.iface_saving = true;
+                this.$http.post('/api', uploadData).then(res => {
+                    console.log('save-interfaces response:', res.data);
+                    if (res.data.code !== 0) {
+                        this.$message.error(res.data.message);
+                        this.iface_saving = false;
+                        return;
+                    }
+                    // Wait for restart, then refresh the list
+                    setTimeout(async () => {
+                        let ok = await this.load_interfaces();
+                        this.iface_saving = false;
+                        if (ok) {
+                            this.$notify({
+                                title: 'Success',
+                                message: 'Network interfaces updated and service restarted.',
+                                duration: 0
+                            });
+                        }
+                    }, 2000);
+                }).catch(err => {
+                    console.log(err);
+                    this.$message.error('Error saving interface config');
+                    this.iface_saving = false;
+                });
+            },
+            iface_row_class({row}) {
+                return row.enabled ? '' : 'iface-disabled';
             },
             async refresh_plugin(data) {
                 console.log(data)
@@ -654,6 +766,10 @@
     }
 
     /*plugin style end*/
+
+    .iface-disabled {
+        opacity: 0.5;
+    }
 
 
 </style>

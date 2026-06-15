@@ -16,7 +16,7 @@ from queue import Queue
 from enum import Enum
 from cherrypy import _cpnative_server
 
-from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR
+from .utils import load_xml, XMLPath, Setting, cherrypy_publish, SETTING_DIR, SettingProperty
 
 logger = logging.getLogger("Protocol")
 logger.setLevel(logging.INFO)
@@ -921,6 +921,16 @@ class Handler:
                     'version': Setting.version,
                     'plugins': info
                 }
+            elif query == 'interfaces':
+                res = {
+                    'interfaces': Setting.get_all_interfaces(),
+                    'active_ips': [
+                        {'ip': ip, 'netmask': mask}
+                        for ip, mask in Setting.get_ip()
+                    ],
+                    'blocked': Setting.get(SettingProperty.Blocked_Interfaces, []),
+                    'additional': Setting.get(SettingProperty.Additional_Interfaces, []),
+                }
             return json.dumps(res, indent=4).encode()
         if param is not None:
             raise cherrypy.HTTPRedirect('/')
@@ -943,6 +953,18 @@ class Handler:
                 Setting.save()
                 Setting.restart()
                 # cherrypy.engine.restart()
+        elif kwargs.get('save-interfaces', None) is not None:
+            raw = kwargs.get('save-interfaces', '[]')
+            try:
+                enabled_names = json.loads(raw)
+                if not isinstance(enabled_names, list):
+                    raise ValueError('expected list')
+            except Exception as e:
+                res['code'] = 2
+                res['message'] = 'invalid interface list: {}'.format(e)
+            else:
+                Setting.save_interface_config(enabled_names)
+                Setting.restart()
         elif kwargs.get('install-plugin', None) is not None:
             plugin = kwargs.get('install-plugin', None)
             if self.__downloading:
