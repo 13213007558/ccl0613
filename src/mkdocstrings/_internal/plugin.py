@@ -63,6 +63,25 @@ class PluginConfig(Config):
     ```
     """
 
+    presets = opt.Type(dict, default={})
+    """
+    Named option presets that can be referenced from autodoc instructions.
+
+    Define reusable bundles of options that can be applied via the `preset` key
+    in any `:::` block, reducing repetition across pages. Example:
+
+    ```yaml
+    plugins:
+      - mkdocstrings:
+          presets:
+            full:
+              show_source: true
+              show_root_heading: true
+            minimal:
+              show_source: false
+    ```
+    """
+
     default_handler = opt.Type(str, default="python")
     """The default handler to use. The value is the name of the handler module. Default is "python"."""
     custom_templates = opt.Optional(opt.Dir(exists=True))
@@ -148,6 +167,7 @@ class MkdocstringsPlugin(BasePlugin[PluginConfig]):
             inventory_version="0.0.0",  # TODO: Find a way to get actual version.
             locale=locale,
             tool_config=config,
+            presets=self.config.presets,
         )
 
         handlers._download_inventories()

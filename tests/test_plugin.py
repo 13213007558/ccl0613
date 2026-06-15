@@ -53,6 +53,7 @@ def test_plugin_default_config(tmp_path: Path) -> None:
     assert warnings == []
     assert plugin.config == {
         "handlers": {},
+        "presets": {},
         "default_handler": "python",
         "custom_templates": None,
         "enable_inventory": None,
@@ -74,6 +75,7 @@ def test_plugin_config_custom_templates(tmp_path: Path) -> None:
     assert warnings == []
     assert plugin.config == {
         "handlers": {},
+        "presets": {},
         "default_handler": "python",
         "custom_templates": str(template_dir),
         "enable_inventory": None,

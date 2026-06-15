@@ -40,6 +40,15 @@
               "type": "boolean",
               "default": null
             },
+            "presets": {
+              "title": "Named option presets reusable across autodoc instructions.",
+              "markdownDescription": "https://mkdocstrings.github.io/usage/#presets",
+              "type": "object",
+              "default": {},
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
             "handlers": {
               "title": "The handlers global configuration.",
               "markdownDescription": "https://mkdocstrings.github.io/handlers/overview/",

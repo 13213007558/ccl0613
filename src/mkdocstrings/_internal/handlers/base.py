@@ -507,6 +507,7 @@ class Handlers:
         mdx_config: Mapping[str, Any] | None = None,
         locale: str = "en",
         tool_config: Any,
+        presets: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the object.
 
@@ -521,6 +522,7 @@ class Handlers:
             mdx_config: Configuration for the Markdown extensions.
             locale: The locale to use for translations.
             tool_config: Tool configuration to pass down to handlers.
+            presets: Named option presets defined in the plugin configuration.
         """
         self._theme = theme
         self._default = default
@@ -531,6 +533,7 @@ class Handlers:
         self._handlers: dict[str, BaseHandler] = {}
         self._locale = locale
         self._tool_config = tool_config
+        self._presets = presets or {}
 
         self.inventory: Inventory = Inventory(project=inventory_project, version=inventory_version)
         """The objects inventory."""
@@ -558,6 +561,25 @@ class Handlers:
             The global configuration of the given handler. It can be an empty dictionary.
         """
         return self._handlers_config.get(name, None) or {}
+
+    def get_preset(self, name: str) -> dict[str, Any]:
+        """Return the options defined in the named preset.
+
+        Arguments:
+            name: The name of the preset to look up.
+
+        Raises:
+            PluginError: If the preset is not defined in the plugin configuration.
+
+        Returns:
+            A copy of the preset options dictionary.
+        """
+        from mkdocs.exceptions import PluginError  # noqa: PLC0415
+
+        if name not in self._presets:
+            available = ", ".join(sorted(self._presets)) or "(none)"
+            raise PluginError(f"Unknown mkdocstrings preset '{name}'. Available presets: {available}")
+        return dict(self._presets[name])
 
     def get_handler(self, name: str, handler_config: dict | None = None) -> BaseHandler:
         """Get a handler thanks to its name.

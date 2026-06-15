@@ -12,6 +12,7 @@
 # ```yaml
 # ::: some.identifier
 #     handler: python
+#     preset: my_preset
 #     options:
 #       option1: value1
 #       option2:
@@ -115,7 +116,7 @@ class AutoDocProcessor(BlockProcessor):
 
         block, the_rest = self.detab(block)
 
-        if not block and blocks and blocks[0].startswith(("    handler:", "    options:")):
+        if not block and blocks and blocks[0].startswith(("    handler:", "    options:", "    preset:")):
             # YAML options were separated from the `:::` line by a blank line.
             block = blocks.pop(0)
 
@@ -167,6 +168,14 @@ class AutoDocProcessor(BlockProcessor):
         handler = self._handlers.get_handler(handler_name)
 
         local_options = local_config.get("options", {})
+
+        # Resolve preset if specified, and merge: preset options < local options.
+        preset_name = local_config.get("preset")
+        if preset_name:
+            _logger.debug("Applying preset '%s'", preset_name)
+            preset_options = self._handlers.get_preset(preset_name)
+            local_options = {**preset_options, **local_options}
+
         if heading_level:
             # Heading level obtained from Markdown (`##`) takes precedence.
             local_options["heading_level"] = heading_level
@@ -380,6 +389,7 @@ class MkdocstringsExtension(Extension):
 _default_config: dict[str, Any] = {
     "default_handler": "python",
     "handlers": {},
+    "presets": {},
     "custom_templates": None,
     "locale": "en",
     "enable_inventory": True,
@@ -419,6 +429,7 @@ def makeExtension(  # noqa: N802
     inventory_project: str | None = None,
     inventory_version: str | None = None,
     handlers: dict[str, dict] | None = None,
+    presets: dict[str, dict[str, Any]] | None = None,
     custom_templates: str | None = None,
     markdown_extensions: list[str | dict | Extension] | None = None,
     locale: str | None = None,
@@ -456,6 +467,7 @@ def makeExtension(  # noqa: N802
             mdx_config=mdx_config,
             locale=locale or _default_config["locale"],
             tool_config=tool_config,
+            presets=presets or _default_config["presets"],
         )
 
         _HANDLERS._download_inventories()

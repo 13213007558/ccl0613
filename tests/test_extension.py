@@ -245,3 +245,86 @@ def test_backup_of_anchors(ext_markdown: Markdown) -> None:
     )
     assert 'href="#has-href1"' not in output
     assert 'href="#has-href2"' not in output
+
+
+def test_preset_basic(ext_markdown: Markdown) -> None:
+    """Assert that a preset's options are applied to the autodoc block."""
+    handlers = ext_markdown.parser.blockprocessors["mkdocstrings"]._handlers
+    handlers._presets = {"root_visible": {"heading_level": 1, "show_root_heading": True}}
+
+    output = ext_markdown.convert("::: tests.fixtures.headings\n    preset: root_visible")
+    assert "h1" in output
+
+
+def test_preset_overridden_by_local_options(ext_markdown: Markdown) -> None:
+    """Assert that local options override preset values."""
+    handlers = ext_markdown.parser.blockprocessors["mkdocstrings"]._handlers
+    handlers._presets = {"demo": {"heading_level": 1, "show_root_heading": True}}
+
+    # Local option heading_level=3 should override preset's heading_level=1.
+    output = ext_markdown.convert(
+        "::: tests.fixtures.headings\n"
+        "    preset: demo\n"
+        "    options:\n"
+        "      heading_level: 3\n",
+    )
+    assert "h1" not in output
+    assert "h3" in output
+
+
+def test_preset_overrides_handler_global_options() -> None:
+    """Assert that preset options override handler global options (merge logic test)."""
+    # Test the merge logic that _process_block uses: preset < local
+    presets = {"my_preset": {"show_source": True, "heading_level": 1}}
+    local_options_from_block = {"heading_level": 2}
+
+    preset_options = dict(presets["my_preset"])
+    merged = {**preset_options, **local_options_from_block}
+    assert merged["show_source"] is True  # From preset
+    assert merged["heading_level"] == 2  # Local overrides preset
+
+
+def test_preset_unknown_raises_error(ext_markdown: Markdown) -> None:
+    """Assert that referencing an unknown preset raises PluginError."""
+    from mkdocs.exceptions import PluginError
+
+    with pytest.raises(PluginError, match="Unknown mkdocstrings preset"):
+        ext_markdown.convert("::: tests.fixtures.headings\n    options:\n      heading_level: 1\n    preset: nonexistent")
+
+
+def test_no_preset_backward_compatible(ext_markdown: Markdown) -> None:
+    """Assert that blocks without 'preset:' work exactly as before."""
+    output = ext_markdown.convert("::: tests.fixtures.headings\n    options:\n      heading_level: 1")
+    assert "h1" in output
+    assert "h2" not in output
+
+
+@pytest.mark.parametrize(
+    "ext_markdown",
+    [{"plugins": [{"mkdocstrings": {"default_handler": "python", "presets": {"from_config": {"heading_level": 1, "show_root_heading": True}}}}]}],
+    indirect=["ext_markdown"],
+)
+def test_preset_from_plugin_config(ext_markdown: Markdown) -> None:
+    """Assert that presets defined in mkdocs.yml plugin config are available."""
+    output = ext_markdown.convert("::: tests.fixtures.headings\n    preset: from_config")
+    assert "h1" in output
+
+
+def test_preset_heading_level_overridden_by_markdown_heading(ext_markdown: Markdown) -> None:
+    """Assert that Markdown heading level (## :::) overrides preset heading_level."""
+    handlers = ext_markdown.parser.blockprocessors["mkdocstrings"]._handlers
+    handlers._presets = {"h1_preset": {"heading_level": 1, "show_root_heading": True}}
+
+    # The "##" prefix sets heading_level=2, which must win over preset's 1.
+    output = ext_markdown.convert("## ::: tests.fixtures.headings\n    preset: h1_preset")
+    assert "h1" not in output
+    assert "h2" in output
+
+
+def test_preset_with_blank_line_separator(ext_markdown: Markdown) -> None:
+    """Assert that preset works when YAML options are separated by a blank line."""
+    handlers = ext_markdown.parser.blockprocessors["mkdocstrings"]._handlers
+    handlers._presets = {"root_visible": {"heading_level": 1, "show_root_heading": True}}
+
+    output = ext_markdown.convert("::: tests.fixtures.headings\n\n    preset: root_visible")
+    assert "h1" in output

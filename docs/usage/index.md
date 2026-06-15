@@ -143,6 +143,75 @@ The above is equivalent to:
 Some handlers accept additional global configuration.
 Check the documentation for your handler of interest in [Handlers](handlers.md).
 
+## Presets
+
+**New in version 0.29.**
+
+Presets let you define named bundles of options once in `mkdocs.yml` and reuse them across your documentation pages. This reduces repetition when many autodoc instructions share the same configuration.
+
+### Defining presets
+
+Presets are declared in the plugin configuration under the `presets` key:
+
+```yaml title="mkdocs.yml"
+plugins:
+- mkdocstrings:
+    presets:
+      full:
+        show_source: true
+        show_root_heading: true
+        show_root_members_full_path: true
+      minimal:
+        show_source: false
+        summary: true
+```
+
+Each preset is a dictionary of options — the same options you would normally put under the `options:` key of an autodoc instruction.
+
+### Using presets
+
+Reference a preset by name with the `preset` key in any `:::` block:
+
+```md title="docs/some_page.md"
+::: my_package.my_module.MyClass
+    preset: full
+```
+
+This is equivalent to writing:
+
+```md title="docs/some_page.md"
+::: my_package.my_module.MyClass
+    options:
+      show_source: true
+      show_root_heading: true
+      show_root_members_full_path: true
+```
+
+### Overriding preset options
+
+You can combine a preset with per-block `options`. Local options take precedence over preset values:
+
+```md title="docs/some_page.md"
+::: my_package.my_module.MyClass
+    preset: full
+    options:
+      show_source: false
+```
+
+In the example above, `show_root_heading` and `show_root_members_full_path` come from the `full` preset, while `show_source` is overridden to `false`.
+
+### Option priority
+
+Options are merged from several sources. From lowest to highest priority:
+
+1. **Handler built-in defaults** — defined in the handler's own code.
+2. **Handler global options** — set under `handlers.<name>.options` in `mkdocs.yml`.
+3. **Preset options** — set under `presets.<preset_name>` in `mkdocs.yml` and referenced via the `preset` key.
+4. **Per-block local options** — set under `options:` in the `:::` block.
+5. **Markdown heading level** — when the `:::` instruction is embedded in a heading (`## ::: obj`), the heading level from `#` always wins.
+
+This means a value set in a preset overrides the handler's global options, but can itself be overridden by local options in a specific block.
+
 ## Internationalization (I18N)
 
 Some handlers support multiple languages.
