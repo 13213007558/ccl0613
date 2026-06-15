@@ -240,6 +240,7 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
 
 /* Docstrings */
 .pdoc .docstring {
+    position: relative;
     margin-bottom: 1.5rem;
 }
 
@@ -299,6 +300,7 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     left: calc(0rem - var(--width));
     transition: all 100ms ease-in-out;
     opacity: 0;
+    pointer-events: auto;
 }
 .pdoc .headerlink::before {
     content: "#";
@@ -309,8 +311,25 @@ This makes sure that the pdoc styling doesn't leak to the rest of the page when 
     line-height: 2.3rem;
     font-size: 1.5rem;
 }
+.pdoc h1 .headerlink::before,
+.pdoc h2 .headerlink::before,
+.pdoc h3 .headerlink::before,
+.pdoc h4 .headerlink::before,
+.pdoc h5 .headerlink::before,
+.pdoc h6 .headerlink::before {
+    height: auto;
+    line-height: inherit;
+    font-size: 1.2rem;
+}
 
 .pdoc .attr:hover ~ .headerlink,
+.pdoc .modulename:hover .headerlink,
+.pdoc .docstring h1:hover .headerlink,
+.pdoc .docstring h2:hover .headerlink,
+.pdoc .docstring h3:hover .headerlink,
+.pdoc .docstring h4:hover .headerlink,
+.pdoc .docstring h5:hover .headerlink,
+.pdoc .docstring h6:hover .headerlink,
 .pdoc *:target > .headerlink,
 .pdoc .headerlink:hover {
     opacity: 1;

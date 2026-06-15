@@ -18,6 +18,7 @@ from pdoc.render_helpers import DefaultMacroExtension
 from pdoc.render_helpers import defuse_unsafe_reprs
 from pdoc.render_helpers import edit_url
 from pdoc.render_helpers import format_signature
+from pdoc.render_helpers import heading_links
 from pdoc.render_helpers import highlight
 from pdoc.render_helpers import link
 from pdoc.render_helpers import linkify
@@ -188,6 +189,7 @@ You can modify this object to add custom filters and globals.
 """
 env.filters["to_markdown"] = to_markdown_with_context
 env.filters["to_html"] = to_html
+env.filters["heading_links"] = heading_links
 env.filters["highlight"] = highlight
 env.filters["format_signature"] = format_signature
 env.filters["linkify"] = linkify

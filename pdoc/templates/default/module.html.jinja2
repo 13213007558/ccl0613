@@ -130,6 +130,21 @@
             {% include "search.html.jinja2" %}
         {% endif %}
     {% endblock %}
+    {% block headerlink_js %}
+        <script>
+            document.addEventListener("click", function(e) {
+                var el = e.target.closest(".headerlink");
+                if (!el || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
+                var href = el.getAttribute("href");
+                if (!href) return;
+                e.preventDefault();
+                history.replaceState(null, "", href);
+                try {
+                    navigator.clipboard.writeText(location.href);
+                } catch(_) { /* clipboard may not be available */ }
+            });
+        </script>
+    {% endblock %}
 {% endblock content %}
 {#
 End of content, beginning of helper macros.
@@ -209,7 +224,7 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
 {% enddefaultmacro %}
 {% defaultmacro docstring(var) %}
     {% if var.docstring %}
-        <div class="docstring">{{ var.docstring | replace("@public", "") | to_markdown | to_html | linkify(namespace=var.qualname, shorten=False) }}</div>
+        <div class="docstring">{{ var.docstring | replace("@public", "") | to_markdown | to_html | heading_links | linkify(namespace=var.qualname, shorten=False) }}</div>
     {% endif %}
 {% enddefaultmacro %}
 {% defaultmacro nav_members(members) %}
@@ -316,5 +331,6 @@ See https://pdoc.dev/docs/pdoc/render_helpers.html#DefaultMacroExtension for an 
                 <wbr>.
             {%- endif -%}
         {% endfor %}
+        <span class="headerlink" href="#{{ module.modulename }}"></span>
     </h1>
 {% enddefaultmacro %}
